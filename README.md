@@ -197,8 +197,9 @@ cd PhoneSide
 brew bundle --file Brewfile   # optional: install every helper in one shot
 ```
 
-Double-click `PhoneSide.app` (or `start.command`). Release downloads update
-themselves from the newest ZIP; see [Updating PhoneSide](#updating-phoneside).
+Double-click `PhoneSide.app` (a fallback `start.command` is also included).
+Release downloads update themselves from the newest ZIP; see
+[Updating PhoneSide](#updating-phoneside).
 
 Maintainers: push a `v*` tag and the release workflow builds a fresh ZIP and
 attaches it to that GitHub Release.
@@ -260,9 +261,31 @@ python3 server.py
 Running the Brewfile installs all optional dependencies for every feature.
 If you do not use Homebrew, skip it; the core panel needs no extra packages.
 
-On macOS, double-click `PhoneSide.app` (or `start.command`) to launch the server
-in a Rex tab. `start.command` hands off to `PhoneSide.app` and hides its own
-Terminal window, so there is no "terminate the running process?" confirmation.
+On macOS, double-click `PhoneSide.app` to launch the server in a Rex tab. That is
+the normal path; `start.command` is only a fallback.
+
+### What the launcher does
+
+`PhoneSide.app` is a small compiled launcher, not the server. It has no window
+of its own and runs a shell script that:
+
+1. opens Rex and waits for a connected Rex client;
+2. closes any old `PhoneSide` session and checks that port `47829` is free;
+3. creates a fresh `PhoneSide` session in the project folder;
+4. waits for `/health` on the LAN IP, then selects that session in Rex.
+
+That session runs `scripts/launch.sh`, which checks for updates, asks for macOS
+permissions in the background, and finally runs `python3 server.py`. A compiled
+binary is used because `/usr/bin/python3` is an Xcode shim that fails when a
+script is launched directly by Finder.
+
+`start.command` matters only if `PhoneSide.app` is missing. When the app is
+present, it just opens the app and hides the Terminal window that macOS always
+creates for `.command` files — hiding instead of closing avoids the "terminate
+the running process?" prompt. Without the app, it runs `scripts/launch.sh`
+directly in Terminal: no Rex session, no automatic session selection, and the
+window has to stay open. Prefer `PhoneSide.app`; with the app installed,
+clicking `start.command` only adds a brief Terminal flash.
 
 **One-time Rex setup:** in Rex, open **Settings > General > Remote Control** and
 turn it on. That allows the launcher to switch Rex to the PhoneSide session

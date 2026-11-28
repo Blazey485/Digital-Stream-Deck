@@ -18,10 +18,16 @@ and QR codes. Skip it if you do not use Homebrew; the rest still works.
 
 ## 2. Start the server
 
-Double-click **`PhoneSide.app`** or **`start.command`**. In Rex, turn on
+Double-click **`PhoneSide.app`** — that's the normal launcher. In Rex, turn on
 **Settings > General > Remote Control** once; that lets the launcher show the
-PhoneSide session and its QR code automatically. `start.command` hides the
-Terminal window it briefly opens, with no confirmation prompt.
+PhoneSide session and its QR code automatically.
+
+`PhoneSide.app` is just a tiny launcher: it opens Rex, replaces any old
+PhoneSide session, checks port 47829, and runs `scripts/launch.sh` (update check,
+permission prompts, then `python3 server.py`). **`start.command`** is only a
+fallback — with the app present it just opens it and hides the Terminal window
+macOS briefly shows; without the app it runs the server in Terminal with no Rex
+session. Prefer the app.
 
 If macOS says the app "might be malware", control-click `PhoneSide.app`, choose
 **Open**, then **Open** again. Or clear the quarantine on the extracted folder:
