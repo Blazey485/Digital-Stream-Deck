@@ -4616,5 +4616,53 @@
 		}
 	);
 
+	/* ---- Responsive helpers (additive; no existing logic touched) ---------- */
+
+	// Rotating the phone or resizing the window changes tab widths and can even
+	// switch between the one-pane and two-pane layouts, so re-centre the active
+	// tab once the resize settles.
+	var resizeTimer = null;
+	function onViewportChange() {
+		if (resizeTimer) {
+			clearTimeout(resizeTimer);
+		}
+		resizeTimer = setTimeout(function () {
+			resizeTimer = null;
+			if (!els.app.hidden) {
+				scrollActiveTabIntoView();
+			}
+		}, 120);
+	}
+	window.addEventListener("resize", onViewportChange);
+	window.addEventListener(
+		"orientationchange",
+		onViewportChange
+	);
+
+	// On phones the on-screen keyboard can cover the field being typed in. When
+	// a dialog field gets focus, scroll it into the middle of its sheet once the
+	// keyboard has had time to appear.
+	document.addEventListener("focusin", function (event) {
+		var target = event.target;
+		if (
+			!target ||
+			!target.closest ||
+			!target.closest(".sheet")
+		) {
+			return;
+		}
+		if (!/^(INPUT|TEXTAREA)$/.test(target.tagName)) {
+			return;
+		}
+		setTimeout(function () {
+			try {
+				target.scrollIntoView({
+					block: "center",
+					behavior: "smooth"
+				});
+			} catch (err) {}
+		}, 300);
+	});
+
 	boot();
 })();
