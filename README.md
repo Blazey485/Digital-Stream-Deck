@@ -138,14 +138,15 @@ The server prints something like:
 ```text
 PhoneSide is running
 --------------------
-URL:     http://<MAC-LAN-IP>:8787/?t=<TOKEN>
+URL:     http://<MAC-LAN-IP>:47829/?t=<TOKEN>
 Token:   <TOKEN>
-Bind:    <MAC-LAN-IP>:8787
+Bind:    <MAC-LAN-IP>:47829
 Actions: N in M groups  (plus any custom apps you added)
 ```
 
 Open that URL on the phone. If a QR code is printed, scan it with the phone
-camera.
+camera. Bookmarks and home-screen shortcuts to the old port stop working after
+a port change, so rescan the QR code or open the newly printed URL.
 
 The token is stored in `.state/token` and reused on restart. The QR image is
 written to `.state/panel-qr.png` when `qrencode` is available.
@@ -284,6 +285,9 @@ PhoneSide is a trusted-LAN tool, not an internet service.
 - **No shell.** `cmd` is an argv list. Pipes, redirects, `&&`, and shell
   expansion are not supported.
 - **Runs as your user.** Every action has your macOS user's privileges.
+- **Unusual port.** The default is `47829`, which avoids common port collisions
+  and casual scanning. This is not the security boundary; the token and device
+  approval are. Override it with `--port <number>`.
 - **Rate limit.** Five wrong tokens in 60 seconds blocks that IP for 60 seconds.
 - **Origin check.** Cross-origin POSTs and CORS preflights are refused.
 - **Optional IP allowlist.** `--allow-ip` rejects clients other than the listed
@@ -566,7 +570,7 @@ Do not expose the port to the public internet.
 
 ```bash
 python3 server.py                    # start
-python3 server.py --port 8788        # different port
+python3 server.py --port 47830       # different port (default: 47829)
 python3 server.py --host 127.0.0.1   # local testing only
 python3 server.py --new-token        # rotate token, then start
 python3 server.py --print-token      # print token and exit
@@ -640,7 +644,7 @@ PhoneSide/
 Check from the Mac:
 
 ```bash
-curl http://<MAC-LAN-IP>:8787/health
+curl http://<MAC-LAN-IP>:47829/health
 ```
 
 Expected:
@@ -682,13 +686,13 @@ off. After toggling, refresh the page if the IP address changed.
 ### Port already in use
 
 ```bash
-lsof -nP -iTCP:8787 -sTCP:LISTEN
+lsof -nP -iTCP:47829 -sTCP:LISTEN
 ```
 
 Stop the other process or start PhoneSide on another port:
 
 ```bash
-python3 server.py --port 8788
+python3 server.py --port 47830
 ```
 
 ### QR code will not scan

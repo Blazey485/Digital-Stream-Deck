@@ -13,7 +13,7 @@ Useful:
     python3 server.py --new-token       rotate the token, then start
     python3 server.py --print-token     print the current token, then exit
     python3 server.py --host 127.0.0.1  local test only (phone cannot reach it)
-    python3 server.py --port 8788
+    python3 server.py --port 47830
 
 Everything you can change is in the ACTIONS block. Restart after editing.
 """
@@ -61,7 +61,8 @@ MAX_CUSTOM_LABEL_CHARS = 60
 MAX_CUSTOM_GROUP_CHARS = 40
 MAX_CUSTOM_ICON_CHARS = 16
 
-DEFAULT_PORT = 8787
+# Unusual fixed port: fewer collisions and no casual port scanning.
+DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 64 * 1024
 MAX_TEXT_CHARS = 4000
