@@ -6,7 +6,6 @@
 	var DEVICE_KEY = "macside.deviceSecret";
 	var DEVICE_NAME_KEY = "macside.deviceName";
 	var THEME_KEY = "macside.theme";
-	var SEEN_KEY = "macside.seenGuide";
 	var SHOW_ALL_KEY = "macside.showAll";
 	var THEMES = [
 		"standard",
@@ -110,6 +109,7 @@
 		actions: [],
 		groups: [],
 		group: "",
+		lastGroup: "",
 		scenes: [],
 		installedApps: [],
 		scripts: [],
@@ -231,20 +231,6 @@
 	}
 
 	function renderMenu() {
-		clear(els.menuPages);
-		MENU_PAGES.forEach(function (page) {
-			var button = pageButton(
-				page.icon + " " + page.label,
-				"ghost",
-				function () {
-					closeMenu();
-					selectPage(page.id);
-				}
-			);
-			button.title = page.label;
-			els.menuPages.appendChild(button);
-		});
-
 		clear(els.menuActions);
 		state.actions
 			.filter(function (action) {
@@ -282,13 +268,106 @@
 		);
 	}
 
+	function renderPages() {
+		clear(els.pagesQuick);
+		clear(els.pagesMore);
+		var quickIds = ["@scenes", "@backup"];
+		quickIds.forEach(function (id) {
+			var page = MENU_PAGES.filter(function (entry) {
+				return entry.id === id;
+			})[0];
+			if (!page) {
+				return;
+			}
+			els.pagesQuick.appendChild(
+				pageButton(page.icon + " " + page.label, "primary", function () {
+					closePages();
+					selectPage(page.id);
+				})
+			);
+		});
+		MENU_PAGES.forEach(function (page) {
+			if (quickIds.indexOf(page.id) >= 0) {
+				return;
+			}
+			var button = pageButton(
+				page.icon + " " + page.label,
+				"ghost",
+				function () {
+					closePages();
+					selectPage(page.id);
+				}
+			);
+			button.title = page.label;
+			els.pagesMore.appendChild(button);
+		});
+	}
+
+	function openPages() {
+		renderPages();
+		els.pagesModal.hidden = false;
+		renderNav("pages");
+	}
+
+	function closePages() {
+		els.pagesModal.hidden = true;
+		renderNav();
+	}
+
 	function openMenu() {
 		renderMenu();
 		els.menuModal.hidden = false;
+		renderNav("menu");
 	}
 
 	function closeMenu() {
 		els.menuModal.hidden = true;
+		renderNav();
+	}
+
+	function renderNav(active) {
+		var section =
+			active ||
+			(state.group === "@home"
+				? "home"
+				: isSpecialPage(state.group)
+					? "pages"
+					: "buttons");
+		var buttons = els.bottomNav.querySelectorAll(".nav-btn");
+		for (var i = 0; i < buttons.length; i++) {
+			var button = buttons[i];
+			var on = button.getAttribute("data-nav") === section;
+			button.classList.toggle("active", on);
+			if (on) {
+				button.setAttribute("aria-current", "page");
+			} else {
+				button.removeAttribute("aria-current");
+			}
+		}
+	}
+
+	function visibleActionGroups() {
+		return state.groups.filter(function (group) {
+			return state.actions.some(function (action) {
+				return (
+					action.group === group &&
+					!isHidden(action.name) &&
+					!isPinned(action.name) &&
+					(state.showAll || !isMenuAction(action.name))
+				);
+			});
+		});
+	}
+
+	function goToButtons() {
+		var groups = visibleActionGroups();
+		var target =
+			state.lastGroup && groups.indexOf(state.lastGroup) >= 0
+				? state.lastGroup
+				: groups[0];
+		if (target) {
+			selectPage(target);
+		}
 	}
 
 	function setStatusChip(chip, textNode, text, kind) {
@@ -414,9 +493,12 @@
 		unlockBtn: $("#unlockBtn"),
 		deviceName: $("#deviceName"),
 		requestBtn: $("#requestBtn"),
-		menuBtn: $("#menuBtn"),
+		bottomNav: $("#bottomNav"),
+		pagesModal: $("#pagesModal"),
+		pagesQuick: $("#pagesQuick"),
+		pagesMore: $("#pagesMore"),
+		pagesClose: $("#pagesClose"),
 		menuModal: $("#menuModal"),
-		menuPages: $("#menuPages"),
 		menuActions: $("#menuActions"),
 		menuDevices: $("#menuDevices"),
 		menuLayout: $("#menuLayout"),
@@ -795,10 +877,8 @@
 				});
 			}
 			var saved = "";
-			var seen = "";
 			try {
 				saved = localStorage.getItem(GROUP_KEY) || "";
-				seen = localStorage.getItem(SEEN_KEY) || "";
 			} catch (err) {}
 			var specialIds = SPECIAL_PAGES.map(function (page) {
 				return page.id;
@@ -808,11 +888,8 @@
 				state.groups.indexOf(saved) >= 0
 					? saved
 					: "@home";
-			if (!saved && !seen) {
-				state.group = "@guide";
-				try {
-					localStorage.setItem(SEEN_KEY, "1");
-				} catch (err) {}
+			if (!isSpecialPage(state.group)) {
+				state.lastGroup = state.group;
 			}
 			els.lock.hidden = true;
 			els.app.hidden = false;
@@ -1516,9 +1593,13 @@
 		els.filterClear.hidden = true;
 		if (state.group === id) {
 			renderGrid();
+			renderNav();
 			return;
 		}
 		state.group = id;
+		if (!isSpecialPage(id)) {
+			state.lastGroup = id;
+		}
 		try {
 			localStorage.setItem(GROUP_KEY, id);
 		} catch (err) {}
@@ -3377,18 +3458,7 @@
 
 	function renderTabs() {
 		clear(els.tabs);
-		var visibleGroups = state.groups.filter(
-			function (group) {
-				return state.actions.some(function (action) {
-					return (
-						action.group === group &&
-						!isHidden(action.name) &&
-						!isPinned(action.name) &&
-						(state.showAll || !isMenuAction(action.name))
-					);
-				});
-			}
-		);
+		var visibleGroups = visibleActionGroups();
 		if (
 			visibleGroups.length &&
 			!isSpecialPage(state.group) &&
@@ -3434,6 +3504,7 @@
 			els.tabs.appendChild(tab);
 		});
 		scrollActiveTabIntoView();
+		renderNav();
 	}
 
 	function scrollActiveTabIntoView() {
@@ -3472,11 +3543,15 @@
 		}
 		clear(els.grid);
 		if (isSpecialPage(state.group)) {
+			els.filterbar.hidden = true;
 			els.filterCount.hidden = true;
 			els.filterClear.hidden = true;
 			renderSpecialPage(state.group);
+			renderNav();
 			return;
 		}
+		els.filterbar.hidden = false;
+		renderNav();
 		var query = state.filter.trim().toLowerCase();
 		var actions;
 		if (query) {
@@ -4271,7 +4346,28 @@
 		}
 	}
 
-	els.menuBtn.addEventListener("click", openMenu);
+	els.bottomNav.addEventListener("click", function (event) {
+		var button = event.target.closest(".nav-btn");
+		if (!button) {
+			return;
+		}
+		var section = button.getAttribute("data-nav");
+		if (section === "home") {
+			selectPage("@home");
+		} else if (section === "buttons") {
+			goToButtons();
+		} else if (section === "pages") {
+			openPages();
+		} else if (section === "menu") {
+			openMenu();
+		}
+	});
+	els.pagesClose.addEventListener("click", closePages);
+	els.pagesModal.addEventListener("click", function (event) {
+		if (event.target === els.pagesModal) {
+			closePages();
+		}
+	});
 	els.menuClose.addEventListener("click", closeMenu);
 	els.menuModal.addEventListener("click", function (event) {
 		if (event.target === els.menuModal) {
@@ -4506,6 +4602,11 @@
 		}
 	});
 	document.addEventListener("keydown", function (event) {
+		if (!els.pagesModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closePages();
+			return;
+		}
 		if (!els.menuModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closeMenu();

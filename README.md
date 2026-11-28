@@ -141,21 +141,21 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 
 ## Using the panel
 
-- Large portrait tiles, **Home** plus action tabs, quick bar, and one **⋯ Menu**.
-  The menu holds the extra pages, setup tools, and rare buttons so the main tabs
-  stay short. **Show all buttons** in the menu puts rare buttons back in the tabs
-  (saved per phone).
+- A bottom navbar keeps the phone UI simple: **Home · Buttons · Pages · Menu**.
+  Home has the clock, live status, and pinned buttons. Buttons has the action
+  group chips and filter. Pages puts **Scenes** and **Backup** first, with the
+  other pages under **More pages**. Menu holds setup tools and rare buttons.
 - Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
-  filter searches visible tab/label/name/group/note; hidden excluded, pinned included.
-- **i** shows note, Run, favorite/unfavorite, hide. **⋯ → Arrange buttons**
+  filter searches visible group/label/name/note; hidden excluded, pinned included.
+- **i** shows note, Run, favorite/unfavorite, hide. **Menu → Arrange buttons**
   reorders, pins up to 12, hides/restores, reset default. Layout `.state/layout.json`, shared.
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
-  2.5s server cache. Media tab adds a now-playing card for Spotify/Music.
+  2.5s server cache. Media group adds a now-playing card for Spotify/Music.
   Browser screen wake lock requested when supported.
-- **⋯ Menu → Pages:** Scenes, Sound, Find, System, Clips, Stats, Backup, History,
-  Guide. Returning phones open Home; new phones open the Guide first; the menu
-  reopens it. **Manage:** approve devices (master token), arrange, apps, scripts,
-  theme, fullscreen. See [Extra pages](#extra-pages).
+- **Pages:** Scenes and Backup up front; Sound, Find, System, Clips, Stats,
+  History, and Guide under **More pages**. Phones open Home by default.
+  **Menu:** approve devices (master token), arrange, apps, scripts, theme,
+  fullscreen, and **Show all buttons** (saved per phone). See [Extra pages](#extra-pages).
 - Confirm on Unlock, Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
   custom scripts can opt in. **Refresh scripts** lives in the menu.
 
@@ -166,7 +166,7 @@ more in **i** or Arrange; saved layouts keep your choices).
 
 Shipped `ACTIONS`: **43 buttons**. Restart server after editing `core/server.py`;
 reload page. Internal names in `GET /actions`. Buttons marked **(menu)** are
-available from **⋯ → More actions** and hidden from the tabs by default.
+available from **Menu → More actions** and hidden from the button grid by default.
 
 - **Apps (5):** VSCodium, Spotify, Discord, Firefox, Terminal (first installed
   Rex/kitty/Ghostty/iTerm/Terminal; no new session).
@@ -198,7 +198,8 @@ running afterward. **Empty trash** permanent. Actions run as your macOS user.
 
 ### Extra pages
 
-Nine pages live in the **⋯ Menu**; Home is its own tab:
+Home is the landing page. **Scenes** and **Backup** are the two front pages in
+the bottom **Pages** tab; the rest live under **More pages**:
 
 - **Home:** clock, live status cards, up to six pinned buttons, and one-tap links
   to Scenes, System, and Ping.
@@ -235,7 +236,7 @@ Nine pages live in the **⋯ Menu**; Home is its own tab:
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 - **Guide:** plain-language setup, no-Rex behavior, connection checklist, and
-  everyday tips. Opens automatically on a phone that has never used MacSide.
+  everyday tips. Open it from **Pages → More pages** whenever you need it.
 
 `GET /actions` includes `scenes` with `step_names` and a `custom` flag.
 `GET /now-playing` powers the Media card with state, title, artist, album,

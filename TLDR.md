@@ -70,13 +70,13 @@ printed URL. Bookmark it or add it to the home screen.
 
 After the first approval, that browser saves a device secret. Reopening the
 same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
-a new phone/browser, a changed LAN IP or port, or admin access (**⋯ → Approve devices**
+a new phone/browser, a changed LAN IP or port, or admin access (**Menu → Approve devices**
 for approving and revoking devices).
 
 ## 4. Approve the phone (first time)
 
 1. On the phone, type a device name and tap **Request access**.
-2. On the Mac, open the QR-code URL and tap **⋯ → Approve devices**.
+2. On the Mac, open the QR-code URL and tap **Menu → Approve devices**.
 3. Tap **Approve**. The phone opens by itself.
 
 Approved phones stay approved until you **Revoke** them.
@@ -85,10 +85,12 @@ Approved phones stay approved until you **Revoke** them.
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
-- **⋯** opens the single menu: extra pages, **More actions** (refresh scripts,
+- The bottom bar has **Home · Buttons · Pages · Menu**. **Buttons** shows the
+  action groups and filter. **Pages** keeps Scenes and Backup up front; the other
+  pages are under **More pages**. **Menu** holds **More actions** (refresh scripts,
   audio outputs, clipboard, power, and other rare buttons), **Manage** (devices,
   arrange, apps, scripts, theme, fullscreen), and **Show all buttons**. The extra
-  buttons stay out of the tabs until you turn that on.
+  buttons stay out of the grid until you turn that on.
 - **Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down** and other
   destructive buttons ask for confirmation with a red button first.
 - **Send note** is a normal notification, so Do Not Disturb can hide it.
@@ -99,31 +101,29 @@ Approved phones stay approved until you **Revoke** them.
   and types it at the lock screen. It is never saved and is refused if already
   unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password. **Only use
   Unlock on a secure, trusted Wi-Fi network.**
-- **Previous / Next space** and **Mission Control** are on the Spaces tab, and
+- **Previous / Next space** and **Mission Control** are in the Spaces group, and
   can be pinned to the quick bar from their **i** badges.
 - **Lock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar by default.
 - The token is encrypted before the phone sends it, so a Wi-Fi sniffer cannot
   reuse it; each request also has a one-time nonce.
 - Tap a button's **i** badge to run it, favorite/pin it to the top quick bar,
-  hide it, or cancel. **⋯ → Arrange buttons** reorders, pins, hides, or restores
+  hide it, or cancel. **Menu → Arrange buttons** reorders, pins, hides, or restores
   buttons too. Layout is shared and saved.
-- **⋯ → Add or remove apps** adds installed apps as buttons. Drop `.sh` or `.py`
+- **Menu → Add or remove apps** adds installed apps as buttons. Drop `.sh` or `.py`
   files into `~/.macside/scripts` for your own script buttons; reload to pick
   them up.
-- **⋯ → Manage scripts** writes, edits, and deletes `.sh`/`.py` scripts right on
+- **Menu → Manage scripts** writes, edits, and deletes `.sh`/`.py` scripts right on
   the phone, with optional label, tab, icon, note, timeout, and confirm. Any
   approved device can do this, so only approve phones you trust.
-- The filter field searches every tab, including the menu-only actions. The **◐**
+- The filter field searches every action group, including the menu-only actions. The **◐**
   button cycles six themes: Standard, OLED, Contrast, Ocean, Sunset, Forest.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
-- Extra pages live in the menu: **Home** is its own tab with the clock and pinned
-  buttons; **Scenes** runs routines (or builds new ones from safe buttons),
-  **Sound** switches audio outputs by name and sets volume, **Find** pings the
-  Mac or sends a short note, **System** shows CPU/memory/disk/uptime, **Clips**
-  keeps short notes on the Mac, **Stats** charts your most-used buttons,
-  **Backup** saves a private copy after every change, **History** shows recent
-  runs, and **Guide** opens the setup help. New phones open the Guide
-  automatically; after that Home is the landing page. Do not save passwords in Clips.
+- The bottom **Pages** tab keeps **Scenes** (routines built from safe buttons)
+  and **Backup** (a private copy after every change) up front. **More pages**
+  holds **Sound** (audio outputs and volume), **Find** (ping or a short note),
+  **System** (CPU/memory/disk/uptime), **Clips** (short notes on the Mac),
+  **Stats** (most-used buttons), **History** (recent runs), and **Guide** (setup
+  help). Home is the landing page. Do not save passwords in Clips.
 - If you delete something by mistake, open **Backup** and tap **Restore auto
   backup**, or pick an **Earlier copy** dated just before the delete. Restoring
   replaces the current lists, so **Download backup** first if unsure. You can
