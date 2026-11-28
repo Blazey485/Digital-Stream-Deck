@@ -24,6 +24,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -40,6 +41,20 @@ PANEL_FILE = APP_DIR / "panel.html"
 STATE_DIR = APP_DIR / ".state"
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
+CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
+
+APP_SEARCH_DIRS = (
+    Path("/Applications"),
+    Path("/Applications/Utilities"),
+    Path.home() / "Applications",
+    Path("/System/Applications"),
+    Path("/System/Applications/Utilities"),
+)
+CUSTOM_ID_PREFIX = "custom_"
+MAX_APP_NAME_CHARS = 200
+MAX_CUSTOM_LABEL_CHARS = 60
+MAX_CUSTOM_GROUP_CHARS = 40
+MAX_CUSTOM_ICON_CHARS = 16
 
 DEFAULT_PORT = 8787
 DEFAULT_TIMEOUT = 20
@@ -505,6 +520,128 @@ def firewall_is_on():
         return False
 
 
+def installed_app_names():
+    """Return sorted app names from the usual macOS app folders."""
+    names = set()
+    for directory in APP_SEARCH_DIRS:
+        try:
+            for path in directory.glob("*.app"):
+                if path.stem:
+                    names.add(path.stem)
+        except OSError:
+            pass
+    return sorted(names)
+
+
+def app_exists(name):
+    """Ask Launch Services whether an app exists, without launching it."""
+    if not name or "\x00" in name:
+        return False
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/open", "-Ra", name],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return name in installed_app_names()
+
+
+def clean_custom_text(value, default, limit):
+    """Return a safe trimmed string, the default, or None if invalid."""
+    if value is None or value == "":
+        return default
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value:
+        return default
+    if any(ord(char) < 32 for char in value):
+        return None
+    if len(value) > limit:
+        return None
+    return value
+
+
+def custom_action_id(app):
+    slug = re.sub(r"[^a-z0-9]+", "_", app.lower()).strip("_")
+    return CUSTOM_ID_PREFIX + (slug or "app")
+
+
+def normalize_custom_entry(entry, verify_app=False):
+    """Validate one saved custom-app entry."""
+    if not isinstance(entry, dict):
+        return None
+    app = clean_custom_text(entry.get("app"), None, MAX_APP_NAME_CHARS)
+    if not app:
+        return None
+    if verify_app and not app_exists(app):
+        return None
+    label = clean_custom_text(entry.get("label"), app, MAX_CUSTOM_LABEL_CHARS)
+    group = clean_custom_text(entry.get("group"), "Apps", MAX_CUSTOM_GROUP_CHARS)
+    icon = clean_custom_text(entry.get("icon"), "\U0001f680", MAX_CUSTOM_ICON_CHARS)
+    if label is None or group is None or icon is None:
+        return None
+    return {"app": app, "label": label, "group": group, "icon": icon}
+
+
+def load_custom_apps():
+    """Load saved custom apps. Bad entries are skipped, never fatal."""
+    if not CUSTOM_APPS_FILE.exists():
+        return {}
+    try:
+        data = json.loads(CUSTOM_APPS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    result = {}
+    for app_id, entry in data.items():
+        if not isinstance(app_id, str) or not app_id.startswith(CUSTOM_ID_PREFIX):
+            continue
+        suffix = app_id[len(CUSTOM_ID_PREFIX):]
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", suffix):
+            continue
+        clean = normalize_custom_entry(entry)
+        if clean:
+            result[app_id] = clean
+    return result
+
+
+def save_custom_apps(data):
+    """Atomically write custom apps with private permissions."""
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(STATE_DIR, 0o700)
+    except OSError:
+        pass
+    tmp = CUSTOM_APPS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CUSTOM_APPS_FILE)
+
+
+def custom_app_action(entry):
+    """Turn a stored app entry into a fixed, whitelist-safe action."""
+    return {
+        "label": entry["label"],
+        "group": entry["group"],
+        "icon": entry["icon"],
+        "cmd": ["/usr/bin/open", "-a", entry["app"]],
+        "done": "Opened %s." % entry["label"],
+    }
+
+
+def merge_custom_actions(base_actions, custom_apps):
+    result = dict(base_actions)
+    for app_id, entry in custom_apps.items():
+        if app_id not in base_actions:
+            result[app_id] = custom_app_action(entry)
+    return result
+
+
 def public_action(name, spec):
     input_spec = spec.get("input")
     public_input = None
@@ -528,14 +665,20 @@ class PhoneSideServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, token, actions, groups, allowed_ips=None):
+    def __init__(self, address, token, base_actions, custom_apps, allowed_ips=None):
         self.token = token
-        self.actions = actions
-        self.groups = groups
+        self.base_actions = base_actions
+        self.custom_apps = dict(custom_apps)
+        self.actions, self.groups = self.build_actions(self.custom_apps)
         self.allowed_ips = set(allowed_ips or ())
         self._fail_lock = threading.Lock()
+        self._custom_lock = threading.Lock()
         self._failures = {}
         ThreadingHTTPServer.__init__(self, address, PhoneSideHandler)
+
+    def build_actions(self, custom_apps):
+        actions = merge_custom_actions(self.base_actions, custom_apps)
+        return actions, validate_actions(actions)
 
     def client_allowed(self, ip):
         return not self.allowed_ips or ip in self.allowed_ips
@@ -736,6 +879,24 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/installed-apps":
+            if not self._require_auth():
+                return
+            self._send_json(200, {"ok": True, "apps": installed_app_names()})
+            return
+
+        if path == "/custom-apps":
+            if not self._require_auth():
+                return
+            with self.server._custom_lock:
+                items = [
+                    dict(app_id=app_id, **entry)
+                    for app_id, entry in self.server.custom_apps.items()
+                ]
+            items.sort(key=lambda item: item["label"].lower())
+            self._send_json(200, {"ok": True, "apps": items})
+            return
+
         self._send_json(404, {"ok": False, "message": "Not found."})
 
     def do_POST(self):
@@ -749,7 +910,9 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             return
 
         path = urlparse(self.path).path
-        if not path.startswith("/action/"):
+        is_action = path.startswith("/action/")
+        is_custom = path in ("/custom-apps", "/custom-apps/delete")
+        if not is_action and not is_custom:
             self._send_json(
                 404, {"ok": False, "message": "Not found."}, close=True
             )
@@ -788,6 +951,10 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b""
 
         if not self._require_auth():
+            return
+
+        if is_custom:
+            self._handle_custom_post(path, raw)
             return
 
         name = unquote(path[len("/action/"):])
@@ -835,6 +1002,97 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         if result.get("output") is not None:
             response["output"] = result["output"]
         self._send_json(200, response)
+
+    def _parse_json_object(self, raw):
+        if not raw:
+            return None, "Body must be JSON."
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return None, "Body must be JSON."
+        if not isinstance(payload, dict):
+            return None, "Body must be a JSON object."
+        return payload, None
+
+    def _handle_custom_post(self, path, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        if path == "/custom-apps":
+            self._custom_add(payload)
+        else:
+            self._custom_delete(payload)
+
+    def _custom_add(self, payload):
+        entry = normalize_custom_entry(payload, verify_app=True)
+        if not entry:
+            name = payload.get("app")
+            if isinstance(name, str) and name.strip() and not app_exists(name.strip()):
+                message = "App not found: %s. Pick one from the list." % name.strip()
+            else:
+                message = "Invalid app details. Check the name, label, tab, and icon."
+            self._send_json(400, {"ok": False, "message": message})
+            return
+
+        app_id = custom_action_id(entry["app"])
+        if app_id in self.server.base_actions:
+            self._send_json(409, {"ok": False, "message": "That button name is reserved."})
+            return
+
+        with self.server._custom_lock:
+            data = dict(self.server.custom_apps)
+            data[app_id] = entry
+            try:
+                new_actions, new_groups = self.server.build_actions(data)
+                save_custom_apps(data)
+            except (OSError, ValueError) as exc:
+                self._send_json(
+                    500,
+                    {"ok": False, "message": "Could not save the app: %s" % exc},
+                )
+                return
+            self.server.custom_apps = data
+            self.server.actions = new_actions
+            self.server.groups = new_groups
+
+        self._log("%s added custom app %s" % (self._client_ip(), app_id))
+        response = dict(app_id=app_id, **entry)
+        response["ok"] = True
+        response["message"] = "Saved %s." % entry["label"]
+        self._send_json(200, response)
+
+    def _custom_delete(self, payload):
+        app_id = payload.get("id")
+        if (
+            not isinstance(app_id, str)
+            or not app_id.startswith(CUSTOM_ID_PREFIX)
+            or not re.fullmatch(r"[A-Za-z0-9_-]+", app_id[len(CUSTOM_ID_PREFIX):])
+        ):
+            self._send_json(400, {"ok": False, "message": "Invalid app ID."})
+            return
+
+        with self.server._custom_lock:
+            data = dict(self.server.custom_apps)
+            if app_id not in data:
+                self._send_json(404, {"ok": False, "message": "Custom app not found."})
+                return
+            del data[app_id]
+            try:
+                new_actions, new_groups = self.server.build_actions(data)
+                save_custom_apps(data)
+            except (OSError, ValueError) as exc:
+                self._send_json(
+                    500,
+                    {"ok": False, "message": "Could not remove the app: %s" % exc},
+                )
+                return
+            self.server.custom_apps = data
+            self.server.actions = new_actions
+            self.server.groups = new_groups
+
+        self._log("%s removed custom app %s" % (self._client_ip(), app_id))
+        self._send_json(200, {"ok": True, "message": "Removed the app."})
 
     def do_OPTIONS(self):
         # Same-origin fetch does not need CORS. Refusing preflight means a
@@ -924,11 +1182,12 @@ def main():
             allowed_ips.add(str(address))
 
     try:
-        groups = validate_actions(ACTIONS)
+        validate_actions(ACTIONS)
     except ValueError as exc:
         print("Config error in ACTIONS: %s" % exc, file=sys.stderr)
         return 2
 
+    custom_apps = load_custom_apps()
     token = load_token(force_new=args.new_token, override=args.token)
     if args.print_token:
         print(token)
@@ -972,7 +1231,7 @@ def main():
 
     try:
         server = PhoneSideServer(
-            (host, args.port), token, ACTIONS, groups, allowed_ips=allowed_ips
+            (host, args.port), token, ACTIONS, custom_apps, allowed_ips=allowed_ips
         )
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
@@ -994,7 +1253,7 @@ def main():
     print("  URL:     %s" % url)
     print("  Token:   %s" % token)
     print("  Bind:    %s:%d" % (host, args.port))
-    print("  Actions: %d in %d groups" % (len(ACTIONS), len(groups)))
+    print("  Actions: %d in %d groups" % (len(server.actions), len(server.groups)))
     if allowed_ips:
         print("  Allowed: %s" % ", ".join(sorted(allowed_ips)))
 

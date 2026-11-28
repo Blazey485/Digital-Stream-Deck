@@ -127,6 +127,30 @@ permanent Wi-Fi-off state, connect over Ethernet first.
 
 ---
 
+## Adding your own apps
+
+Tap the **+** button in the panel header to add or remove app buttons without
+editing `server.py`.
+
+- The app list is generated from the standard macOS app folders, so you pick
+  from apps that are actually installed.
+- The server re-checks the app with `open -Ra` before saving. Unknown apps are
+  rejected and nothing is added.
+- You can override the button label, tab, and emoji icon. Defaults are the app
+  name, `Apps`, and a rocket emoji.
+- Changes take effect immediately; no server restart is needed.
+- Saved apps live in `.state/custom-apps.json` and are loaded on every start,
+  so they survive closing the terminal and rebooting.
+
+Only app launches are supported. The panel never accepts shell commands,
+scripts, or arbitrary argv from the form. Each saved button is stored as a fixed
+`/usr/bin/open -a <app>` command and is still protected by the bearer token.
+
+If an app is uninstalled later, its button remains but will fail when tapped.
+Remove it from the same manager screen.
+
+---
+
 ## How it works
 
 - `server.py` contains the HTTP server and the `ACTIONS` whitelist.
@@ -459,6 +483,7 @@ PhoneSide/
   .state/          # generated at runtime; never commit
     token
     panel-qr.png
+    custom-apps.json  # added from the phone panel
 ```
 
 ---

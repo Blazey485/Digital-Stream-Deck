@@ -83,6 +83,7 @@
   }
   .icon-btn:hover { border-color: #38506b; background: #16202c; }
   .icon-btn:active { transform: scale(.96); }
+  .header-actions { display: flex; gap: 8px; flex: none; }
 
   .tabs {
     flex: none;
@@ -291,6 +292,40 @@
     line-height: 1.5;
     min-height: 160px;
   }
+  .sheet input {
+    width: 100%;
+    border: 1px solid #2a3a4d;
+    background: #0a1018;
+    color: var(--text);
+    border-radius: 12px;
+    padding: 11px 13px;
+    font: inherit;
+    font-size: 15px;
+    outline: none;
+  }
+  .sheet input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(110, 231, 183, .12); }
+  .field { display: block; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .field span { display: block; margin-bottom: 5px; }
+  .apps-msg { min-height: 1.4em; }
+  .apps-msg.err { color: var(--err); }
+  .apps-msg.ok { color: var(--ok); }
+  .saved-list { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .saved-item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(34, 48, 66, .6); }
+  .saved-icon { width: 28px; text-align: center; font-size: 18px; flex: none; }
+  .saved-info { flex: 1; min-width: 0; }
+  .saved-name { font-weight: 650; font-size: 14px; }
+  .saved-meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saved-remove {
+    flex: none;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--err);
+    border-radius: 10px;
+    padding: 7px 11px;
+    cursor: pointer;
+    font-size: 13px;
+    touch-action: manipulation;
+  }
   .sheet-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
   .btn {
     border: 1px solid #2a3a4d;
@@ -327,7 +362,10 @@
         <span>PhoneSide</span>
         <span id="conn" class="dot" title="Connection status"></span>
       </div>
-      <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
+      <div class="header-actions">
+        <button id="appsBtn" class="icon-btn" type="button" title="Add or remove apps" aria-label="Add or remove apps">&#10133;</button>
+        <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
+      </div>
     </header>
     <nav id="tabs" class="tabs" role="tablist" aria-label="Action groups"></nav>
     <main>
@@ -360,6 +398,31 @@
       <div class="sheet-actions">
         <button id="mCancel" class="btn ghost" type="button">Cancel</button>
         <button id="mOk" class="btn primary" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="appsModal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="appsTitle">
+      <h2 id="appsTitle">Manage apps</h2>
+      <p id="appsMsg" class="apps-msg">Only installed apps can be added.</p>
+      <label class="field"><span>App</span>
+        <input id="appName" list="appList" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing an app name">
+      </label>
+      <datalist id="appList"></datalist>
+      <label class="field"><span>Button label (optional)</span>
+        <input id="appLabel" autocomplete="off" placeholder="Defaults to the app name">
+      </label>
+      <label class="field"><span>Tab / group (optional)</span>
+        <input id="appGroup" autocomplete="off" placeholder="Apps">
+      </label>
+      <label class="field"><span>Icon (optional)</span>
+        <input id="appIcon" autocomplete="off" maxlength="16" placeholder="🚀">
+      </label>
+      <button id="appAddBtn" class="btn primary" type="button">Add app</button>
+      <div id="appSaved" class="saved-list"></div>
+      <div class="sheet-actions">
+        <button id="appsClose" class="btn ghost" type="button">Close</button>
       </div>
     </div>
   </div>
@@ -408,7 +471,18 @@
     mOutput: $('#mOutput'),
     mCancel: $('#mCancel'),
     mOk: $('#mOk'),
-    fsBtn: $('#fsBtn')
+    fsBtn: $('#fsBtn'),
+    appsBtn: $('#appsBtn'),
+    appsModal: $('#appsModal'),
+    appsMsg: $('#appsMsg'),
+    appName: $('#appName'),
+    appLabel: $('#appLabel'),
+    appGroup: $('#appGroup'),
+    appIcon: $('#appIcon'),
+    appList: $('#appList'),
+    appAddBtn: $('#appAddBtn'),
+    appSaved: $('#appSaved'),
+    appsClose: $('#appsClose')
   };
 
   function saveToken(value) {
@@ -520,6 +594,119 @@
         showLock(err.message || 'Cannot reach the Mac.');
       }
       return false;
+    }
+  }
+
+  function setAppsMessage(message, kind) {
+    els.appsMsg.textContent = message || '';
+    els.appsMsg.className = 'apps-msg' + (kind ? ' ' + kind : '');
+  }
+
+  function renderSavedApps(items) {
+    clear(els.appSaved);
+    if (!items.length) {
+      var empty = document.createElement('p');
+      empty.className = 'apps-msg';
+      empty.textContent = 'No custom apps yet.';
+      els.appSaved.appendChild(empty);
+      return;
+    }
+    items.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'saved-item';
+      var icon = document.createElement('div');
+      icon.className = 'saved-icon';
+      icon.textContent = item.icon || '\u2022';
+      var info = document.createElement('div');
+      info.className = 'saved-info';
+      var name = document.createElement('div');
+      name.className = 'saved-name';
+      name.textContent = item.label || item.app;
+      var meta = document.createElement('div');
+      meta.className = 'saved-meta';
+      meta.textContent = (item.group || 'Apps') + ' \u00b7 ' + item.app;
+      info.appendChild(name);
+      info.appendChild(meta);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'saved-remove';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', function () {
+        removeCustomApp(item.app_id);
+      });
+      row.appendChild(icon);
+      row.appendChild(info);
+      row.appendChild(remove);
+      els.appSaved.appendChild(row);
+    });
+  }
+
+  async function refreshAppsManager() {
+    var data = await api('/custom-apps');
+    renderSavedApps(data.apps || []);
+    await loadActions();
+  }
+
+  async function openAppsManager() {
+    els.appsModal.hidden = false;
+    setAppsMessage('Only installed apps can be added.', '');
+    try {
+      var data = await api('/installed-apps');
+      clear(els.appList);
+      (data.apps || []).forEach(function (name) {
+        var option = document.createElement('option');
+        option.value = name;
+        els.appList.appendChild(option);
+      });
+      await refreshAppsManager();
+    } catch (err) {
+      setAppsMessage(err.message || 'Could not load apps.', 'err');
+    }
+  }
+
+  async function addCustomApp() {
+    var app = els.appName.value.trim();
+    if (!app) {
+      setAppsMessage('Choose or type an app.', 'err');
+      els.appName.focus();
+      return;
+    }
+    els.appAddBtn.disabled = true;
+    setAppsMessage('Saving...', '');
+    try {
+      await api('/custom-apps', {
+        method: 'POST',
+        body: JSON.stringify({
+          app: app,
+          label: els.appLabel.value.trim(),
+          group: els.appGroup.value.trim(),
+          icon: els.appIcon.value.trim()
+        })
+      });
+      els.appName.value = '';
+      els.appLabel.value = '';
+      els.appGroup.value = '';
+      els.appIcon.value = '';
+      setAppsMessage('Saved. The button is ready.', 'ok');
+      await refreshAppsManager();
+    } catch (err) {
+      setAppsMessage(err.message || 'Could not save the app.', 'err');
+    } finally {
+      els.appAddBtn.disabled = false;
+    }
+  }
+
+  async function removeCustomApp(appId) {
+    setAppsMessage('Removing...', '');
+    try {
+      await api('/custom-apps/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id: appId })
+      });
+      setAppsMessage('Removed.', 'ok');
+      await refreshAppsManager();
+    } catch (err) {
+      setAppsMessage(err.message || 'Could not remove the app.', 'err');
     }
   }
 
@@ -789,6 +976,23 @@
     }
   });
 
+  els.appsBtn.addEventListener('click', openAppsManager);
+  els.appsClose.addEventListener('click', function () {
+    els.appsModal.hidden = true;
+  });
+  els.appsModal.addEventListener('click', function (event) {
+    if (event.target === els.appsModal) {
+      els.appsModal.hidden = true;
+    }
+  });
+  els.appAddBtn.addEventListener('click', addCustomApp);
+  els.appName.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addCustomApp();
+    }
+  });
+
   els.mOk.addEventListener('click', submitDialog);
   els.mCancel.addEventListener('click', function () {
     closeDialog(null);
@@ -799,6 +1003,11 @@
     }
   });
   document.addEventListener('keydown', function (event) {
+    if (!els.appsModal.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      els.appsModal.hidden = true;
+      return;
+    }
     if (els.modal.hidden) {
       return;
     }
