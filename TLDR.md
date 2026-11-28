@@ -14,7 +14,12 @@ and QR codes. Skip it if you do not use Homebrew; the rest still works.
 
 ## 2. Start the server
 
-Double-click **`PhoneSide.app`**, or run:
+Double-click **`PhoneSide.app`** or **`start.command`**. In Rex, turn on
+**Settings > General > Remote Control** once; that lets the launcher show the
+PhoneSide session and its QR code automatically. `start.command` hides the
+Terminal window it briefly opens, with no confirmation prompt.
+
+Or run manually:
 
 ```bash
 python3 server.py

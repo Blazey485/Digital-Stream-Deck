@@ -174,12 +174,17 @@ python3 server.py
 Running the Brewfile installs all optional dependencies for every feature.
 If you do not use Homebrew, skip it; the core panel needs no extra packages.
 
-On macOS, double-click `PhoneSide.app` to launch the server in a Rex tab.
-`start.command` prefers that app and falls back to Terminal if it is missing.
+On macOS, double-click `PhoneSide.app` (or `start.command`) to launch the server
+in a Rex tab. `start.command` hands off to `PhoneSide.app` and hides its own
+Terminal window, so there is no "terminate the running process?" confirmation.
 
-macOS always opens `.command` files in Terminal first. `start.command` hands
-off to `PhoneSide.app`, activates Rex, and closes its own Terminal window. For
-zero Terminal flashes, double-click `PhoneSide.app` directly.
+**One-time Rex setup:** in Rex, open **Settings > General > Remote Control** and
+turn it on. That allows the launcher to switch Rex to the PhoneSide session
+automatically. Without it, the server still starts, but you must select the
+`PhoneSide` session yourself.
+
+Each launch replaces the old PhoneSide session, so the QR code is printed fresh
+and the port is never bound twice.
 
 The server prints something like:
 
