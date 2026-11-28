@@ -88,6 +88,7 @@ No phone app. No cloud service. No third-party Python packages.
 - Origin checks and no CORS.
 - Whitelist-only execution; no shell and no arbitrary command input.
 - Large, responsive panel with tabs, pinned quick controls, and status feedback.
+- Portrait-first layout with safe-area support for notched phones.
 - Optional QR code for easy phone setup.
 - Zero Python dependencies.
 - Fixed argv execution with `shell=False`.
