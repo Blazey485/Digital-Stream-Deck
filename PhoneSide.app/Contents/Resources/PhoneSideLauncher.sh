@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Double-click this app to start PhoneSide in a visible Rex session.
+# Start PhoneSide in Rex; without Rex, fall back to Ghostty, kitty, iTerm, Terminal.
 set -u
 
 APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -12,8 +12,56 @@ if [ ! -x "$REX_BIN" ]; then
     REX_BIN="$(command -v rex || true)"
 fi
 
+has_app() {
+    /usr/bin/open -Ra "$1" >/dev/null 2>&1
+}
+
+shell_quote() {
+    print -rn -- ${(q)1}
+}
+
+# No-Rex fallback order: Ghostty -> kitty -> iTerm -> Terminal.app.
+fallback_terminal() {
+    local command
+    command="/bin/zsh $(shell_quote "$APP_DIR/scripts/launch.sh")"
+
+    if has_app Ghostty; then
+        /usr/bin/open -na Ghostty --args --working-directory="$APP_DIR" \
+            -e /bin/zsh "$APP_DIR/scripts/launch.sh" >/dev/null 2>&1 && return 0
+    fi
+
+    if has_app kitty; then
+        /usr/bin/open -na kitty --args -d "$APP_DIR" \
+            /bin/zsh "$APP_DIR/scripts/launch.sh" >/dev/null 2>&1 && return 0
+    fi
+
+    if has_app iTerm; then
+        /usr/bin/open -a iTerm >/dev/null 2>&1 || true
+        /usr/bin/osascript \
+            -e 'on run argv' \
+            -e 'tell application "iTerm" to activate' \
+            -e 'tell application "iTerm" to create window with default profile command (item 1 of argv)' \
+            -e 'end run' \
+            "$command" >/dev/null 2>&1 && return 0
+    fi
+
+    # Terminal.app ships with macOS, so this is the last-resort fallback.
+    /usr/bin/open -a Terminal >/dev/null 2>&1 || true
+    /usr/bin/osascript \
+        -e 'on run argv' \
+        -e 'tell application "Terminal" to activate' \
+        -e 'tell application "Terminal" to do script (item 1 of argv)' \
+        -e 'end run' \
+        "$command" >/dev/null 2>&1 && return 0
+
+    return 1
+}
+
 if [ -z "$REX_BIN" ] || [ ! -x "$REX_BIN" ]; then
-    /usr/bin/osascript -e 'display alert "Rex CLI not found" message "Open Rex once, then try again." giving up after 12' >/dev/null 2>&1 || true
+    if fallback_terminal; then
+        exit 0
+    fi
+    /usr/bin/osascript -e 'display alert "No terminal found" message "Open a terminal app, then try again." giving up after 12' >/dev/null 2>&1 || true
     exit 1
 fi
 

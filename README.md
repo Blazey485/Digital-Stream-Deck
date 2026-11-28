@@ -42,8 +42,9 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 
 - macOS, Python 3.9+ (`/usr/bin/python3` is fine), `/usr/bin/openssl`.
 - Phone on the same trusted LAN, modern browser.
-- `PhoneSide.app` launcher: Superlogical Rex + `/bin/zsh`. Not required if you
-  run `server.py` or `scripts/launch.sh` yourself.
+- `PhoneSide.app` launcher: `/bin/zsh`. Superlogical Rex is preferred; without
+  Rex it falls back to Ghostty, kitty, iTerm, then Terminal.app. Not required if
+  you run `server.py` or `scripts/launch.sh` yourself.
 - Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`.
 
 ```bash
@@ -84,13 +85,21 @@ zsh scripts/launch.sh   # update check, permission prompts, then server.py
 
 #### `PhoneSide.app`
 
-Tiny compiled launcher, not server; no window/dock icon (`LSUIElement`). It
-finds Rex CLI in the Rex app bundle or `PATH`, opens Rex, waits for connected
-client, kills old `PhoneSide` sessions, waits for port `47829` free, creates
-fresh `PhoneSide` session, waits `/health`, tries session select, opens Rex.
-`PHONESIDE_PORT` default `47829` is used for launcher port checks only; it is
-not forwarded to `server.py`, which still needs `--port`. Optional Rex **Remote Control** only auto-selects session;
-without it use **Change Session… → PhoneSide**. Source:
+Tiny compiled launcher, not server; no window/dock icon (`LSUIElement`).
+
+**With Rex:** finds Rex CLI in the Rex app bundle or `PATH`, opens Rex, waits
+for connected client, kills old `PhoneSide` sessions, waits for port `47829`
+free, creates fresh `PhoneSide` session, waits `/health`, tries session select,
+opens Rex. `PHONESIDE_PORT` default `47829` is used for launcher port checks
+only; it is not forwarded to `server.py`, which still needs `--port`. Optional
+Rex **Remote Control** only auto-selects session; without it use **Change
+Session… → PhoneSide**.
+
+**Without Rex:** if no Rex CLI is found, it starts `scripts/launch.sh` in the
+first available terminal in this order: **Ghostty → kitty → iTerm → Terminal.app**.
+No Rex session is created and Rex Remote Control is irrelevant.
+
+Source:
 `launcher/PhoneSideLauncher.m`; build `zsh scripts/build-launcher.sh`.
 Compiled binary avoids Finder + `/usr/bin/python3` Xcode-shim issue.
 

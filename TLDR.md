@@ -24,10 +24,11 @@ runs in any terminal. In Rex, turn on **Settings > General > Remote Control**
 once if you want the launcher to show the PhoneSide session and its QR code
 automatically.
 
-`PhoneSide.app` is just a tiny launcher: it opens Rex, replaces any old
+`PhoneSide.app` is just a tiny launcher: it prefers Rex, replaces any old
 PhoneSide session, checks port 47829, and runs `scripts/launch.sh` (update check,
-permission prompts, then `python3 server.py`). **`start.command`** is only a
-fallback — with the app present it just opens it and hides the Terminal window
+permission prompts, then `python3 server.py`). **Without Rex, it falls back to
+Ghostty, then kitty, then iTerm, then Terminal.app.** **`start.command`** is only
+a fallback — with the app present it just opens it and hides the Terminal window
 macOS briefly shows; without the app it runs the server in Terminal with no Rex
 session. Prefer the app.
 
