@@ -281,7 +281,9 @@ button you can:
 - **↑ / ↓** — move it earlier or later. That changes its position within its tab.
 - **★ / ☆** — pin or unpin it in the quick bar at the top, up to 12 buttons.
 - **Hide / Show** — remove it from the tabs or bring it back. Hidden buttons are
-  still listed in the arrangement sheet so you can restore them.
+  still listed in the arrangement sheet so you can restore them. You can also
+  tap **Hide this button** in a button's **i** popup; once it disappears, use
+  this sheet to show it again.
 - **Reset to default** — restore the original order, pins, and visibility.
 
 Changes are saved to `.state/layout.json` on the Mac and shared by every
@@ -291,10 +293,12 @@ itself; hidden buttons still exist on the server.
 ### Button notes
 
 Every button carries a short note. Tap the small **i** badge on a tile or quick
-button to read it, then choose Run or Cancel. Buttons with *confirm* show the
-same note in their confirmation dialog, and text-input buttons show it while
-you type. This is meant to prevent surprises from Sleep, Empty trash, Privacy
-mode, Restart, Shut down, and Copy to Mac.
+button to read it, then choose **Run**, **Hide this button**, or **Cancel**.
+Hiding from the popup removes it from the tabs and quick bar immediately and
+saves the layout on the Mac; restore it later in **Arrange buttons**. Buttons
+with *confirm* show the same note in their confirmation dialog, and text-input
+buttons show it while you type. This is meant to prevent surprises from Sleep,
+Empty trash, Privacy mode, Restart, Shut down, and Copy to Mac.
 
 ### Live status badges
 
