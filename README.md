@@ -14,7 +14,7 @@ No phone app. No cloud service. No third-party Python packages.
 ## One-line download (macOS)
 
 ```bash
-curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/download/v1.0.5/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
+curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/download/v1.0.6/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
 ```
 
 `curl` does not mark the download with macOS's quarantine flag, so this avoids
@@ -110,7 +110,9 @@ one-time override.
 
 ## Features
 
-- Bearer-token authentication.
+- Bearer-token authentication, encrypted in the browser so the token is not
+  visible to passive Wi-Fi sniffers.
+- One-time nonces stop captured requests from being replayed.
 - LAN-only by default; binds to a private IPv4 address instead of `0.0.0.0`.
 - Optional client IP allowlist.
 - Rate limiting for wrong tokens.
@@ -123,6 +125,7 @@ one-time override.
 - Filter bar for finding a button across every tab without scrolling.
 - Standard, OLED true-black, and high-contrast themes for the phone panel.
 - Notes on every button explaining what it does before you tap Run.
+- Switch macOS Spaces (previous / next / Mission Control) from the phone.
 - Read and write the Mac clipboard, plus media and audio-output controls.
 - Screenshot capture with copy, save, send-to-phone, and delete choices.
 - Optional QR code for easy phone setup.
@@ -277,7 +280,7 @@ The server prints something like:
 ```text
 PhoneSide is running
 --------------------
-URL:     http://<MAC-LAN-IP>:47829/?t=<TOKEN>
+URL:     http://<MAC-LAN-IP>:47829/#t=<TOKEN>
 Token:   <TOKEN>
 Bind:    <MAC-LAN-IP>:47829
 Actions: N in M groups  (plus any custom apps you added)
@@ -335,7 +338,7 @@ zsh scripts/update.sh
 
 ## Default buttons
 
-The shipped `ACTIONS` block has 33 buttons in four tabs. Edit them to suit your
+The shipped `ACTIONS` block has 36 buttons in five tabs. Edit them to suit your
 setup. Buttons marked *confirm* ask once before running; everything else is a
 single tap. Tap the small **i** on a button to read what it does before running it.
 
@@ -384,6 +387,16 @@ token could replay a captured request. Use it only on a trusted network.
 | Restart Mac | Restarts the Mac (*confirm*) |
 | Shut down | Shuts the Mac down (*confirm*) |
 
+**Spaces**
+
+| Button | Action |
+|---|---|
+| Previous space | Moves to the Space on the left; needs Accessibility permission |
+| Next space | Moves to the Space on the right; needs Accessibility permission |
+| Mission Control | Opens the overview so you can pick any Space |
+
+These use macOS's built-in **Move left/right a space** shortcuts (Control + Left/Right by default). If you changed those shortcuts, update them in System Settings → Keyboard → Keyboard Shortcuts → Mission Control. **Previous space** and **Next space** are pinned in the quick bar by default.
+
 **Media**
 
 | Button | Action |
@@ -405,9 +418,10 @@ token could replay a captured request. Use it only on a trusted network.
 Music controls target Spotify, Music, or iTunes, whichever is running. If none
 of those are open, PhoneSide falls back to the macOS media keys.
 
-**Lock Mac, Wi-Fi, Bluetooth, and Sleep are pinned in a quick-control bar** at
-the top of the panel by default, so they stay reachable on every tab. Lock,
-Wi-Fi, and Bluetooth run on a single tap; Sleep asks once before running. Use
+**Lock Mac, Wake, Unlock, Previous/Next space, Wi-Fi, Bluetooth, and Sleep are
+pinned in a quick-control bar** at the top of the panel by default, so they stay
+reachable on every tab. Everything except Unlock and Sleep runs on a single tap;
+Unlock asks for your password and Sleep asks once before running. Use
 **Arrange buttons** to change which buttons are pinned.
 
 Sleep, restart, and shut down end the server session. After a restart or shut
@@ -557,6 +571,7 @@ Remove it from the same manager screen.
 |---|---|---|
 | `GET` | `/` | Panel UI |
 | `GET` | `/health` | Health check |
+| `GET` | `/crypto` | Ephemeral RSA public key for encrypted requests |
 | `GET` | `/status` | Cached volume, mute, battery, and reachability, authenticated |
 | `GET` | `/actions` | Action list, authenticated |
 | `POST` | `/action/<name>` | Run one whitelisted action, authenticated |
@@ -583,14 +598,19 @@ Remove it from the same manager screen.
 
 PhoneSide is a trusted-LAN tool, not an internet service.
 
-- **Token = control.** Keep the terminal output, token, and QR code private.
+- **Token = control.** Keep the terminal output, token, and QR code private. The
+  setup URL puts the token in a `#t=` fragment, so browsers never send it in the
+  page request; older `?t=` links still work.
 - **Device approval.** A new phone must request access; nothing works until you
   approve it from the admin panel. Approved devices stay approved until revoked.
-- **No HTTPS.** The token crosses the LAN in cleartext. Use WPA2/WPA3 Wi-Fi that
-  you control. The optional **Unlock Mac** button encrypts the password with an
-  ephemeral RSA key in the browser, so a passive sniffer cannot read it. The
-  password is never stored, but the server decrypts it and a stolen token can
-  still replay requests. It is not a replacement for HTTPS.
+- **No HTTPS, but encrypted credentials.** The phone fetches a fresh RSA public
+  key from the Mac and encrypts the token (plus a timestamp and a one-time
+  nonce) before every request. A passive sniffer sees ciphertext, not a reusable
+  token, and a captured request cannot be replayed. The **Unlock Mac** password
+  uses the same encryption and is never stored. Old plain-Bearer requests still
+  work for scripts, but the phone never sends them. This is still not HTTPS:
+  someone who gets the token from the Mac or the phone can issue fresh requests.
+  Use WPA2/WPA3 Wi-Fi that you control.
 - **Whitelist only.** `ACTIONS` is the complete list of capabilities.
 - **No shell.** `cmd` is an argv list. Pipes, redirects, `&&`, and shell
   expansion are not supported.
@@ -1062,8 +1082,8 @@ and token manually.
 ## Limitations
 
 - macOS only; actions call macOS binaries.
-- No HTTPS. Use it only on a trusted LAN; the unlock password is encrypted in
-  the browser, but the token and other action requests are not.
+- No HTTPS. Use it only on a trusted LAN; the token and unlock password are
+  encrypted in the browser, but other action contents are not.
 - Not a remote desktop and not a second-display tool.
 - The whitelist is only as safe as the commands you add.
 - The phone is a client; it needs a browser but no app.

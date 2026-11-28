@@ -21,6 +21,7 @@ Everything you can change is in the ACTIONS block. Restart after editing.
 import argparse
 import base64
 import errno
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -47,7 +48,8 @@ CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
 DEFAULT_PINNED = [
-    "lock", "wake", "unlock", "wifi_toggle", "bluetooth_toggle", "sleep"
+    "lock", "wake", "unlock", "space_prev", "space_next",
+    "wifi_toggle", "bluetooth_toggle", "sleep"
 ]
 MAX_PINNED_ACTIONS = 12
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
@@ -86,6 +88,18 @@ SECRET_SCHEME = "rsa-pkcs1-v1_5"
 RSA_PRIVATE_PEM = b""
 RSA_N_HEX = ""
 RSA_E_HEX = ""
+
+# The phone encrypts the bearer token with this same key before every request,
+# so a passive sniffer on the LAN never sees a reusable token. A timestamp and
+# one-time nonce inside the encrypted value stop a captured request from being
+# replayed. Plain Authorization headers still work for scripts and CLI use.
+AUTH_SKEW_SECONDS = 120
+AUTH_NONCE_TTL = 300
+AUTH_HEADER = "X-PhoneSide-Auth"
+
+
+def public_crypto():
+    return {"scheme": SECRET_SCHEME, "n": RSA_N_HEX, "e": RSA_E_HEX}
 
 
 def _der_tlv(data, pos):
@@ -189,6 +203,28 @@ def decrypt_secret(encoded):
     try:
         return proc.stdout.decode("utf-8")
     except UnicodeDecodeError:
+        return None
+
+
+def decrypt_auth_header(encoded):
+    """Decrypt 'token\\ntimestamp\\nnonce' from the phone.
+
+    Returns (token, timestamp, nonce), or None if anything is malformed.
+    """
+    value = decrypt_secret(encoded)
+    if not value:
+        return None
+    parts = value.split("\n")
+    if len(parts) != 3:
+        return None
+    token, when, nonce = parts
+    if not token or len(token) > 200:
+        return None
+    if not re.fullmatch(r"[0-9a-f]{16,64}", nonce):
+        return None
+    try:
+        return token, int(when), nonce
+    except ValueError:
         return None
 
 # How hard it is to guess the token from another device on the LAN.
@@ -309,6 +345,31 @@ ACTIONS = {
         },
         "timeout": 20,
         "done": "Sent the unlock keystrokes.",
+    },
+    # ------------------------------------------------------------- Spaces --
+    "space_prev": {
+        "label": "Previous space",
+        "group": "Spaces",
+        "icon": "\u25c0\ufe0f",
+        "cmd": ["/bin/zsh", "{app}/scripts/space.sh", "prev"],
+        "timeout": 10,
+        "done": "Moved to the previous space.",
+    },
+    "space_next": {
+        "label": "Next space",
+        "group": "Spaces",
+        "icon": "\u25b6\ufe0f",
+        "cmd": ["/bin/zsh", "{app}/scripts/space.sh", "next"],
+        "timeout": 10,
+        "done": "Moved to the next space.",
+    },
+    "mission_control": {
+        "label": "Mission Control",
+        "group": "Spaces",
+        "icon": "\U0001f5c2\ufe0f",
+        "cmd": ["/usr/bin/open", "-a", "Mission Control"],
+        "timeout": 10,
+        "done": "Opened Mission Control.",
     },
     # -------------------------------------------------------------- Media --
     "play_pause": {
@@ -579,7 +640,10 @@ ACTION_NOTES = {
     "settings": "Opens System Settings. It does not change any setting by itself.",
     "lock": "Locks the Mac screen immediately. Needs Accessibility permission for System Events.",
     "wake": "Wakes the Mac display without bypassing the lock screen. Touch ID or Apple Watch unlock can still work.",
-    "unlock": "Wakes the display and types a one-time password at the lock screen. Needs Accessibility permission. The password is never saved, but it crosses this LAN in plain HTTP.",
+    "unlock": "Wakes the display and types a one-time password at the lock screen. Needs Accessibility permission. The password is encrypted before it leaves the phone and is never saved.",
+    "space_prev": "Moves to the Space on the left using the Move left a space shortcut. Needs Accessibility permission.",
+    "space_next": "Moves to the Space on the right using the Move right a space shortcut. Needs Accessibility permission.",
+    "mission_control": "Opens Mission Control so you can pick any Space or window. No Accessibility permission needed.",
     "wifi_toggle": "Turns Wi-Fi on or off. If Wi-Fi is the only network path, it restores itself after about 45 seconds.",
     "bluetooth_toggle": "Turns Bluetooth on or off using blueutil. Bluetooth permission may be needed.",
     "appearance_toggle": "Switches between Dark Mode and Light Mode.",
@@ -1393,9 +1457,33 @@ class PhoneSideServer(ThreadingHTTPServer):
         self._layout_lock = threading.Lock()
         self._devices_lock = threading.Lock()
         self._pair_lock = threading.Lock()
+        self._auth_lock = threading.Lock()
         self._failures = {}
         self._pair_requests = {}
+        self._auth_nonces = {}
         ThreadingHTTPServer.__init__(self, address, PhoneSideHandler)
+
+    def auth_nonce_ok(self, token, when, nonce):
+        """Accept a token/nonce pair only once and only within the time window."""
+        now = int(time.time())
+        if abs(now - when) > AUTH_SKEW_SECONDS:
+            return False
+        key = hashlib.sha256(
+            ("%s:%s" % (token, nonce)).encode("utf-8")
+        ).hexdigest()
+        with self._auth_lock:
+            for old, seen_at in list(self._auth_nonces.items()):
+                if now - seen_at > AUTH_NONCE_TTL:
+                    self._auth_nonces.pop(old, None)
+            if key in self._auth_nonces:
+                return False
+            self._auth_nonces[key] = now
+            if len(self._auth_nonces) > 1000:
+                for old, seen_at in sorted(
+                    self._auth_nonces.items(), key=lambda item: item[1]
+                )[:500]:
+                    self._auth_nonces.pop(old, None)
+            return True
 
     def _device_status_unlocked(self, secret):
         if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
@@ -1573,7 +1661,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
     sys_version = ""
 
     def log_message(self, fmt, *args):
-        # Suppress the default access log: it would include ?t=<token>.
+        # Suppress the default access log: request lines can carry credentials.
         pass
 
     def _log(self, message):
@@ -1654,6 +1742,17 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         return origin.lower() == ("http://" + host)
 
     def _supplied_token(self):
+        encrypted = self.headers.get(AUTH_HEADER, "")
+        if encrypted:
+            parsed = decrypt_auth_header(encrypted)
+            if not parsed:
+                return ""
+            token, when, nonce = parsed
+            if not self.server.auth_nonce_ok(token, when, nonce):
+                self._log("rejected a stale or replayed request")
+                return ""
+            return token
+        # Kept for scripts and older panels. The phone no longer uses this.
         header = self.headers.get("Authorization", "")
         return header[7:].strip() if header[:7].lower() == "bearer " else ""
 
@@ -1678,7 +1777,11 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self.server.note_failure(ip)
             self._send_json(
                 401,
-                {"ok": False, "message": "Invalid or missing token."},
+                {
+                    "ok": False,
+                    "message": "Invalid or missing token.",
+                    "crypto": public_crypto(),
+                },
                 {"WWW-Authenticate": 'Bearer realm="PhoneSide"'},
             )
             return None
@@ -1713,7 +1816,11 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         self._log("%s auth failed" % ip)
         self._send_json(
             401,
-            {"ok": False, "message": "Invalid or missing token."},
+            {
+                "ok": False,
+                "message": "Invalid or missing token.",
+                "crypto": public_crypto(),
+            },
             {"WWW-Authenticate": 'Bearer realm="PhoneSide"'},
         )
         return None
@@ -1763,6 +1870,12 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "app": "PhoneSide"})
             return
 
+        if path == "/crypto":
+            # Unauthenticated on purpose: the phone needs the public key before
+            # it can send an encrypted token. The private key stays in memory.
+            self._send_json(200, {"ok": True, "crypto": public_crypto()})
+            return
+
         if path == "/screenshot/image":
             if not self._require_auth():
                 return
@@ -1810,11 +1923,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "role": level,
-                    "crypto": {
-                        "scheme": SECRET_SCHEME,
-                        "n": RSA_N_HEX,
-                        "e": RSA_E_HEX,
-                    },
+                    "crypto": public_crypto(),
                     "groups": self.server.groups,
                     "actions": [
                         public_action(name, spec)
@@ -2343,7 +2452,9 @@ def main():
         except ValueError:
             pass
 
-    url = "http://%s:%d/?t=%s" % (advertise, args.port, token)
+    # Put the bootstrap token in the URL fragment: browsers never send it in
+    # the request, so it cannot appear in server logs or proxies.
+    url = "http://%s:%d/#t=%s" % (advertise, args.port, token)
 
     try:
         server = PhoneSideServer(

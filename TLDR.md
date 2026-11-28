@@ -34,7 +34,7 @@ Or run manually:
 python3 server.py
 ```
 
-The terminal prints a URL like `http://192.168.x.x:47829/?t=<TOKEN>` and a QR
+The terminal prints a URL like `http://192.168.x.x:47829/#t=<TOKEN>` and a QR
 code. Approve any macOS permission popups that appear.
 
 If Rex shows a different session, use **Change Session…** and pick **PhoneSide**.
@@ -73,8 +73,12 @@ Approved phones stay approved until you **Revoke** them.
   **Unlock Mac** asks for your login password once, encrypts it in the browser,
   and types it at the lock screen. It is never saved and is refused if already
   unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password.
-- **Lock / Wake / Unlock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar
-  by default.
+- **Previous / Next space** switch macOS Spaces from the quick bar; **Mission
+  Control** opens the overview to pick any Space.
+- **Lock / Wake / Unlock / Prev / Next space / Wi-Fi / Bluetooth / Sleep** live
+  in the top quick bar by default.
+- The token is encrypted before the phone sends it, so a Wi-Fi sniffer cannot
+  reuse it; each request also has a one-time nonce.
 - Tap a button's **i** badge to run it, favorite/pin it to the top quick bar,
   hide it, or cancel. **☰** reorders, pins, hides, or restores buttons too.
   Layout is shared and saved.

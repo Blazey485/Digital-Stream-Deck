@@ -893,7 +893,9 @@
     next_track: 'Next',
     previous_track: 'Previous',
     clipboard_get: 'Clipboard',
-    audio_output_next: 'Output'
+    audio_output_next: 'Output',
+    space_prev: '◀ Space',
+    space_next: 'Space ▶'
   };
 
   var state = {
@@ -1141,52 +1143,120 @@
 
   function tokenFromUrl() {
     var url = new URL(window.location.href);
-    var value = url.searchParams.get('t');
+    var value = url.searchParams.get('t') || '';
+    if (value) {
+      // Old QR codes used a query parameter. New ones use the fragment.
+      url.searchParams.delete('t');
+    } else {
+      var match = /^#t=([^&]+)/.exec(url.hash || '');
+      if (match) {
+        value = decodeURIComponent(match[1]);
+      }
+      url.hash = '';
+    }
     if (!value) {
       return '';
     }
-    url.searchParams.delete('t');
     var search = url.searchParams.toString();
     try {
-      history.replaceState(null, '', url.pathname + (search ? '?' + search : '') + url.hash);
+      history.replaceState(null, '', url.pathname + (search ? '?' + search : ''));
     } catch (err) {}
     return value.trim();
   }
 
-  function api(path, options) {
+  function randomNonce() {
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    var out = '';
+    for (var i = 0; i < bytes.length; i++) {
+      out += ('0' + bytes[i].toString(16)).slice(-2);
+    }
+    return out;
+  }
+
+  async function loadCrypto() {
+    try {
+      var response = await fetch('/crypto', {cache: 'no-store'});
+      if (!response.ok) {
+        return false;
+      }
+      var data = await response.json();
+      if (data && data.crypto && data.crypto.n && data.crypto.e) {
+        state.crypto = data.crypto;
+        return true;
+      }
+    } catch (err) {}
+    return false;
+  }
+
+  async function authHeaders() {
+    if (!state.token) {
+      return {};
+    }
+    if (!state.crypto || !state.crypto.n) {
+      // An older server has no /crypto endpoint; keep compatibility.
+      var ready = await loadCrypto();
+      if (!ready) {
+        return {Authorization: 'Bearer ' + state.token};
+      }
+    }
+    try {
+      // The token, a timestamp, and a fresh nonce are encrypted together.
+      // A sniffer sees only ciphertext, and a captured request cannot be reused.
+      var payload = state.token + '\n' + Math.floor(Date.now() / 1000)
+        + '\n' + randomNonce();
+      return {
+        'X-PhoneSide-Auth': encryptSecret(payload),
+        'X-PhoneSide-Enc': state.crypto.scheme || 'rsa-pkcs1-v1_5'
+      };
+    } catch (err) {
+      return {Authorization: 'Bearer ' + state.token};
+    }
+  }
+
+  async function api(path, options) {
     options = options || {};
     var headers = options.headers || {};
-    headers.Authorization = 'Bearer ' + state.token;
+    var auth = await authHeaders();
+    Object.keys(auth).forEach(function (key) { headers[key] = auth[key]; });
+    if (!auth['X-PhoneSide-Auth']) {
+      headers.Authorization = 'Bearer ' + state.token;
+    }
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
-    return fetch(path, {
-      method: options.method || 'GET',
-      headers: headers,
-      body: options.body,
-      cache: 'no-store'
-    }).then(function (response) {
-      return response.json().catch(function () {
-        return null;
-      }).then(function (data) {
-        if (response.status === 401) {
-          var authError = new Error((data && data.message) || 'Not authorized.');
-          authError.status = 401;
-          throw authError;
-        }
-        if (!response.ok) {
-          var httpError = new Error((data && data.message) || ('HTTP ' + response.status));
-          httpError.status = response.status;
-          httpError.data = data;
-          throw httpError;
-        }
-        return data || {};
+    var response;
+    try {
+      response = await fetch(path, {
+        method: options.method || 'GET',
+        headers: headers,
+        body: options.body,
+        cache: 'no-store'
       });
-    }, function () {
+    } catch (err) {
       var offline = new Error('Cannot reach the Mac. Is server.py running?');
       offline.offline = true;
       throw offline;
-    });
+    }
+    var data = await response.json().catch(function () { return null; });
+    if (response.status === 401 && data && data.crypto && !options._cryptoRetry) {
+      // The server restarted with a new key. Retry once with the fresh key.
+      state.crypto = data.crypto;
+      options._cryptoRetry = true;
+      return api(path, options);
+    }
+    if (response.status === 401) {
+      var authError = new Error((data && data.message) || 'Not authorized.');
+      authError.status = 401;
+      throw authError;
+    }
+    if (!response.ok) {
+      var httpError = new Error((data && data.message) || ('HTTP ' + response.status));
+      httpError.status = response.status;
+      httpError.data = data;
+      throw httpError;
+    }
+    return data || {};
   }
 
   function showLock(message) {
@@ -1602,6 +1672,7 @@
       return;
     }
     els.lockError.textContent = 'Connecting...';
+    await loadCrypto();
     await loadActions();
   }
 
@@ -2010,7 +2081,7 @@
     try {
       if (!state.shotUrl) {
         var response = await fetch('/screenshot/image', {
-          headers: {Authorization: 'Bearer ' + state.token},
+          headers: await authHeaders(),
           cache: 'no-store'
         });
         if (!response.ok) {
