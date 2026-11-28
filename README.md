@@ -9,7 +9,8 @@ commands, argv, or arbitrary file access. **No
 phone app, no cloud, no third-party Python packages.** Trusted LAN only; do not
 expose the port to the internet. macOS only; Windows is unsupported.
 
-I suggust you to enable "desktop mode" in your browser for more space and view from horizontal angle. When on a vertical phone without desktop mode it looks overwhelming
+Tip: enable your browser's **Desktop mode** for more room and a horizontal
+layout; the portrait phone layout can feel crowded.
 
 See [TLDR.md](TLDR.md) for a shorter quickstart.
 
@@ -107,9 +108,10 @@ Session… → PhoneSide**.
 first available terminal in this order: **Ghostty → kitty → iTerm → Terminal.app**.
 No Rex session is created and Rex Remote Control is irrelevant.
 
-Source:
-`core/launcher/PhoneSideLauncher.m`; build `zsh scripts/build-launcher.sh`.
-Compiled binary avoids Finder + `/usr/bin/python3` Xcode-shim issue.
+Source: the compiled `core/launcher/PhoneSideLauncher.m` launches the tracked
+shell resource `PhoneSide.app/Contents/Resources/PhoneSideLauncher.sh`; build
+the binary with `zsh scripts/build-launcher.sh`. The compiled binary avoids
+Finder + `/usr/bin/python3` Xcode-shim issue.
 
 #### Other terminals
 
@@ -153,10 +155,11 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
   Guide. Returning phones open Home; new phones open the Guide first; the menu
   reopens it. **Manage:** approve devices (master token), arrange, apps, scripts,
   theme, fullscreen. See [Extra pages](#extra-pages).
-- Confirm on Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
+- Confirm on Unlock, Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
   custom scripts can opt in. **Refresh scripts** lives in the menu.
 
-Default pinned: **Lock, Wi-Fi, Bluetooth, Sleep** (favorite more in **i** or Arrange).
+Default pinned on fresh installs: **Lock, Wi-Fi, Bluetooth, Sleep** (favorite
+more in **i** or Arrange; saved layouts keep your choices).
 
 ### Built-in actions
 
@@ -193,17 +196,18 @@ running afterward. **Empty trash** permanent. Actions run as your macOS user.
 
 ### Extra pages
 
-Ten pages sit after the action tabs:
+Nine pages live in the **⋯ Menu**; Home is its own tab:
 
-- **Home:** clock, live status cards, your six pinned buttons, and one-tap links
+- **Home:** clock, live status cards, up to six pinned buttons, and one-tap links
   to Scenes, System, and Ping.
 - **Scenes:** whitelisted mini-routines defined in `core/server.py`, plus scenes
   built on the phone. A scene may only call existing actions and never accepts
   commands from the phone. Built in: Movie time, Focus mode, Presenting,
-  Leave desk. **Make a scene** lets any approved phone pick up to 8 no-input,
-  non-destructive buttons; custom scenes live in `.state/custom-scenes.json` and
-  can be edited or deleted from the same page. Scenes stop at the first failed
-  step; password/input steps are not allowed.
+  Leave desk. **Make a scene** lets any approved phone save up to 12 scenes,
+  each with up to 8 steps chosen from no-input buttons. `sleep`, `restart`,
+  `shutdown`, `empty_trash`, and `reload_scripts` are refused. Custom scenes
+  live in `.state/custom-scenes.json` and can be edited or deleted from the same
+  page. Scenes stop at the first failed step; password/input steps are not allowed.
 - **Sound:** volume slider, next output, and a tap-to-switch list of exact audio
   output names. Needs `switchaudio-osx` (`brew install switchaudio-osx`).
 - **Find:** big **Ping my Mac** button plays a sound three times and shows a
@@ -218,11 +222,12 @@ Ten pages sit after the action tabs:
   the activity log. Refresh button included.
 - **Backup:** every change to layout, apps, scenes, clips, or scripts writes a
   private snapshot to `~/.phoneside/backup.json` and keeps the last 9 older
-  copies in `~/.phoneside/backups/`. To recover something, open **Backup** and
-  tap **Restore auto backup** for the latest copy, or choose an **Earlier copy**
-  dated just before the mistaken delete. **Download backup** keeps a JSON file
-  off the Mac; **Import file** brings one back. Restoring replaces the current
-  lists, so download a copy first if unsure. The master token is required to
+  copies in `~/.phoneside/backups/`. Backups hold up to 30 scripts. To recover
+  something, open **Backup** and tap **Restore auto backup** or pick an
+  **Earlier copy** dated just before the mistaken delete. Restoring first
+  snapshots the pre-restore state and then replaces the current lists, so
+  download a copy first if unsure. **Download backup** keeps a JSON file off
+  the Mac; **Import file** brings one back. The master token is required to
   restore. Tokens, approved devices, and activity history are never backed up
   or changed.
 - **History:** last 100 button/scene runs with device name, time, and success.
@@ -231,10 +236,11 @@ Ten pages sit after the action tabs:
   everyday tips. Opens automatically on a phone that has never used PhoneSide.
 
 `GET /actions` includes `scenes` with `step_names` and a `custom` flag.
-`GET /now-playing` powers the Media card;
-`GET /audio-outputs` powers Sound, `/system-info` powers System, and `/clipboard`
-powers Clips. New phones get a fullscreen-ish Home Screen layout via the existing
-Apple mobile web-app meta tags.
+`GET /now-playing` powers the Media card with state, title, artist, album,
+position, and duration; `/audio-outputs` powers Sound, `/system-info` powers
+System (including CPU cores, volume, and mute), and `/clipboard` powers Clips.
+New phones get a fullscreen-ish Home Screen layout via the existing Apple
+mobile web-app meta tags.
 
 ## Add your own buttons
 
@@ -299,9 +305,10 @@ only need a reload; scripts/apps/layout don't.
 ## Security
 
 **Trusted LAN only; no HTTPS; don't port-forward.** Fixed argv, no shell from
-phone, no arbitrary file server. Phone-made scenes only reference existing
-no-input, non-destructive buttons. But trusted custom scripts/actions are **not
-sandboxed** and run as your macOS user. Keep `.state`, token, QR, screenshots,
+phone, no arbitrary file server. Phone-made scenes only chain existing no-input
+buttons and refuse `sleep`, `restart`, `shutdown`, `empty_trash`, and
+`reload_scripts`. But trusted custom scripts/actions are **not sandboxed** and
+run as your macOS user. Keep `.state`, token, QR, screenshots,
 saved clips, custom scenes, scripts, and backup files private. Clip notes are
 plain text on the Mac: never store passwords or codes there. Backups exclude the
 token and device approvals. Firewall/local-network allow server.
@@ -319,11 +326,12 @@ token and device approvals. Firewall/local-network allow server.
   survive restarts. Pairing 5/60s/IP; name ≤40; secret 32–64 lowercase hex.
 - **Encrypted auth:** in-memory ephemeral 2048-bit RSA at startup via
   `/usr/bin/openssl`; `/crypto` returns `rsa-pkcs1-v1_5`, n,e. Phone BigInt
-  PKCS#1 v1.5 (no WebCrypto needed). `X-PhoneSide-Auth` = base64 ciphertext of
-  `token\ntimestamp\nnonce`; `X-PhoneSide-Enc`. Timestamp ±120s; one-time nonce
-  300s; restart invalidates key; one retry. Sniffer can't reuse token. **Not
-  HTTPS; Mac can decrypt; trusted LAN.** Unlock password separate encrypted
-  `enc=rsa-pkcs1-v1_5`, never saved.
+  PKCS#1 v1.5 with `crypto.getRandomValues` (no WebCrypto `subtle` needed).
+  `X-PhoneSide-Auth` = base64 ciphertext of `token\ntimestamp\nnonce`; secret
+  inputs also send `enc:"rsa-pkcs1-v1_5"` in the JSON body. Timestamp ±120s;
+  one-time nonce 300s; restart invalidates key; one retry. Sniffer can't reuse
+  token. **Not HTTPS; Mac can decrypt; trusted LAN.** Unlock password is
+  separately encrypted the same way, never saved.
 - **Bearer fallback:** `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` for
   CLI/scripts/older panels; phone prefers encrypted. Admin needs master.
 - Wrong auth 5/60s →60s block; pending 403; non-admin 403; unknown 404; 429.
@@ -346,23 +354,23 @@ and `~/.phoneside/backups/` beside the scripts, untouched by app updates.
 
 Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/panel.css`,
 `/panel.js`, `/favicon.ico`, `/health`, `/crypto`, `/pair/status`,
-`POST /pair/request`. Others auth; **admin** master. `POST` JSON object; no
-chunked; Content-Length ≤128 KB; malformed 400; large 413; `OPTIONS` 405.
-Handled action results HTTP200 with `ok`. Panel assets are fixed files only;
-no arbitrary file server.
+`POST /pair/request`. Others auth; **admin** master. `POST` JSON object;
+chunked 411; Content-Length ≤128 KB (≤2 MB for `/backup/restore`); malformed 400;
+oversized 413; `OPTIONS` 405. Handled action results HTTP200 with `ok`. Panel
+assets are fixed files only; no arbitrary file server.
 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/status` | online, volume, muted, battery, charging |
-| `GET` | `/now-playing` | Spotify/Music track card (best effort) |
+| `GET` | `/now-playing` | Spotify/Music state, title, artist, album, position, duration |
 | `GET` | `/audio-outputs` | current output + exact output names |
-| `GET` | `/system-info` | read-only CPU, memory, disk, uptime, IP, battery |
+| `GET` | `/system-info` | CPU cores/load, memory, disk, uptime, IP, volume, mute, battery |
 | `GET` | `/clipboard` | saved phone clips (newest first) |
 | `POST` | `/clipboard` | `{text}` save clip, max 10 × 2000 chars |
 | `POST` | `/clipboard/delete` | `{id}` remove one clip |
 | `POST` | `/clipboard/clear` | **admin** clear all clips |
 | `GET` | `/backup` | current backup, timestamp, and older snapshots |
-| `POST` | `/backup/restore` | **admin** restore `{source:"auto"\|"history",name?}` or `{backup:{...}}` |
+| `POST` | `/backup/restore` | **admin** restore `{source:"auto"\|"history"\|"previous",name?}` or `{backup:{...}}` |
 | `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
 | `POST` | `/action/<name>` | `{text?}`; secret `enc`; run whitelisted |
 | `POST` | `/scene/<name>` | run a whitelisted scene; stops on first failure |
@@ -382,8 +390,9 @@ no arbitrary file server.
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | screenshot choices |
 
 `/pair/status` unknown/pending/approved; `/pair/request` `{secret,name}`;
-admin endpoints `POST`; scene, screenshot copy/save/delete, activity clear, and
-clipboard clear use `POST` `{}`.
+admin endpoints `POST`; running a scene and screenshot copy/save/delete,
+activity clear, and clipboard clear accept `POST` `{}`. `/scene/save` and
+`/scene/delete` need their named JSON fields.
 
 ## Permissions
 
@@ -404,7 +413,8 @@ QR `.state/panel-qr.png`; offline restart; text-only clipboard.
 ## Updates and releases
 
 `scripts/launch.sh` runs `scripts/update.sh`; offline never blocks. Clean Git
-fast-forwards `git pull --ff-only`; skips local changes/no upstream/offline.
+fast-forwards `git pull --ff-only`; it skips local changes and offline hosts,
+and with no configured upstream tries `origin/<branch>` before giving up.
 `update.command`/`zsh scripts/update.sh`. Non-Git ZIP checks ETag, downloads
 latest `PhoneSide.zip`, preserves `.state`, replaces runtime files/scripts/app,
 saves `release-etag`; `PHONESIDE_RELEASE_URL`. `.github/workflows/release.yml` on
@@ -437,18 +447,19 @@ zsh scripts/make-release.sh [out.zip]
 /usr/sbin/ipconfig getifaddr en0     # example; interface may differ
 ```
 
-Helpers in `scripts/`: `audio-output.sh`, `lan-ip.sh`, `media-control.sh`,
-`notify-mac.sh`, `open-terminal.sh`, `ping-mac.sh`, `privacy-mode.sh`,
-`screenshot.sh`, `set-clipboard.sh`, `space.sh`, `toggle-bluetooth.sh`,
-`toggle-wifi.sh`, `unlock.sh`, `launch.sh`, `update.sh`,
-`request-permissions.sh`, `build-launcher.sh`, `make-release.sh`,
-`sign-and-notarize.sh`. No arbitrary script path from phone.
+Helpers in `scripts/`: `audio-output.sh`, `force-note.sh`, `lan-ip.sh`,
+`media-control.sh`, `notify-mac.sh`, `open-terminal.sh`, `ping-mac.sh`,
+`privacy-mode.sh`, `screenshot.sh`, `set-clipboard.sh`, `space.sh`,
+`toggle-bluetooth.sh`, `toggle-wifi.sh`, `unlock.sh`, `launch.sh`, `update.sh`,
+`request-permissions.sh`. No arbitrary script path from phone. The release ZIP
+includes these helpers; `build-launcher.sh`, `make-release.sh`, and
+`sign-and-notarize.sh` are repo-only build tools.
 
 ## Project files
 
 ```
 PhoneSide/
-├── PhoneSide.app/        # the launcher you double-click
+├── PhoneSide.app/        # launcher; Resources/PhoneSideLauncher.sh is its logic
 ├── scripts/              # runtime helpers + launch/update/build scripts
 ├── start.command         # optional double-click starter
 ├── update.command        # manual updater
@@ -480,4 +491,4 @@ boundary.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](core/LICENSE).

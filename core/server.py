@@ -63,10 +63,7 @@ BACKUP_FORMAT = "phoneside-backup-v1"
 BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
-DEFAULT_PINNED = [
-    "lock", "wake", "unlock", "space_prev", "space_next",
-    "wifi_toggle", "bluetooth_toggle", "sleep"
-]
+DEFAULT_PINNED = ["lock", "wifi_toggle", "bluetooth_toggle", "sleep"]
 MAX_PINNED_ACTIONS = 12
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
