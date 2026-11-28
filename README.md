@@ -10,6 +10,32 @@ expose the port to the internet. macOS only; Windows is unsupported.
 
 See [TLDR.md](TLDR.md) for a shorter quickstart.
 
+## Contents
+
+- [Quick start](#quick-start)
+  - [Requirements](#requirements)
+  - [One-line release download (macOS)](#one-line-release-download-macos)
+  - [Start](#start)
+    - [`PhoneSide.app`](#phonesideapp)
+    - [Other terminals](#other-terminals)
+  - [Connect phone](#connect-phone)
+- [Using the panel](#using-the-panel)
+  - [Built-in actions](#built-in-actions)
+- [Add your own buttons](#add-your-own-buttons)
+  - [Installed apps](#installed-apps)
+  - [Custom scripts](#custom-scripts)
+  - [Edit `ACTIONS`](#edit-actions)
+- [Security](#security)
+  - [Auth](#auth)
+  - [Runtime state](#runtime-state)
+- [HTTP API](#http-api)
+- [Permissions](#permissions)
+- [Updates and releases](#updates-and-releases)
+- [Commands](#commands)
+- [Project files](#project-files)
+- [Limitations](#limitations)
+- [License](#license)
+
 ## Quick start
 
 ### Requirements
