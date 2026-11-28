@@ -1,8 +1,8 @@
-# PhoneSide - Digital Stream Deck
+# MacSide
 
 A local, whitelist-only control panel for **macOS**, driven from a phone browser.
 
-PhoneSide runs a small HTTP server on the Mac. The phone opens a page of large
+MacSide runs a small HTTP server on the Mac. The phone opens a page of large
 buttons served from `core/panel.html`, `panel.css`, and `panel.js`. Each button
 runs one predefined action. The panel does **not** expose arbitrary shell
 commands, argv, or arbitrary file access. **No
@@ -20,7 +20,7 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
   - [Requirements](#requirements)
   - [One-line release download (macOS)](#one-line-release-download-macos)
   - [Start](#start)
-    - [`PhoneSide.app`](#phonesideapp)
+    - [`MacSide.app`](#macsideapp)
     - [Other terminals](#other-terminals)
   - [Connect phone](#connect-phone)
 - [Using the panel](#using-the-panel)
@@ -47,13 +47,13 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 
 - macOS, Python 3.9+ (`/usr/bin/python3` is fine), `/usr/bin/openssl`.
 - Phone on the same trusted LAN, modern browser.
-- `PhoneSide.app` launcher: `/bin/zsh`. Superlogical Rex is preferred; without
+- `MacSide.app` launcher: `/bin/zsh`. Superlogical Rex is preferred; without
   Rex it falls back to Ghostty, kitty, iTerm, then Terminal.app. Not required if
   you run `core/server.py` or `scripts/launch.sh` yourself.
 - Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`.
 
 ```bash
-cd PhoneSide
+cd MacSide
 brew bundle --file core/Brewfile   # optional
 python3 core/server.py
 ```
@@ -61,27 +61,27 @@ python3 core/server.py
 ### One-line release download (macOS)
 
 ```bash
-curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
+curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 ```
 
 Release ZIP keeps the phone-facing parts and docs at the top level
-(`PhoneSide.app`, `scripts/`, `start.command`, `update.command`, `README.md`,
+(`MacSide.app`, `scripts/`, `start.command`, `update.command`, `README.md`,
 `TLDR.md`, `INSTALL.txt`) and puts runtime files in one `core/` folder
 (`server.py`, `panel.html`, `panel.css`, `panel.js`, `Brewfile`, `LICENSE`).
 No Git history, no `.state/`.
-Non-technical users can open `INSTALL.txt` and double-click `PhoneSide.app`.
+Non-technical users can open `INSTALL.txt` and double-click `MacSide.app`.
 `curl` avoids macOS quarantine; browser-downloaded ZIPs may be quarantined
-until opened once or `xattr -dr com.apple.quarantine /path/to/PhoneSide`.
+until opened once or `xattr -dr com.apple.quarantine /path/to/MacSide`.
 
 ### Start
 
-Preferred: double-click **`PhoneSide.app`** or `open PhoneSide.app`.
-**`start.command`** opens `PhoneSide.app` if present; otherwise runs
+Preferred: double-click **`MacSide.app`** or `open MacSide.app`.
+**`start.command`** opens `MacSide.app` if present; otherwise runs
 `scripts/launch.sh` in Terminal. Any terminal works; Rex is mainly tested, not
 required.
 
 ```bash
-cd /path/to/PhoneSide
+cd /path/to/MacSide
 zsh scripts/launch.sh   # update check, permission prompts, then core/server.py
 # or: python3 core/server.py
 # or pass server args: zsh scripts/launch.sh --port 47830
@@ -92,24 +92,24 @@ zsh scripts/launch.sh   # update check, permission prompts, then core/server.py
 `exec /usr/bin/python3 "$APP_DIR/core/server.py" "$@"`. `core/panel.html`,
 `core/panel.css`, and `core/panel.js` are read on every request.
 
-#### `PhoneSide.app`
+#### `MacSide.app`
 
 Tiny compiled launcher, not server; no window/dock icon (`LSUIElement`).
 
 **With Rex:** finds Rex CLI in the Rex app bundle or `PATH`, opens Rex, waits
-for connected client, kills old `PhoneSide` sessions, waits for port `47829`
-free, creates fresh `PhoneSide` session, waits `/health`, tries session select,
-opens Rex. `PHONESIDE_PORT` default `47829` is used for launcher port checks
+for connected client, kills old `MacSide` sessions, waits for port `47829`
+free, creates fresh `MacSide` session, waits `/health`, tries session select,
+opens Rex. `MACSIDE_PORT` default `47829` is used for launcher port checks
 only; it is not forwarded to `core/server.py`, which still needs `--port`. Optional
 Rex **Remote Control** only auto-selects session; without it use **Change
-Session… → PhoneSide**.
+Session… → MacSide**.
 
 **Without Rex:** if no Rex CLI is found, it starts `scripts/launch.sh` in the
 first available terminal in this order: **Ghostty → kitty → iTerm → Terminal.app**.
 No Rex session is created and Rex Remote Control is irrelevant.
 
-Source: the compiled `core/launcher/PhoneSideLauncher.m` launches the tracked
-shell resource `PhoneSide.app/Contents/Resources/PhoneSideLauncher.sh`; build
+Source: the compiled `core/launcher/MacSideLauncher.m` launches the tracked
+shell resource `MacSide.app/Contents/Resources/MacSideLauncher.sh`; build
 the binary with `zsh scripts/build-launcher.sh`. The compiled binary avoids
 Finder + `/usr/bin/python3` Xcode-shim issue.
 
@@ -117,11 +117,11 @@ Finder + `/usr/bin/python3` Xcode-shim issue.
 
 ```bash
 # iTerm2
-osascript -e 'tell application "iTerm" to create window with default profile command "cd /path/to/PhoneSide && /bin/zsh scripts/launch.sh"'
+osascript -e 'tell application "iTerm" to create window with default profile command "cd /path/to/MacSide && /bin/zsh scripts/launch.sh"'
 # kitty
-kitty -d /path/to/PhoneSide /bin/zsh -c 'zsh scripts/launch.sh; exec zsh'
+kitty -d /path/to/MacSide /bin/zsh -c 'zsh scripts/launch.sh; exec zsh'
 # Ghostty
-open -na /Applications/Ghostty.app --args --working-directory=/path/to/PhoneSide -e /bin/zsh -c 'zsh scripts/launch.sh; exec zsh'
+open -na /Applications/Ghostty.app --args --working-directory=/path/to/MacSide -e /bin/zsh -c 'zsh scripts/launch.sh; exec zsh'
 ```
 
 Only one process can bind `47829`; stop other server or use `--port 47830`;
@@ -222,8 +222,8 @@ Nine pages live in the **⋯ Menu**; Home is its own tab:
 - **Stats:** bar charts of most-used buttons and the last 7 days, computed from
   the activity log. Refresh button included.
 - **Backup:** every change to layout, apps, scenes, clips, or scripts writes a
-  private snapshot to `~/.phoneside/backup.json` and keeps the last 9 older
-  copies in `~/.phoneside/backups/`. Backups hold up to 30 scripts. To recover
+  private snapshot to `~/.macside/backup.json` and keeps the last 9 older
+  copies in `~/.macside/backups/`. Backups hold up to 30 scripts. To recover
   something, open **Backup** and tap **Restore auto backup** or pick an
   **Earlier copy** dated just before the mistaken delete. Restoring first
   snapshots the pre-restore state and then replaces the current lists, so
@@ -234,7 +234,7 @@ Nine pages live in the **⋯ Menu**; Home is its own tab:
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 - **Guide:** plain-language setup, no-Rex behavior, connection checklist, and
-  everyday tips. Opens automatically on a phone that has never used PhoneSide.
+  everyday tips. Opens automatically on a phone that has never used MacSide.
 
 `GET /actions` includes `scenes` with `step_names` and a `custom` flag.
 `GET /now-playing` powers the Media card with state, title, artist, album,
@@ -254,11 +254,11 @@ unknown/uninstalled apps fail.
 
 ### Custom scripts
 
-**⋯ → Manage scripts** or `~/.phoneside/scripts/`. `.sh` and `.py`; valid files
+**⋯ → Manage scripts** or `~/.macside/scripts/`. `.sh` and `.py`; valid files
 become `script_*`; reload on panel reload/`/actions`/`/action`, **Refresh scripts**,
 save/delete;
 deleted not callable; no restart. Symlinks, non-files, invalid/unreadable names
-ignored; `config.json` not a script. `~/.phoneside` outside app; updates don't
+ignored; `config.json` not a script. `~/.macside` outside app; updates don't
 overwrite.
 
 Phone can create/edit/delete; two-tap **Delete → Confirm?**; optional label,
@@ -317,7 +317,7 @@ token and device approvals. Firewall/local-network allow server.
 ### Auth
 
 - Master token random URL-safe 12 bytes ~96 bits; `.state/token` `0600`,
-  `.state` `0700`; `PHONESIDE_TOKEN`; `--token` testing; `--new-token`;
+  `.state` `0700`; `MACSIDE_TOKEN`; `--token` testing; `--new-token`;
   `--print-token`. `#t=` fragment; old query; token not sent in page request;
   access logs suppressed. Rotation doesn't revoke devices. Master can
   approve/revoke; device cannot.
@@ -328,7 +328,7 @@ token and device approvals. Firewall/local-network allow server.
 - **Encrypted auth:** in-memory ephemeral 2048-bit RSA at startup via
   `/usr/bin/openssl`; `/crypto` returns `rsa-pkcs1-v1_5`, n,e. Phone BigInt
   PKCS#1 v1.5 with `crypto.getRandomValues` (no WebCrypto `subtle` needed).
-  `X-PhoneSide-Auth` = base64 ciphertext of `token\ntimestamp\nnonce`; secret
+  `X-MacSide-Auth` = base64 ciphertext of `token\ntimestamp\nnonce`; secret
   inputs also send `enc:"rsa-pkcs1-v1_5"` in the JSON body. Timestamp ±120s;
   one-time nonce 300s; restart invalidates key; one retry. Sniffer can't reuse
   token. **Not HTTPS; Mac can decrypt; trusted LAN.** Unlock password is
@@ -344,12 +344,12 @@ token and device approvals. Firewall/local-network allow server.
 
 `.state/`: `token`, `devices.json`, `custom-apps.json`, `layout.json`,
 `activity.json`, `clipboard.json`, `custom-scenes.json`, `panel-qr.png`, `screenshot.png`,
-`release-etag`; private. Automatic backups live in `~/.phoneside/backup.json`
-and `~/.phoneside/backups/` beside the scripts, untouched by app updates.
+`release-etag`; private. Automatic backups live in `~/.macside/backup.json`
+and `~/.macside/backups/` beside the scripts, untouched by app updates.
 `.gitignore` also
 `.DS_Store`, `__pycache__`, `*.py[cod]`, `*.pyo`, `*.log`, `*.bak`,
-`PhoneSide.zip`. `screenshot.png` can be sensitive; delete. Scripts in
-`~/.phoneside/scripts`, not `.state`, not app update area.
+`MacSide.zip`. `screenshot.png` can be sensitive; delete. Scripts in
+`~/.macside/scripts`, not `.state`, not app update area.
 
 ## HTTP API
 
@@ -417,14 +417,14 @@ QR `.state/panel-qr.png`; offline restart; text-only clipboard.
 fast-forwards `git pull --ff-only`; it skips local changes and offline hosts,
 and with no configured upstream tries `origin/<branch>` before giving up.
 `update.command`/`zsh scripts/update.sh`. Non-Git ZIP checks ETag, downloads
-latest `PhoneSide.zip`, preserves `.state`, replaces runtime files/scripts/app,
-saves `release-etag`; `PHONESIDE_RELEASE_URL`. `.github/workflows/release.yml` on
+latest `MacSide.zip`, preserves `.state`, replaces runtime files/scripts/app,
+saves `release-etag`; `MACSIDE_RELEASE_URL`. `.github/workflows/release.yml` on
 `v*`; `scripts/make-release.sh`; optional `scripts/sign-and-notarize.sh`;
-`PhoneSide.zip`. `PHONESIDE_SKIP_LAUNCHER_BUILD=1`; universal arm64+x86_64
+`MacSide.zip`. `MACSIDE_SKIP_LAUNCHER_BUILD=1`; universal arm64+x86_64
 macOS11 clang; `ditto`; Developer ID/notarytool/stapler optional, not required.
 Signing secrets `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD`, `APPLE_ID`,
-`APPLE_APP_PASSWORD`, `APPLE_TEAM_ID` never commit. `PHONESIDE_TOKEN`,
-`PHONESIDE_PORT`, `PHONESIDE_RELEASE_URL`, `PHONESIDE_SKIP_LAUNCHER_BUILD`
+`APPLE_APP_PASSWORD`, `APPLE_TEAM_ID` never commit. `MACSIDE_TOKEN`,
+`MACSIDE_PORT`, `MACSIDE_RELEASE_URL`, `MACSIDE_SKIP_LAUNCHER_BUILD`
 as noted.
 
 ## Commands
@@ -438,7 +438,7 @@ python3 core/server.py --new-token        # rotate token, then start
 python3 core/server.py --print-token      # print token and exit
 python3 core/server.py --token <TOKEN>    # testing only; history risk
 python3 core/server.py --allow-ip <IP>[,<IP>]   # repeatable; IPv4
-PHONESIDE_TOKEN=<TOKEN> python3 core/server.py
+MACSIDE_TOKEN=<TOKEN> python3 core/server.py
 zsh scripts/launch.sh --port 47830   # passes args to core/server.py
 zsh scripts/launch.sh                # update+permissions+server
 zsh scripts/update.sh                # manual update
@@ -459,8 +459,8 @@ includes these helpers; `build-launcher.sh`, `make-release.sh`, and
 ## Project files
 
 ```
-PhoneSide/
-├── PhoneSide.app/        # launcher; Resources/PhoneSideLauncher.sh is its logic
+MacSide/
+├── MacSide.app/        # launcher; Resources/MacSideLauncher.sh is its logic
 ├── scripts/              # runtime helpers + launch/update/build scripts
 ├── start.command         # optional double-click starter
 ├── update.command        # manual updater
@@ -472,13 +472,13 @@ PhoneSide/
     ├── panel.html        # phone UI markup
     ├── panel.css         # phone UI styles
     ├── panel.js          # phone UI behavior
-    ├── launcher/         # PhoneSideLauncher.m source (build-time only)
+    ├── launcher/         # MacSideLauncher.m source (build-time only)
     ├── Brewfile
     └── LICENSE
 ```
 
 Generated `.state/` stays at the top level next to the app, and your own
-scripts stay in `~/.phoneside/scripts/`, so updates never touch them. The repo
+scripts stay in `~/.macside/scripts/`, so updates never touch them. The repo
 also has `.github/workflows/release.yml` and `.gitignore`. Runtime helpers use
 macOS tools only; no third-party Python.
 
@@ -496,5 +496,5 @@ MIT. See [LICENSE](core/LICENSE).
 
 ---
 
-© 2026 PhoneSide · Created by [@Blazey485](https://github.com/Blazey485) · Discord: `blaz3y__`<br>
+© 2026 MacSide · Created by [@Blazey485](https://github.com/Blazey485) · Discord: `blaz3y__`<br>
 MIT License · No cloud, no tracking, no phone app · Runs only on your trusted LAN.

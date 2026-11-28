@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Build PhoneSide.zip with only the files needed to run the app.
+# Build MacSide.zip with only the files needed to run the app.
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${1:-$APP_DIR/PhoneSide.zip}"
+OUT="${1:-$APP_DIR/MacSide.zip}"
 case "$OUT" in
     /*) ;;
     *) OUT="$APP_DIR/$OUT" ;;
@@ -11,15 +11,15 @@ esac
 
 # Keep the committed universal binary current with its source. Signing sets a
 # newer timestamp, so a signed app is never accidentally rebuilt here.
-if [ "${PHONESIDE_SKIP_LAUNCHER_BUILD:-0}" != "1" ] \
-    && { [ ! -x "$APP_DIR/PhoneSide.app/Contents/MacOS/PhoneSide" ] \
-         || [ "$APP_DIR/core/launcher/PhoneSideLauncher.m" -nt "$APP_DIR/PhoneSide.app/Contents/MacOS/PhoneSide" ]; }; then
+if [ "${MACSIDE_SKIP_LAUNCHER_BUILD:-0}" != "1" ] \
+    && { [ ! -x "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
+         || [ "$APP_DIR/core/launcher/MacSideLauncher.m" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ]; }; then
     /bin/zsh "$APP_DIR/scripts/build-launcher.sh"
 fi
 
-TMP="$(/usr/bin/mktemp -d /tmp/phoneside-release.XXXXXX)"
+TMP="$(/usr/bin/mktemp -d /tmp/macside-release.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
-STAGE="$TMP/PhoneSide"
+STAGE="$TMP/MacSide"
 /bin/mkdir -p "$STAGE/core" "$STAGE/scripts"
 
 # Runtime stays in one core/ folder. Docs stay at the top level so they are
@@ -33,7 +33,7 @@ done
 /bin/cp "$APP_DIR/start.command" "$APP_DIR/update.command" "$STAGE/"
 
 # ditto preserves code signatures and notarization tickets on the app bundle.
-/usr/bin/ditto "$APP_DIR/PhoneSide.app" "$STAGE/PhoneSide.app"
+/usr/bin/ditto "$APP_DIR/MacSide.app" "$STAGE/MacSide.app"
 /bin/cp "$APP_DIR"/scripts/*.sh "$STAGE/scripts/"
 
 # Build-time scripts are not needed by people who download the release.

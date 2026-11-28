@@ -11,7 +11,7 @@ message="${1:0:180}"
 
 /usr/bin/osascript \
     -e 'on run argv' \
-    -e 'display dialog (item 1 of argv) with title "PhoneSide note" buttons {"OK"} default button "OK" giving up after 10' \
+    -e 'display dialog (item 1 of argv) with title "MacSide note" buttons {"OK"} default button "OK" giving up after 10' \
     -e 'end run' \
     "$message" >/dev/null
 

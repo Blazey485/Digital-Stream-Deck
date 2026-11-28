@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Double-click this file to start PhoneSide.
+# Double-click this file to start MacSide.
 # It prefers the Rex launcher app; if that is missing, it falls back to Terminal.
 cd "$(dirname "$0")" || exit 1
 
-if [ -d "PhoneSide.app" ]; then
-    /usr/bin/open "PhoneSide.app"
+if [ -d "MacSide.app" ]; then
+    /usr/bin/open "MacSide.app"
 
     # macOS always opens .command files in Terminal first. Hide that window
     # instead of closing it: closing a running shell is what caused the

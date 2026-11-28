@@ -1,11 +1,11 @@
 #!/bin/zsh
-# Start PhoneSide in Rex; without Rex, fall back to Ghostty, kitty, iTerm, Terminal.
+# Start MacSide in Rex; without Rex, fall back to Ghostty, kitty, iTerm, Terminal.
 set -u
 
 APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$APP_DIR" || exit 1
 
-PORT="${PHONESIDE_PORT:-47829}"
+PORT="${MACSIDE_PORT:-47829}"
 
 REX_BIN="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 if [ ! -x "$REX_BIN" ]; then
@@ -92,10 +92,10 @@ if [ -z "$CLIENT_ID" ]; then
     exit 1
 fi
 
-# Replace any old PhoneSide session so each launch prints a fresh QR and we
+# Replace any old MacSide session so each launch prints a fresh QR and we
 # never try to bind the port twice.
 OLD_SESSIONS="$("$REX_BIN" ls --json 2>/dev/null | json_objects \
-    | /usr/bin/grep '"label": "PhoneSide"' \
+    | /usr/bin/grep '"label": "MacSide"' \
     | /usr/bin/sed -n 's/.*"session_id": "\([^"]*\)".*/\1/p')"
 while IFS= read -r sid; do
     [ -n "$sid" ] || continue
@@ -107,24 +107,24 @@ for _ in $(seq 1 20); do
     /bin/sleep 0.25
 done
 if /sbin/lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-    alert "Port $PORT is still in use" "Stop the other PhoneSide server, then try again."
+    alert "Port $PORT is still in use" "Stop the other MacSide server, then try again."
     exit 1
 fi
 
-CREATED="$("$REX_BIN" new PhoneSide \
+CREATED="$("$REX_BIN" new MacSide \
     -c "$APP_DIR" \
-    --window PhoneSide \
+    --window MacSide \
     --keep-open \
     --json \
     -- /bin/zsh "$APP_DIR/scripts/launch.sh")" || {
-    alert "Could not start PhoneSide" "Check Rex, then try start.command again."
+    alert "Could not start MacSide" "Check Rex, then try start.command again."
     exit 1
 }
 
 SESSION_ID="$(printf '%s' "$CREATED" | /usr/bin/tr -d '\n' \
     | /usr/bin/sed -n 's/.*"session_id": "\([^"]*\)".*/\1/p')"
 if [ -z "$SESSION_ID" ]; then
-    alert "Could not start PhoneSide" "Rex created no session. Check Rex, then try again."
+    alert "Could not start MacSide" "Rex created no session. Check Rex, then try again."
     exit 1
 fi
 
@@ -150,7 +150,7 @@ for _ in 1 2 3; do
 done
 
 if [ "$SELECTED" -eq 0 ]; then
-    alert "Turn on Rex Remote Control" "Rex Settings > General > Remote Control. Then run start.command again. PhoneSide is running in the PhoneSide session."
+    alert "Turn on Rex Remote Control" "Rex Settings > General > Remote Control. Then run start.command again. MacSide is running in the MacSide session."
 fi
 
 /usr/bin/open -a Rex >/dev/null 2>&1 || true

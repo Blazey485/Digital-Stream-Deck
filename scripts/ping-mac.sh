@@ -13,7 +13,7 @@ if [ -x /usr/bin/afplay ] && [ -f "$SOUND" ]; then
 fi
 
 /usr/bin/osascript \
-    -e 'display notification "Your phone is pinging this Mac." with title "PhoneSide"' \
+    -e 'display notification "Your phone is pinging this Mac." with title "MacSide"' \
     >/dev/null 2>&1 || true
 
 echo "Played a sound and showed a notification on the Mac."

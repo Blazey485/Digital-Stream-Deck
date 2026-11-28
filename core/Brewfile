@@ -1,4 +1,4 @@
-# PhoneSide dependencies - all optional helpers in one file.
+# MacSide dependencies - all optional helpers in one file.
 #
 # Install everything:  brew bundle --file Brewfile
 # Check what is missing: brew bundle check --file Brewfile

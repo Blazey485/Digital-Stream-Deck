@@ -10,6 +10,6 @@ message="${1:0:180}"
 
 exec /usr/bin/osascript \
     -e 'on run argv' \
-    -e 'display notification (item 1 of argv) with title "PhoneSide note"' \
+    -e 'display notification (item 1 of argv) with title "MacSide note"' \
     -e 'end run' \
     "$message"

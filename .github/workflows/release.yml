@@ -30,21 +30,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          URL="https://github.com/Blazey485/Digital-Stream-Deck/releases/download/$GITHUB_REF_NAME/PhoneSide.zip"
+          URL="https://github.com/Blazey485/Digital-Stream-Deck/releases/download/$GITHUB_REF_NAME/MacSide.zip"
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
           One-line download (macOS):
 
           \`\`\`bash
-          curl -fL "$URL" -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
+          curl -fL "$URL" -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
           \`\`\`
 
           \`curl\` does not mark the download with macOS's quarantine flag, so this avoids the Gatekeeper "might be malware" warning. Browser downloads can still be quarantined; see the README for the one-time override.
           EOF
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" PhoneSide.zip --clobber
+            gh release upload "$GITHUB_REF_NAME" MacSide.zip --clobber
             gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
-            gh release create "$GITHUB_REF_NAME" PhoneSide.zip \
+            gh release create "$GITHUB_REF_NAME" MacSide.zip \
               --title "$GITHUB_REF_NAME" \
               --notes-file "$RUNNER_TEMP/release-notes.md"
           fi

@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Update PhoneSide from GitHub. Works for git checkouts and release ZIP installs.
+# Update MacSide from GitHub. Works for git checkouts and release ZIP installs.
 # Safe by design: skips local edits, offline machines and broken downloads.
 set -u
 
-RELEASE_URL="${PHONESIDE_RELEASE_URL:-https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/PhoneSide.zip}"
+RELEASE_URL="${MACSIDE_RELEASE_URL:-https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/MacSide.zip}"
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$APP_DIR" || exit 0
@@ -26,9 +26,9 @@ if [ "${1:-}" = "--apply" ]; then
     # Older releases kept docs in core/. Remove those stale copies on upgrade.
     /bin/rm -f "$DST/core/README.md" "$DST/core/TLDR.md" "$DST/core/INSTALL.txt"
     /bin/cp "$SRC/start.command" "$SRC/update.command" "$DST/"
-    if [ -d "$SRC/PhoneSide.app" ]; then
+    if [ -d "$SRC/MacSide.app" ]; then
         # ditto preserves the code signature and notarization ticket.
-        /usr/bin/ditto "$SRC/PhoneSide.app" "$DST/PhoneSide.app"
+        /usr/bin/ditto "$SRC/MacSide.app" "$DST/MacSide.app"
     fi
     /bin/mkdir -p "$DST/scripts"
     for file in "$SRC"/scripts/*(.N); do
@@ -38,7 +38,7 @@ if [ "${1:-}" = "--apply" ]; then
         /bin/mkdir -p "$DST/.state"
         printf '%s\n' "$ETAG" > "$DST/.state/release-etag"
     fi
-    echo "PhoneSide updated from release ZIP."
+    echo "MacSide updated from release ZIP."
     exit 0
 fi
 
@@ -50,7 +50,7 @@ fi
 if [ -n "$GIT_BIN" ] && "$GIT_BIN" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     # README tells people to edit server.py. Never overwrite those edits.
     if [ -n "$("$GIT_BIN" status --porcelain 2>/dev/null)" ]; then
-        echo "PhoneSide update skipped: local changes in this folder."
+        echo "MacSide update skipped: local changes in this folder."
         exit 0
     fi
 
@@ -61,7 +61,7 @@ if [ -n "$GIT_BIN" ] && "$GIT_BIN" rev-parse --is-inside-work-tree >/dev/null 2>
     if [ -n "$UPSTREAM" ]; then
         GIT_TERMINAL_PROMPT=0 "$GIT_BIN" -c http.lowSpeedLimit=1000 \
             -c http.lowSpeedTime=5 pull --ff-only --quiet >/dev/null 2>&1 || {
-            echo "PhoneSide update skipped: could not reach GitHub."
+            echo "MacSide update skipped: could not reach GitHub."
             exit 0
         }
     else
@@ -69,21 +69,21 @@ if [ -n "$GIT_BIN" ] && "$GIT_BIN" rev-parse --is-inside-work-tree >/dev/null 2>
         [ -n "$BRANCH" ] || exit 0
         GIT_TERMINAL_PROMPT=0 "$GIT_BIN" -c http.lowSpeedLimit=1000 \
             -c http.lowSpeedTime=5 pull --ff-only --quiet origin "$BRANCH" >/dev/null 2>&1 || {
-            echo "PhoneSide update skipped: no upstream or could not reach GitHub."
+            echo "MacSide update skipped: no upstream or could not reach GitHub."
             exit 0
         }
     fi
 
     AFTER="$("$GIT_BIN" rev-parse HEAD 2>/dev/null || true)"
     if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then
-        echo "PhoneSide updated: $("$GIT_BIN" log -1 --format='%h %s')"
+        echo "MacSide updated: $("$GIT_BIN" log -1 --format='%h %s')"
     fi
     exit 0
 fi
 
 # No Git history: this came from a release ZIP. Check the asset's ETag first
 # so an unchanged release does not re-download on every launch.
-TMP="$(/usr/bin/mktemp -d /tmp/phoneside-update.XXXXXX 2>/dev/null || true)"
+TMP="$(/usr/bin/mktemp -d /tmp/macside-update.XXXXXX 2>/dev/null || true)"
 [ -n "$TMP" ] || exit 0
 trap '/bin/rm -rf "$TMP"' EXIT
 
@@ -97,16 +97,16 @@ if [ -n "$ETAG" ] && [ "$ETAG" = "$SAVED" ]; then
 fi
 
 if ! /usr/bin/curl -fsSL --connect-timeout 5 --max-time 60 \
-    "$RELEASE_URL" -o "$TMP/PhoneSide.zip" >/dev/null 2>&1; then
-    echo "PhoneSide update skipped: could not reach GitHub."
+    "$RELEASE_URL" -o "$TMP/MacSide.zip" >/dev/null 2>&1; then
+    echo "MacSide update skipped: could not reach GitHub."
     exit 0
 fi
 
-if ! /usr/bin/unzip -q "$TMP/PhoneSide.zip" -d "$TMP" >/dev/null 2>&1; then
-    echo "PhoneSide update skipped: bad download."
+if ! /usr/bin/unzip -q "$TMP/MacSide.zip" -d "$TMP" >/dev/null 2>&1; then
+    echo "MacSide update skipped: bad download."
     exit 0
 fi
 
-SRC="$TMP/PhoneSide"
+SRC="$TMP/MacSide"
 [ -d "$SRC" ] || exit 0
 exec /bin/zsh "$SRC/scripts/update.sh" --apply "$SRC" "$APP_DIR" "$ETAG"

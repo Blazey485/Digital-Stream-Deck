@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PhoneSide - a tiny, whitelist-only control panel for your Mac.
+MacSide - a tiny, whitelist-only control panel for your Mac.
 
 The phone only needs a browser. This server can run ONLY the actions listed
 in ACTIONS below. There is no shell, no arbitrary command input, and no file
@@ -53,13 +53,13 @@ ACTIVITY_FILE = STATE_DIR / "activity.json"
 CLIPBOARD_FILE = STATE_DIR / "clipboard.json"
 CUSTOM_SCENES_FILE = STATE_DIR / "custom-scenes.json"
 # User-owned scripts live outside the app so updates never overwrite them.
-PHONESIDE_HOME = Path.home() / ".phoneside"
-SCRIPT_DIR = PHONESIDE_HOME / "scripts"
+MACSIDE_HOME = Path.home() / ".macside"
+SCRIPT_DIR = MACSIDE_HOME / "scripts"
 SCRIPT_CONFIG = SCRIPT_DIR / "config.json"
 # Automatic snapshots live beside the scripts, also safe from app updates.
-BACKUP_FILE = PHONESIDE_HOME / "backup.json"
-BACKUP_HISTORY_DIR = PHONESIDE_HOME / "backups"
-BACKUP_FORMAT = "phoneside-backup-v1"
+BACKUP_FILE = MACSIDE_HOME / "backup.json"
+BACKUP_HISTORY_DIR = MACSIDE_HOME / "backups"
+BACKUP_FORMAT = "macside-backup-v1"
 BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
@@ -122,7 +122,7 @@ RSA_E_HEX = ""
 # replayed. Plain Authorization headers still work for scripts and CLI use.
 AUTH_SKEW_SECONDS = 120
 AUTH_NONCE_TTL = 300
-AUTH_HEADER = "X-PhoneSide-Auth"
+AUTH_HEADER = "X-MacSide-Auth"
 
 
 def public_crypto():
@@ -338,7 +338,7 @@ ACTIONS = {
         "icon": "\U0001f504",
         "cmd": ["/usr/bin/true"],
         "show_output": False,
-        "done": "Scanned ~/.phoneside/scripts for new buttons.",
+        "done": "Scanned ~/.macside/scripts for new buttons.",
     },
     "ping_mac": {
         "label": "Find my Mac",
@@ -728,7 +728,7 @@ ACTIONS = {
         "icon": "\U0001f504",
         "cmd": ["/usr/bin/osascript", "-e", 'tell application "System Events" to restart'],
         "confirm": True,
-        "confirm_text": "Restart the Mac? PhoneSide must be started again after it boots.",
+        "confirm_text": "Restart the Mac? MacSide must be started again after it boots.",
         "confirm_ok": "Restart",
         "timeout": 10,
         "done": "Restarting the Mac.",
@@ -739,7 +739,7 @@ ACTIONS = {
         "icon": "\u23fb",
         "cmd": ["/usr/bin/osascript", "-e", 'tell application "System Events" to shut down'],
         "confirm": True,
-        "confirm_text": "Shut down the Mac? PhoneSide will not run until the next boot.",
+        "confirm_text": "Shut down the Mac? MacSide will not run until the next boot.",
         "confirm_ok": "Shut down",
         "timeout": 10,
         "done": "Shutting down the Mac.",
@@ -758,7 +758,7 @@ ACTION_NOTES = {
     "ping_mac": "Plays a short sound and shows a notification on the Mac so you can find it. It does not unlock or change anything.",
     "notify_mac": "Shows a short note as a notification on the Mac. Do Not Disturb/Focus can hide it. The phone text is passed as one argument, never as a shell command, and is trimmed to 180 characters.",
     "force_note": "Shows the note as an on-screen dialog that appears even with Do Not Disturb on. It briefly takes focus and closes after 10 seconds. Text is passed as one argument and trimmed to 180 characters.",
-    "reload_scripts": "Rescans ~/.phoneside/scripts for buttons. New scripts are also detected automatically when the panel reloads.",
+    "reload_scripts": "Rescans ~/.macside/scripts for buttons. New scripts are also detected automatically when the panel reloads.",
     "lock": "Locks the Mac screen immediately. Needs Accessibility permission for System Events.",
     "wake": "Wakes the Mac display without bypassing the lock screen. Touch ID or Apple Watch unlock can still work.",
     "unlock": "Wakes the display and types a one-time password at the lock screen. Needs Accessibility permission. The password is encrypted before it leaves the phone and is never saved.",
@@ -777,8 +777,8 @@ ACTION_NOTES = {
     "empty_trash": "Permanently empties the Finder Trash. This cannot be undone.",
     "eject_disks": "Ejects all ejectable disks and volumes.",
     "privacy_mode": "Mutes audio, turns Bluetooth off, and locks the screen. Wi-Fi stays on so the panel stays reachable.",
-    "restart": "Restarts the Mac. PhoneSide must be started again after the restart.",
-    "shutdown": "Shuts the Mac down. PhoneSide must be started again after the next boot.",
+    "restart": "Restarts the Mac. MacSide must be started again after the restart.",
+    "shutdown": "Shuts the Mac down. MacSide must be started again after the next boot.",
     "play_pause": "Toggles play/pause in the running music app: Spotify, Music, or iTunes.",
     "next_track": "Skips to the next track in the running music app.",
     "previous_track": "Goes back to the previous track in the running music app.",
@@ -979,7 +979,7 @@ def load_token(force_new=False, override=None):
         write_token_file(token)
         return token
 
-    env_token = os.environ.get("PHONESIDE_TOKEN", "").strip()
+    env_token = os.environ.get("MACSIDE_TOKEN", "").strip()
     if env_token:
         return env_token
 
@@ -1242,11 +1242,11 @@ def screenshot_save_downloads():
         return {"ok": False, "message": "Capture a screenshot first."}
     folder = Path.home() / "Downloads"
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    name = "PhoneSide-%s.png" % stamp
+    name = "MacSide-%s.png" % stamp
     target = folder / name
     suffix = 1
     while target.exists():
-        name = "PhoneSide-%s-%d.png" % (stamp, suffix)
+        name = "MacSide-%s-%d.png" % (stamp, suffix)
         target = folder / name
         suffix += 1
     try:
@@ -1624,9 +1624,9 @@ def backup_payload():
 
 
 def _write_private_json(path, payload):
-    PHONESIDE_HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    MACSIDE_HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        os.chmod(PHONESIDE_HOME, 0o700)
+        os.chmod(MACSIDE_HOME, 0o700)
     except OSError:
         pass
     tmp = path.with_suffix(".tmp")
@@ -1678,7 +1678,7 @@ def write_auto_backup():
 def normalize_backup_payload(payload):
     """Validate imported data strictly. Returns (clean, error)."""
     if not isinstance(payload, dict) or payload.get("format") != BACKUP_FORMAT:
-        return None, "That file is not a PhoneSide backup."
+        return None, "That file is not a MacSide backup."
     required = ("layout", "custom_apps", "custom_scenes", "clips", "scripts")
     if any(key not in payload for key in required):
         return None, "That backup file is incomplete."
@@ -1960,7 +1960,7 @@ def script_meta_for(filename, entry):
         stem = Path(filename).stem.replace("_", " ").replace("-", " ")
         meta["label"] = (stem[:1].upper() + stem[1:])[:MAX_CUSTOM_LABEL_CHARS]
     if not meta["note"]:
-        meta["note"] = "Runs your script %s from ~/.phoneside/scripts." % filename
+        meta["note"] = "Runs your script %s from ~/.macside/scripts." % filename
     return meta
 
 
@@ -2042,7 +2042,7 @@ def script_signature():
 
 
 def load_custom_scripts():
-    """Turn trusted scripts in ~/.phoneside/scripts into fixed whitelist actions.
+    """Turn trusted scripts in ~/.macside/scripts into fixed whitelist actions.
 
     The phone never supplies a path or any script text: it only gets a button
     whose argv was built here from a filename that already exists on the Mac.
@@ -2424,7 +2424,7 @@ def public_scenes(actions):
     ]
 
 
-class PhoneSideServer(ThreadingHTTPServer):
+class MacSideServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
@@ -2467,7 +2467,7 @@ class PhoneSideServer(ThreadingHTTPServer):
         self._failures = {}
         self._pair_requests = {}
         self._auth_nonces = {}
-        ThreadingHTTPServer.__init__(self, address, PhoneSideHandler)
+        ThreadingHTTPServer.__init__(self, address, MacSideHandler)
         if not BACKUP_FILE.exists():
             try:
                 write_auto_backup()
@@ -2809,9 +2809,9 @@ class PhoneSideServer(ThreadingHTTPServer):
             self._failures.pop(ip, None)
 
 
-class PhoneSideHandler(BaseHTTPRequestHandler):
+class MacSideHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "PhoneSide"
+    server_version = "MacSide"
     sys_version = ""
 
     def log_message(self, fmt, *args):
@@ -2958,7 +2958,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                     "message": "Invalid or missing token.",
                     "crypto": public_crypto(),
                 },
-                {"WWW-Authenticate": 'Bearer realm="PhoneSide"'},
+                {"WWW-Authenticate": 'Bearer realm="MacSide"'},
             )
             return None
 
@@ -2999,7 +2999,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                 "message": "Invalid or missing token.",
                 "crypto": public_crypto(),
             },
-            {"WWW-Authenticate": 'Bearer realm="PhoneSide"'},
+            {"WWW-Authenticate": 'Bearer realm="MacSide"'},
         )
         return None
 
@@ -3057,7 +3057,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            self._send_json(200, {"ok": True, "app": "PhoneSide"})
+            self._send_json(200, {"ok": True, "app": "MacSide"})
             return
 
         if path == "/crypto":
@@ -4030,7 +4030,7 @@ def main():
     url = "http://%s:%d/#t=%s" % (advertise, args.port, token)
 
     try:
-        server = PhoneSideServer(
+        server = MacSideServer(
             (host, args.port),
             token,
             ACTIONS,
@@ -4055,7 +4055,7 @@ def main():
         return 1
 
     print()
-    print("  PhoneSide is running")
+    print("  MacSide is running")
     print("  --------------------")
     print("  URL:     %s" % url)
     print("  Token:   %s" % token)

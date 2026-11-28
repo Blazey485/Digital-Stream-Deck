@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Developer ID sign + notarize PhoneSide.app, then rebuild the release ZIP.
+# Developer ID sign + notarize MacSide.app, then rebuild the release ZIP.
 #
 # Requires an Apple Developer Program account and these environment variables:
 #   MACOS_CERTIFICATE        base64-encoded Developer ID Application .p12
@@ -10,7 +10,7 @@
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$APP_DIR/PhoneSide.app"
+APP="$APP_DIR/MacSide.app"
 
 : "${MACOS_CERTIFICATE:?MACOS_CERTIFICATE is required}"
 : "${MACOS_CERTIFICATE_PASSWORD:?MACOS_CERTIFICATE_PASSWORD is required}"
@@ -18,10 +18,10 @@ APP="$APP_DIR/PhoneSide.app"
 : "${APPLE_APP_PASSWORD:?APPLE_APP_PASSWORD is required}"
 : "${APPLE_TEAM_ID:?APPLE_TEAM_ID is required}"
 
-TMP="$(/usr/bin/mktemp -d /tmp/phoneside-sign.XXXXXX)"
+TMP="$(/usr/bin/mktemp -d /tmp/macside-sign.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
 
-KEYCHAIN="$TMP/phoneside.keychain-db"
+KEYCHAIN="$TMP/macside.keychain-db"
 KEYCHAIN_PASSWORD="$(/usr/bin/openssl rand -base64 32)"
 /usr/bin/security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 /usr/bin/security set-keychain-settings -lut 21600 "$KEYCHAIN"
@@ -53,7 +53,7 @@ echo "Signing with: $IDENTITY"
     --options runtime --timestamp --keychain "$KEYCHAIN" "$APP"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
 
-NOTARIZE_ZIP="$TMP/PhoneSide-notarize.zip"
+NOTARIZE_ZIP="$TMP/MacSide-notarize.zip"
 /usr/bin/ditto -c -k --keepParent "$APP" "$NOTARIZE_ZIP"
 /usr/bin/xcrun notarytool submit "$NOTARIZE_ZIP" \
     --apple-id "$APPLE_ID" \
@@ -64,5 +64,5 @@ NOTARIZE_ZIP="$TMP/PhoneSide-notarize.zip"
 /usr/bin/xcrun stapler validate "$APP"
 
 # Rebuild the download with the signed, stapled app inside.
-PHONESIDE_SKIP_LAUNCHER_BUILD=1 /bin/zsh "$APP_DIR/scripts/make-release.sh"
+MACSIDE_SKIP_LAUNCHER_BUILD=1 /bin/zsh "$APP_DIR/scripts/make-release.sh"
 echo "Signed and notarized release is ready."

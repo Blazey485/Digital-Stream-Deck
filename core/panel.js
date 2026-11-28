@@ -1,13 +1,13 @@
 (function () {
 	"use strict";
 
-	var TOKEN_KEY = "phoneside.token";
-	var GROUP_KEY = "phoneside.group";
-	var DEVICE_KEY = "phoneside.deviceSecret";
-	var DEVICE_NAME_KEY = "phoneside.deviceName";
-	var THEME_KEY = "phoneside.theme";
-	var SEEN_KEY = "phoneside.seenGuide";
-	var SHOW_ALL_KEY = "phoneside.showAll";
+	var TOKEN_KEY = "macside.token";
+	var GROUP_KEY = "macside.group";
+	var DEVICE_KEY = "macside.deviceSecret";
+	var DEVICE_NAME_KEY = "macside.deviceName";
+	var THEME_KEY = "macside.theme";
+	var SEEN_KEY = "macside.seenGuide";
+	var SHOW_ALL_KEY = "macside.showAll";
 	var THEMES = [
 		"standard",
 		"oled",
@@ -625,8 +625,8 @@
 				"\n" +
 				randomNonce();
 			return {
-				"X-PhoneSide-Auth": encryptSecret(payload),
-				"X-PhoneSide-Enc":
+				"X-MacSide-Auth": encryptSecret(payload),
+				"X-MacSide-Enc":
 					state.crypto.scheme || "rsa-pkcs1-v1_5"
 			};
 		} catch (err) {
@@ -641,7 +641,7 @@
 		Object.keys(auth).forEach(function (key) {
 			headers[key] = auth[key];
 		});
-		if (!auth["X-PhoneSide-Auth"]) {
+		if (!auth["X-MacSide-Auth"]) {
 			headers.Authorization = "Bearer " + state.token;
 		}
 		if (options.body !== undefined) {
@@ -657,7 +657,7 @@
 			});
 		} catch (err) {
 			var offline = new Error(
-				"Cannot reach the Mac. Is PhoneSide still running?"
+				"Cannot reach the Mac. Is MacSide still running?"
 			);
 			offline.offline = true;
 			throw offline;
@@ -2474,7 +2474,7 @@
 		[
 			"The sound repeats three times. If volume is muted, the notification still appears.",
 			"Write a note sends a short message to the Mac screen.",
-			"PhoneSide must still be running on the Mac and on the same Wi-Fi."
+			"MacSide must still be running on the Mac and on the same Wi-Fi."
 		].forEach(function (text) {
 			list.appendChild(makeNode("li", "", text));
 		});
@@ -2912,7 +2912,7 @@
 				makeNode(
 					"div",
 					"bar-count",
-					"Stored privately in ~/.phoneside/. App updates never touch it."
+					"Stored privately in ~/.macside/. App updates never touch it."
 				)
 			);
 			els.grid.appendChild(info);
@@ -2941,7 +2941,7 @@
 							var link = document.createElement("a");
 							link.href = url;
 							link.download =
-								"phoneside-backup-" +
+								"macside-backup-" +
 								new Date().toISOString().slice(0, 10) +
 								".json";
 							document.body.appendChild(link);
@@ -3242,7 +3242,7 @@
 		els.grid.appendChild(
 			pageHero(
 				"Start here",
-				"PhoneSide guide",
+				"MacSide guide",
 				"A plain-language checklist for setting up and using the panel.",
 				[
 					pageButton(
@@ -3269,8 +3269,8 @@
 
 		var steps = makeNode("ol");
 		[
-			"Download PhoneSide.zip on the Mac and open the PhoneSide folder.",
-			"Double-click PhoneSide.app. If macOS warns, control-click it and choose Open.",
+			"Download MacSide.zip on the Mac and open the MacSide folder.",
+			"Double-click MacSide.app. If macOS warns, control-click it and choose Open.",
 			"A terminal opens with a web address and QR code. Keep this window open.",
 			"On the phone, scan the QR code or open the printed address.",
 			"Type a device name, tap Request access, then approve it on the Mac with the ... menu."
@@ -3284,7 +3284,7 @@
 			makeNode(
 				"p",
 				"",
-				"Rex is not required. PhoneSide prefers Rex when installed. Otherwise it opens the first available terminal: Ghostty, kitty, iTerm, then Terminal.app."
+				"Rex is not required. MacSide prefers Rex when installed. Otherwise it opens the first available terminal: Ghostty, kitty, iTerm, then Terminal.app."
 			)
 		);
 		var fallback = document.createElement("details");
@@ -3298,7 +3298,7 @@
 		var list = makeNode("ol");
 		[
 			"Make sure the phone and Mac are on the same Wi-Fi or LAN.",
-			"Check that the terminal with PhoneSide is still open.",
+			"Check that the terminal with MacSide is still open.",
 			"Use the exact address from that terminal. A new IP, port, or QR means rescanning.",
 			"Approve the device on the Mac, then reload the phone page.",
 			"If the Mac has a firewall, allow local network connections for the terminal app."

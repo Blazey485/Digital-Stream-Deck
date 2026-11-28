@@ -1,10 +1,10 @@
-PHONESIDE - EASY START (macOS)
+MACSIDE - EASY START (macOS)
 
-1. Download PhoneSide.zip and open it.
+1. Download MacSide.zip and open it.
    If macOS says the app is from an unknown developer, control-click
-   PhoneSide.app, choose Open, then choose Open again.
+   MacSide.app, choose Open, then choose Open again.
 
-2. Double-click PhoneSide.app.
+2. Double-click MacSide.app.
    Leave the window that opens running. That window prints the phone address
    and QR code.
 
@@ -19,12 +19,12 @@ PHONESIDE - EASY START (macOS)
    Anyone on the trusted LAN with that link can control the Mac.
 
 NO REX NEEDED
-PhoneSide prefers Superlogical Rex when it is installed. If Rex is missing,
-PhoneSide.app automatically opens the first available terminal: Ghostty,
+MacSide prefers Superlogical Rex when it is installed. If Rex is missing,
+MacSide.app automatically opens the first available terminal: Ghostty,
 kitty, iTerm, then Terminal.app. You do not need to install or uninstall Rex.
 
-STOPPING PHONESIDE
-Press Ctrl+C in the terminal window that PhoneSide opened, or close that
+STOPPING MACSIDE
+Press Ctrl+C in the terminal window that MacSide opened, or close that
 window. The phone page will then show Offline.
 
 MORE HELP

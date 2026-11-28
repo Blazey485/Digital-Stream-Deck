@@ -1,16 +1,16 @@
 #!/bin/zsh
-# Trigger the macOS permission prompts that PhoneSide buttons need.
+# Trigger the macOS permission prompts that MacSide buttons need.
 #
 # macOS does not let a script grant permissions. It can only cause the system
 # to show its prompt, and the user must click Allow. This runs inside the same
 # terminal session as the server so prompts are attributed to the right app.
 set -u
 
-echo "PhoneSide permission check"
+echo "MacSide permission check"
 echo "--------------------------"
 
 # Screen Recording: used by the screenshot button.
-TMP_SHOT="$(/usr/bin/mktemp /tmp/phoneside-perm.XXXXXX.png 2>/dev/null || true)"
+TMP_SHOT="$(/usr/bin/mktemp /tmp/macside-perm.XXXXXX.png 2>/dev/null || true)"
 if [ -n "$TMP_SHOT" ] && /usr/sbin/screencapture -x -R0,0,1,1 "$TMP_SHOT" >/dev/null 2>&1; then
     echo "Screen Recording: granted"
 else

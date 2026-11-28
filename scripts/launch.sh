@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Start PhoneSide, asking for macOS permissions first.
+# Start MacSide, asking for macOS permissions first.
 set -u
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
