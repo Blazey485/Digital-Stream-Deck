@@ -1,4 +1,4 @@
-# PhoneSide
+# PhoneSide co-worked with deepseek 4.1 Flash 
 
 A local, whitelist-only control panel for macOS, controlled from a phone browser.
 
