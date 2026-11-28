@@ -269,7 +269,7 @@
     /* margin:auto centers when it fits and keeps the top reachable when it
        does not, which grid place-items:center cannot do while scrolling. */
     margin: auto;
-    width: 420px;
+    width: min(420px, 100%);
     max-width: 100%;
     background: rgba(17, 24, 35, .94);
     border: 1px solid var(--line);
@@ -315,14 +315,17 @@
     top: 0; right: 0; bottom: 0; left: 0;
     z-index: 30;
     display: grid;
+    /* Without an explicit minmax(0, 1fr) track, the 560px sheet makes the
+       grid track 560px wide and the dialog overflows a portrait phone. */
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
     background: rgba(2, 6, 10, .68);
     -webkit-overflow-scrolling: touch;
   }
   .sheet {
-    width: 560px;
-    max-width: 100%;
+    width: 100%;
+    max-width: 560px;
     max-height: 82vh;
     max-height: 82dvh;
     overflow: auto;
