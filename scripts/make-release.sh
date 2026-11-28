@@ -22,11 +22,13 @@ trap '/bin/rm -rf "$TMP"' EXIT
 STAGE="$TMP/PhoneSide"
 /bin/mkdir -p "$STAGE/core" "$STAGE/scripts"
 
-# Runtime and docs live together in one core/ folder. The app, helper scripts,
-# and double-click commands stay at the top level.
-for name in server.py panel.html Brewfile README.md TLDR.md LICENSE \
-    INSTALL.txt; do
+# Runtime stays in one core/ folder. Docs stay at the top level so they are
+# easy to find in the ZIP, just like on GitHub.
+for name in server.py panel.html Brewfile LICENSE; do
     /bin/cp "$APP_DIR/core/$name" "$STAGE/core/$name"
+done
+for name in README.md TLDR.md INSTALL.txt; do
+    /bin/cp "$APP_DIR/$name" "$STAGE/$name"
 done
 /bin/cp "$APP_DIR/start.command" "$APP_DIR/update.command" "$STAGE/"
 

@@ -2,7 +2,7 @@
 
 A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
 
-**Easiest path:** open `core/INSTALL.txt` from the ZIP, double-click `PhoneSide.app`,
+**Easiest path:** open `INSTALL.txt` from the ZIP, double-click `PhoneSide.app`,
 then scan the QR code on the phone. No Rex required.
 
 ## 1. Get it and install helpers
@@ -43,7 +43,7 @@ rescan the new QR. No Rex setup or uninstall needed.
 If macOS says the app "might be malware", control-click `PhoneSide.app`, choose
 **Open**, then **Open** again. Or clear the quarantine on the extracted folder:
 `xattr -dr com.apple.quarantine /path/to/PhoneSide`. Notarized releases open
-normally; see the security notes in [core/README.md](core/README.md#security).
+normally; see the security notes in [README.md](README.md#security).
 
 Or run manually:
 
@@ -131,4 +131,4 @@ Approved phones stay approved until you **Revoke** them.
 - Stop the server with **Ctrl+C** in its terminal/Rex tab.
 - If the phone says **Offline**, the server stopped, the Mac slept, or the
   network changed. Restart PhoneSide and reload the page.
-- If you need the full explanations, go back to [core/README.md](core/README.md).
+- If you need the full explanations, go back to [README.md](README.md).

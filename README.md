@@ -60,13 +60,13 @@ python3 core/server.py
 curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
 ```
 
-Release ZIP keeps the phone-facing parts at the top level (`PhoneSide.app`,
-`scripts/`, `start.command`, `update.command`) and puts everything else in one
-`core/` folder (`server.py`, `panel.html`, `Brewfile`, `README.md`, `TLDR.md`,
-`INSTALL.txt`, `LICENSE`). No Git history, no `.state/`. Non-technical users
-can open `core/INSTALL.txt` and double-click `PhoneSide.app`. `curl` avoids
-macOS quarantine; browser-downloaded ZIPs may be quarantined until opened once
-or `xattr -dr com.apple.quarantine /path/to/PhoneSide`.
+Release ZIP keeps the phone-facing parts and docs at the top level
+(`PhoneSide.app`, `scripts/`, `start.command`, `update.command`, `README.md`,
+`TLDR.md`, `INSTALL.txt`) and puts runtime files in one `core/` folder
+(`server.py`, `panel.html`, `Brewfile`, `LICENSE`). No Git history, no `.state/`.
+Non-technical users can open `INSTALL.txt` and double-click `PhoneSide.app`.
+`curl` avoids macOS quarantine; browser-downloaded ZIPs may be quarantined
+until opened once or `xattr -dr com.apple.quarantine /path/to/PhoneSide`.
 
 ### Start
 
@@ -444,13 +444,13 @@ PhoneSide/
 ├── scripts/              # runtime helpers + launch/update/build scripts
 ├── start.command         # optional double-click starter
 ├── update.command        # manual updater
-└── core/                 # everything else, in one folder
+├── README.md             # full guide, shown on GitHub
+├── TLDR.md               # short quickstart
+├── INSTALL.txt           # plain-language release instructions
+└── core/                 # runtime files, in one folder
     ├── server.py         # server + ACTIONS + auth
     ├── panel.html        # self-contained phone UI
     ├── launcher/         # PhoneSideLauncher.m source (build-time only)
-    ├── README.md
-    ├── TLDR.md
-    ├── INSTALL.txt
     ├── Brewfile
     └── LICENSE
 ```
