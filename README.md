@@ -18,6 +18,7 @@ No phone app. No cloud service. No third-party Python packages.
 - [Why PhoneSide?](#why-phoneside)
 - [Features](#features)
 - [Requirements](#requirements)
+  - [Install all dependencies](#install-all-dependencies)
 - [Quick start](#quick-start)
 - [Phone setup](#phone-setup)
 - [Pairing devices](#pairing-devices)
@@ -98,6 +99,7 @@ No phone app. No cloud service. No third-party Python packages.
 - Notes on every button explaining what it does before you tap Run.
 - Read and write the Mac clipboard, plus media and audio-output controls.
 - Optional QR code for easy phone setup.
+- One `Brewfile` installs every optional helper with a single command.
 - Zero Python dependencies.
 - Fixed argv execution with `shell=False`.
 - Phone input goes to stdin or a single argv item, never into a shell string.
@@ -109,27 +111,42 @@ No phone app. No cloud service. No third-party Python packages.
 - macOS.
 - Python 3.9 or newer. The system `/usr/bin/python3` is sufficient.
 - A phone on the same trusted LAN with a modern browser.
-- Optional: `qrencode` for terminal and PNG QR codes:
-
-  ```bash
-  brew install qrencode
-  ```
-
-- Optional: `blueutil` for the Bluetooth toggle button:
-
-  ```bash
-  brew install blueutil
-  ```
-
-- Optional: `SwitchAudioSource` for the audio-output buttons:
-
-  ```bash
-  brew install switchaudio-osx
-  ```
-
+- Optional: Homebrew, for the bundled helper tools. Everything else uses
+  built-in macOS commands.
 - Optional: macOS Shortcuts for Shortcut actions.
 
 No `pip` or `npm` install is required.
+
+### Install all dependencies
+
+The included `Brewfile` installs **every optional tool PhoneSide can use**.
+From the PhoneSide folder, run:
+
+```bash
+brew bundle --file Brewfile
+```
+
+That single command installs:
+
+| Tool | What it enables |
+|---|---|
+| `blueutil` | Bluetooth toggle and Privacy mode |
+| `switchaudio-osx` | Next audio output and Audio output buttons |
+| `qrencode` | QR code in the Terminal and the saved PNG |
+
+Clipboard read/write uses `pbcopy` and `pbpaste`, which already ship with
+macOS. Media keys, volume, brightness, screenshots, lock, Wi-Fi, dark mode,
+sleep, and custom apps also need no package. If you skip the Brewfile, only
+Bluetooth switching, audio-output switching, and QR code generation are
+unavailable; the rest of the panel still works.
+
+To check that everything is installed:
+
+```bash
+brew bundle check --file Brewfile
+```
+
+To add or remove a helper later, edit `Brewfile` and run `brew bundle` again.
 
 ---
 
@@ -138,8 +155,12 @@ No `pip` or `npm` install is required.
 ```bash
 git clone <your-repository-url> PhoneSide
 cd PhoneSide
+brew bundle --file Brewfile   # optional: install every helper in one shot
 python3 server.py
 ```
+
+Running the Brewfile installs all optional dependencies for every feature.
+If you do not use Homebrew, skip it; the core panel needs no extra packages.
 
 On macOS, double-click `PhoneSide.app` to launch the server in a Rex tab.
 `start.command` prefers that app and falls back to Terminal if it is missing.
@@ -597,7 +618,7 @@ The server itself needs no special permission, but some actions do.
 | Sleep / Restart / Shut down | Automation for System Events |
 | Empty trash / Eject disks | Automation for Finder |
 | Bluetooth toggle / Privacy mode | Bluetooth permission for the terminal app running the server |
-| Audio output switcher | `SwitchAudioSource` (`brew install switchaudio-osx`) |
+| Audio output switcher | `switchaudio-osx` (installed by the Brewfile) |
 | Media apps | Automation permission for Spotify, Music, or iTunes |
 | Shortcuts | Automation permission for Shortcuts |
 | Local network | Allow the macOS local-network prompt |
@@ -671,6 +692,7 @@ If `qrencode` is installed, the server prints a terminal QR code and writes
 PhoneSide/
   server.py        # HTTP server + ACTIONS whitelist
   panel.html       # self-contained UI
+  Brewfile         # Homebrew dependencies for every optional feature
   scripts/         # bundled helper scripts
     launch.sh       # permission check, then start server
     request-permissions.sh
@@ -742,13 +764,14 @@ it still fails, remove that button or replace it with a Shortcut.
 
 ### Bluetooth toggle fails
 
-Install `blueutil` with `brew install blueutil`. On recent macOS versions,
-grant Bluetooth permission to the terminal app running PhoneSide, then restart
-the server.
+Install all helpers with `brew bundle --file Brewfile` (or just
+`brew install blueutil`). On recent macOS versions, grant Bluetooth permission
+to the terminal app running PhoneSide, then restart the server.
 
 ### Audio output switching fails
 
-Install the helper with `brew install switchaudio-osx`, then restart PhoneSide.
+Install all helpers with `brew bundle --file Brewfile` (or just
+`brew install switchaudio-osx`), then restart PhoneSide.
 The button cycles through whatever output devices macOS currently exposes,
 which may include AirPlay and virtual devices such as Teams Audio. Some virtual
 devices revert automatically when their app is not using them; that is macOS
