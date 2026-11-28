@@ -2,9 +2,10 @@
 
 A local, whitelist-only control panel for **macOS**, driven from a phone browser.
 
-PhoneSide runs a small HTTP server on the Mac. The phone opens a self-contained
-page of large buttons. Each button runs one predefined action; the panel does
-**not** expose arbitrary shell commands, argv, or arbitrary file access. **No
+PhoneSide runs a small HTTP server on the Mac. The phone opens a page of large
+buttons served from `core/panel.html`, `panel.css`, and `panel.js`. Each button
+runs one predefined action. The panel does **not** expose arbitrary shell
+commands, argv, or arbitrary file access. **No
 phone app, no cloud, no third-party Python packages.** Trusted LAN only; do not
 expose the port to the internet. macOS only; Windows is unsupported.
 
@@ -63,7 +64,8 @@ curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/downlo
 Release ZIP keeps the phone-facing parts and docs at the top level
 (`PhoneSide.app`, `scripts/`, `start.command`, `update.command`, `README.md`,
 `TLDR.md`, `INSTALL.txt`) and puts runtime files in one `core/` folder
-(`server.py`, `panel.html`, `Brewfile`, `LICENSE`). No Git history, no `.state/`.
+(`server.py`, `panel.html`, `panel.css`, `panel.js`, `Brewfile`, `LICENSE`).
+No Git history, no `.state/`.
 Non-technical users can open `INSTALL.txt` and double-click `PhoneSide.app`.
 `curl` avoids macOS quarantine; browser-downloaded ZIPs may be quarantined
 until opened once or `xattr -dr com.apple.quarantine /path/to/PhoneSide`.
@@ -84,8 +86,8 @@ zsh scripts/launch.sh   # update check, permission prompts, then core/server.py
 
 `scripts/launch.sh` `cd`s to app dir, runs `scripts/update.sh`, starts
 `scripts/request-permissions.sh` in background, then
-`exec /usr/bin/python3 "$APP_DIR/core/server.py" "$@"`. `core/panel.html` read
-on every request.
+`exec /usr/bin/python3 "$APP_DIR/core/server.py" "$@"`. `core/panel.html`,
+`core/panel.css`, and `core/panel.js` are read on every request.
 
 #### `PhoneSide.app`
 
@@ -289,8 +291,8 @@ python3 -m py_compile core/server.py
 PYTHONPATH=core python3 -c "import server; print(server.validate_actions(server.ACTIONS))"
 ```
 
-`ACTIONS` edits need server restart; `core/panel.html` only reload; scripts/apps/
-layout don't.
+`ACTIONS` edits need server restart; `panel.html`, `panel.css`, and `panel.js`
+only need a reload; scripts/apps/layout don't.
 
 ## Security
 
@@ -340,11 +342,12 @@ and `~/.phoneside/backups/` beside the scripts, untouched by app updates.
 
 ## HTTP API
 
-Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/favicon.ico`,
-`/health`, `/crypto`, `/pair/status`, `POST /pair/request`. Others auth;
-**admin** master. `POST` JSON object; no chunked; Content-Length ≤128 KB;
-malformed 400; large 413; `OPTIONS` 405. Handled action results HTTP200 with
-`ok`. `panel.html` no arbitrary file server.
+Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/panel.css`,
+`/panel.js`, `/favicon.ico`, `/health`, `/crypto`, `/pair/status`,
+`POST /pair/request`. Others auth; **admin** master. `POST` JSON object; no
+chunked; Content-Length ≤128 KB; malformed 400; large 413; `OPTIONS` 405.
+Handled action results HTTP200 with `ok`. Panel assets are fixed files only;
+no arbitrary file server.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -452,7 +455,9 @@ PhoneSide/
 ├── INSTALL.txt           # plain-language release instructions
 └── core/                 # runtime files, in one folder
     ├── server.py         # server + ACTIONS + auth
-    ├── panel.html        # self-contained phone UI
+    ├── panel.html        # phone UI markup
+    ├── panel.css         # phone UI styles
+    ├── panel.js          # phone UI behavior
     ├── launcher/         # PhoneSideLauncher.m source (build-time only)
     ├── Brewfile
     └── LICENSE

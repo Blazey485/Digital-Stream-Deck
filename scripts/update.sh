@@ -17,7 +17,7 @@ if [ "${1:-}" = "--apply" ]; then
     [ -d "$SRC" ] && [ -d "$DST" ] || exit 0
 
     /bin/mkdir -p "$DST/core"
-    for name in server.py panel.html Brewfile LICENSE; do
+    for name in server.py panel.html panel.css panel.js Brewfile LICENSE; do
         [ -f "$SRC/core/$name" ] && /bin/cp "$SRC/core/$name" "$DST/core/$name"
     done
     for name in README.md TLDR.md INSTALL.txt; do

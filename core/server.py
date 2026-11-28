@@ -41,6 +41,9 @@ from urllib.parse import unquote, urlparse
 CORE_DIR = Path(__file__).resolve().parent
 APP_DIR = CORE_DIR.parent
 PANEL_FILE = CORE_DIR / "panel.html"
+PANEL_CSS = CORE_DIR / "panel.css"
+PANEL_JS = CORE_DIR / "panel.js"
+PANEL_FILES = (PANEL_FILE, PANEL_CSS, PANEL_JS)
 STATE_DIR = APP_DIR / ".state"
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
@@ -2872,11 +2875,32 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-            "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "default-src 'self'; script-src 'self'; "
+            "style-src 'self'; img-src 'self' data:; "
             "connect-src 'self'; base-uri 'none'; form-action 'none'; "
             "frame-ancestors 'none'",
         )
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _serve_asset(self, asset, content_type, missing_name):
+        try:
+            body = asset.read_bytes()
+        except OSError:
+            self._send_json(
+                500,
+                {"ok": False, "message": missing_name + " is missing next to server.py."},
+            )
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -3010,6 +3034,18 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/index.html", "/panel.html"):
             self._serve_panel()
+            return
+
+        if path == "/panel.css":
+            self._serve_asset(
+                PANEL_CSS, "text/css; charset=utf-8", "panel.css"
+            )
+            return
+
+        if path == "/panel.js":
+            self._serve_asset(
+                PANEL_JS, "text/javascript; charset=utf-8", "panel.js"
+            )
             return
 
         if path == "/favicon.ico":
@@ -3949,9 +3985,13 @@ def main():
         print(token)
         return 0
 
-    if not PANEL_FILE.exists():
-        print("ERROR: panel.html is missing next to server.py.", file=sys.stderr)
-        return 2
+    for panel_file in PANEL_FILES:
+        if not panel_file.exists():
+            print(
+                "ERROR: %s is missing next to server.py." % panel_file.name,
+                file=sys.stderr,
+            )
+            return 2
 
     candidates = []
     if args.host:
