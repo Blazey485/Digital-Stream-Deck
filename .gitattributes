@@ -1,3 +1,0 @@
-# GitHub Linguist: panel.html is only a small markup shell. The real UI code
-# lives in panel.css and panel.js, so keep this file out of language stats.
-core/panel.html linguist-detectable=false
