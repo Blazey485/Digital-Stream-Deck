@@ -50,6 +50,12 @@ No phone app. No cloud service. No third-party Python packages.
   brew install qrencode
   ```
 
+- Optional: `blueutil` for the Bluetooth toggle button:
+
+  ```bash
+  brew install blueutil
+  ```
+
 - Optional: macOS Shortcuts for Shortcut actions.
 
 No `pip` or `npm` install is required.
@@ -64,7 +70,8 @@ cd PhoneSide
 python3 server.py
 ```
 
-On macOS, you can also double-click `start.command`.
+On macOS, double-click `PhoneSide.app` to launch the server in a Rex tab.
+`start.command` prefers that app and falls back to Terminal if it is missing.
 
 The server prints something like:
 
@@ -74,7 +81,7 @@ PhoneSide is running
 URL:     http://<MAC-LAN-IP>:8787/?t=<TOKEN>
 Token:   <TOKEN>
 Bind:    <MAC-LAN-IP>:8787
-Actions: N in M groups
+Actions: 10 in 2 groups
 ```
 
 Open that URL on the phone. If a QR code is printed, scan it with the phone
@@ -85,6 +92,38 @@ written to `.state/panel-qr.png` when `qrencode` is available.
 
 > The URL, token, and QR code are secrets. Anyone who has them can run the
 > whitelisted actions on the Mac.
+
+---
+
+## Default buttons
+
+The shipped `ACTIONS` block has ten buttons in two tabs. Edit them to suit your
+setup.
+
+**Apps**
+
+| Button | Action |
+|---|---|
+| VSCodium | Opens VSCodium |
+| Spotify | Opens Spotify |
+| Discord | Opens Discord |
+| Firefox | Opens Firefox |
+| Terminal | Opens the first available of Rex, kitty, Ghostty, iTerm, then Terminal.app |
+
+**System**
+
+| Button | Action |
+|---|---|
+| System Settings | Opens System Settings |
+| Lock Mac | Locks the screen; needs Accessibility permission |
+| Mute / unmute | Toggles output mute |
+| Wi-Fi toggle | Turns Wi-Fi on or off |
+| Bluetooth toggle | Turns Bluetooth on or off; needs `blueutil` |
+
+The Wi-Fi toggle is remote-safe. If another interface has an IP address, Wi-Fi
+stays off. If Wi-Fi is the only network path, it turns off briefly and restores
+itself after about 45 seconds so the phone panel is not locked out. For a
+permanent Wi-Fi-off state, connect over Ethernet first.
 
 ---
 
@@ -278,6 +317,8 @@ Only add scripts you trust. The script runs with your macOS user's privileges.
 Inside `cmd`:
 
 - `{home}` becomes the current user's home directory.
+- `{app}` becomes the folder containing `server.py`, so bundled scripts work
+  wherever the project is installed.
 - `{ts}` becomes a timestamp such as `20260101-120000`.
 
 Example:
@@ -330,6 +371,7 @@ The server itself needs no special permission, but some actions do.
 |---|---|
 | Screenshot | Screen Recording for Terminal or `python3` |
 | Lock screen | Accessibility and Automation for System Events |
+| Bluetooth toggle | Bluetooth permission for the terminal app running the server |
 | Shortcuts | Automation permission for Shortcuts |
 | Media apps | Automation permission for the target app |
 | Local network | Allow the macOS local-network prompt |
@@ -391,6 +433,11 @@ If `qrencode` is installed, the server prints a terminal QR code and writes
 PhoneSide/
   server.py        # HTTP server + ACTIONS whitelist
   panel.html       # self-contained UI
+  scripts/         # bundled helper scripts used by buttons
+    open-terminal.sh
+    toggle-wifi.sh
+    toggle-bluetooth.sh
+  PhoneSide.app    # optional launcher that opens the server in Rex
   start.command    # macOS double-click launcher
   README.md
   LICENSE
@@ -440,8 +487,20 @@ server.
 
 ### Lock screen does nothing
 
-Grant Accessibility and Automation. If it still fails, use the Display sleep
-action instead.
+Grant Accessibility and Automation to the terminal app running the server. If
+it still fails, remove that button or replace it with a Shortcut.
+
+### Bluetooth toggle fails
+
+Install `blueutil` with `brew install blueutil`. On recent macOS versions,
+grant Bluetooth permission to the terminal app running PhoneSide, then restart
+the server.
+
+### Wi-Fi toggle disconnects the panel
+
+If Wi-Fi is the only network path, the panel goes away for about 45 seconds and
+then comes back automatically. Use a wired connection if you want Wi-Fi to stay
+off. After toggling, refresh the page if the IP address changed.
 
 ### Port already in use
 
@@ -487,4 +546,3 @@ Issues and pull requests are welcome.
 ## License
 
 MIT. See [LICENSE](LICENSE).
-# Digital-Stream-Deck

@@ -72,26 +72,19 @@ BLOCK_SECONDS = 60
 #       },
 #   }
 #
-# Placeholders usable inside cmd: {home} and {ts} (timestamp).
+# Placeholders usable inside cmd: {home}, {app}, and {ts} (timestamp).
 # Add/remove actions here, then restart the server. The panel builds its tabs
 # and buttons from this dict automatically.
 # =============================================================================
 
 ACTIONS = {
     # ---------------------------------------------------------------- Apps --
-    "vscode": {
-        "label": "VS Code",
+    "vscodium": {
+        "label": "VSCodium",
         "group": "Apps",
         "icon": "\U0001f9e9",
-        "cmd": ["/usr/bin/open", "-a", "Visual Studio Code"],
-        "done": "Opened VS Code.",
-    },
-    "safari": {
-        "label": "Safari",
-        "group": "Apps",
-        "icon": "\U0001f9ed",
-        "cmd": ["/usr/bin/open", "-a", "Safari"],
-        "done": "Opened Safari.",
+        "cmd": ["/usr/bin/open", "-a", "VSCodium"],
+        "done": "Opened VSCodium.",
     },
     "spotify": {
         "label": "Spotify",
@@ -100,83 +93,39 @@ ACTIONS = {
         "cmd": ["/usr/bin/open", "-a", "Spotify"],
         "done": "Opened Spotify.",
     },
-    "messages": {
-        "label": "Messages",
+    "discord": {
+        "label": "Discord",
         "group": "Apps",
-        "icon": "\U0001f4ac",
-        "cmd": ["/usr/bin/open", "-a", "Messages"],
-        "done": "Opened Messages.",
+        "icon": "\U0001f3ae",
+        "cmd": ["/usr/bin/open", "-a", "Discord"],
+        "done": "Opened Discord.",
     },
+    "firefox": {
+        "label": "Firefox",
+        "group": "Apps",
+        "icon": "\U0001f9e0",
+        "cmd": ["/usr/bin/open", "-a", "Firefox"],
+        "done": "Opened Firefox.",
+    },
+    "terminal": {
+        "label": "Terminal",
+        "group": "Apps",
+        "icon": "\U0001f5a5\ufe0f",
+        "cmd": ["/bin/zsh", "{app}/scripts/open-terminal.sh"],
+        "done": "Opened a terminal.",
+    },
+
+    # -------------------------------------------------------------- System --
     "settings": {
         "label": "System Settings",
-        "group": "Apps",
+        "group": "System",
         "icon": "\u2699\ufe0f",
         "cmd": ["/usr/bin/open", "-a", "System Settings"],
         "done": "Opened System Settings.",
     },
-
-    # ----------------------------------------------------------------- Web --
-    "github": {
-        "label": "GitHub",
-        "group": "Web",
-        "icon": "\U0001f419",
-        "cmd": ["/usr/bin/open", "https://github.com"],
-        "done": "Opened GitHub in the default browser.",
-    },
-    "youtube": {
-        "label": "YouTube",
-        "group": "Web",
-        "icon": "\u25b6\ufe0f",
-        "cmd": ["/usr/bin/open", "https://www.youtube.com"],
-        "done": "Opened YouTube in the default browser.",
-    },
-
-    # ----------------------------------------------------------------- Mac --
-    "screenshot": {
-        "label": "Screenshot",
-        "group": "Mac",
-        "icon": "\U0001f4f8",
-        "cmd": ["/usr/sbin/screencapture", "-x", "{home}/Desktop/shot-{ts}.png"],
-        "done": "Screenshot saved to ~/Desktop.",
-    },
-    "clipboard_read": {
-        "label": "Read clipboard",
-        "group": "Mac",
-        "icon": "\U0001f4cb",
-        "cmd": ["/usr/bin/pbpaste"],
-        "show_output": True,
-        "done": "Read the Mac clipboard.",
-    },
-    "clipboard_write": {
-        "label": "Copy text",
-        "group": "Mac",
-        "icon": "\U0001f4dd",
-        "cmd": ["/usr/bin/pbcopy"],
-        "input": {
-            "label": "Text to copy to the Mac clipboard",
-            "placeholder": "Type or paste text here...",
-            "target": "stdin",
-            "multiline": True,
-        },
-        "done": "Copied to the Mac clipboard.",
-    },
-    "speak": {
-        "label": "Speak",
-        "group": "Mac",
-        "icon": "\U0001f50a",
-        "cmd": ["/usr/bin/say", "-f", "/dev/stdin"],
-        "input": {
-            "label": "Text to speak on the Mac",
-            "placeholder": "Hello from PhoneSide",
-            "target": "stdin",
-            "multiline": False,
-        },
-        "timeout": 60,
-        "done": "Spoken on the Mac.",
-    },
     "lock": {
-        "label": "Lock screen",
-        "group": "Mac",
+        "label": "Lock Mac",
+        "group": "System",
         "icon": "\U0001f512",
         "cmd": [
             "/usr/bin/osascript",
@@ -187,43 +136,9 @@ ACTIONS = {
         "timeout": 10,
         "done": "Locked the Mac (if Accessibility permission is granted).",
     },
-    "display_sleep": {
-        "label": "Display sleep",
-        "group": "Mac",
-        "icon": "\U0001f319",
-        "cmd": ["/usr/bin/pmset", "displaysleepnow"],
-        "confirm": True,
-        "done": "Put the display to sleep.",
-    },
-
-    # --------------------------------------------------------------- Media --
-    "volume_up": {
-        "label": "Volume up",
-        "group": "Media",
-        "icon": "\U0001f50a",
-        "cmd": [
-            "/usr/bin/osascript",
-            "-e", "set v to (output volume of (get volume settings)) + 10",
-            "-e", "if v > 100 then set v to 100",
-            "-e", "set volume output volume v",
-        ],
-        "done": "Turned the volume up.",
-    },
-    "volume_down": {
-        "label": "Volume down",
-        "group": "Media",
-        "icon": "\U0001f509",
-        "cmd": [
-            "/usr/bin/osascript",
-            "-e", "set v to (output volume of (get volume settings)) - 10",
-            "-e", "if v < 0 then set v to 0",
-            "-e", "set volume output volume v",
-        ],
-        "done": "Turned the volume down.",
-    },
     "volume_mute": {
         "label": "Mute / unmute",
-        "group": "Media",
+        "group": "System",
         "icon": "\U0001f507",
         "cmd": [
             "/usr/bin/osascript",
@@ -232,19 +147,23 @@ ACTIONS = {
         ],
         "done": "Toggled mute.",
     },
-    "spotify_playpause": {
-        "label": "Spotify play / pause",
-        "group": "Media",
-        "icon": "\u23ef\ufe0f",
-        "cmd": ["/usr/bin/osascript", "-e", 'tell application "Spotify" to playpause'],
-        "done": "Toggled Spotify playback.",
+    "wifi_toggle": {
+        "label": "Wi-Fi toggle",
+        "group": "System",
+        "icon": "\U0001f4e1",
+        "cmd": ["/bin/zsh", "{app}/scripts/toggle-wifi.sh"],
+        "confirm": True,
+        "timeout": 20,
+        "done": "Changed Wi-Fi power.",
     },
-    "spotify_next": {
-        "label": "Spotify next",
-        "group": "Media",
-        "icon": "\u23ed\ufe0f",
-        "cmd": ["/usr/bin/osascript", "-e", 'tell application "Spotify" to next track'],
-        "done": "Skipped to the next track.",
+    "bluetooth_toggle": {
+        "label": "Bluetooth toggle",
+        "group": "System",
+        "icon": "\U0001f537",
+        "cmd": ["/bin/zsh", "{app}/scripts/toggle-bluetooth.sh"],
+        "confirm": True,
+        "timeout": 20,
+        "done": "Changed Bluetooth power.",
     },
 }
 
@@ -447,8 +366,12 @@ def validate_actions(actions):
 def format_cmd(cmd):
     timestamp = time.strftime("%Y%m%d-%H%M%S")
     home = str(Path.home())
+    app_dir = str(APP_DIR)
     return [
-        str(part).replace("{home}", home).replace("{ts}", timestamp)
+        str(part)
+        .replace("{home}", home)
+        .replace("{app}", app_dir)
+        .replace("{ts}", timestamp)
         for part in cmd
     ]
 
