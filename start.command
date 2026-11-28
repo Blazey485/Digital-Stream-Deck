@@ -8,4 +8,4 @@ if [ -d "PhoneSide.app" ]; then
     exit 0
 fi
 
-exec /usr/bin/python3 server.py
+exec /bin/zsh scripts/launch.sh

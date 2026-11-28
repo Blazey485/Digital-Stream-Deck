@@ -380,6 +380,18 @@ The server itself needs no special permission, but some actions do.
 After granting Screen Recording, quit and reopen Terminal, then restart the
 server.
 
+### Permission popups on launch
+
+`launch.sh` runs `request-permissions.sh` in the background when PhoneSide
+starts. It performs a tiny screen capture, queries System Events, and reads the
+Bluetooth power state. macOS shows its normal permission popups for anything
+that has not been approved yet. Approve them for whichever terminal is running
+the server (Rex or Terminal.app).
+
+macOS cannot grant permissions from a script, and a permission that was
+previously denied will not prompt again. In that case, enable it manually in
+**System Settings → Privacy & Security**.
+
 ### Firewall
 
 macOS's application firewall filters by application, not source IP. If it is
@@ -433,7 +445,9 @@ If `qrencode` is installed, the server prints a terminal QR code and writes
 PhoneSide/
   server.py        # HTTP server + ACTIONS whitelist
   panel.html       # self-contained UI
-  scripts/         # bundled helper scripts used by buttons
+  scripts/         # bundled helper scripts
+    launch.sh       # permission check, then start server
+    request-permissions.sh
     open-terminal.sh
     toggle-wifi.sh
     toggle-bluetooth.sh

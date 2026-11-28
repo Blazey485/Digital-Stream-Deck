@@ -19,4 +19,4 @@ exec "$REX_BIN" new PhoneSide \
     -c "$APP_DIR" \
     --window PhoneSide \
     --keep-open \
-    -- /usr/bin/python3 server.py
+    -- /bin/zsh "$APP_DIR/scripts/launch.sh"
