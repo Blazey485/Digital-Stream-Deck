@@ -549,6 +549,22 @@ def app_exists(name):
         return name in installed_app_names()
 
 
+def fuzzy_app_matches(query):
+    """Find installed apps matching a short or partial name."""
+    query = (query or "").strip().lower()
+    if not query:
+        return []
+    names = installed_app_names()
+    exact = [name for name in names if name.lower() == query]
+    if exact:
+        return exact
+    contains = [name for name in names if query in name.lower()]
+    if contains:
+        return contains
+    words = query.split()
+    return [name for name in names if all(word in name.lower() for word in words)]
+
+
 def clean_custom_text(value, default, limit):
     """Return a safe trimmed string, the default, or None if invalid."""
     if value is None or value == "":
@@ -1025,11 +1041,23 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._custom_delete(payload)
 
     def _custom_add(self, payload):
+        name = payload.get("app")
+        if isinstance(name, str) and name.strip() and not app_exists(name.strip()):
+            matches = fuzzy_app_matches(name.strip())
+            if len(matches) == 1:
+                payload = dict(payload)
+                payload["app"] = matches[0]
+
         entry = normalize_custom_entry(payload, verify_app=True)
         if not entry:
             name = payload.get("app")
             if isinstance(name, str) and name.strip() and not app_exists(name.strip()):
-                message = "App not found: %s. Pick one from the list." % name.strip()
+                matches = fuzzy_app_matches(name.strip())
+                if matches:
+                    suggestion = "; ".join(matches[:5])
+                    message = "App not found: %s. Did you mean: %s?" % (name.strip(), suggestion)
+                else:
+                    message = "App not found: %s. Pick one from the list." % name.strip()
             else:
                 message = "Invalid app details. Check the name, label, tab, and icon."
             self._send_json(400, {"ok": False, "message": message})

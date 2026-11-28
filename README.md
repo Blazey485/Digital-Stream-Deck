@@ -138,8 +138,11 @@ editing `server.py`.
 
 - The app list is generated from the standard macOS app folders, so you pick
   from apps that are actually installed.
+- Typing part of a name shows matching apps, so `teams` suggests
+  `Microsoft Teams`. If a short name matches exactly one installed app, the
+  server resolves it automatically.
 - The server re-checks the app with `open -Ra` before saving. Unknown apps are
-  rejected and nothing is added.
+  rejected, and near matches are suggested in the error message.
 - You can override the button label, tab, and emoji icon. Defaults are the app
   name, `Apps`, and a rocket emoji.
 - Changes take effect immediately; no server restart is needed.

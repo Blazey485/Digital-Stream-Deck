@@ -304,6 +304,29 @@
     outline: none;
   }
   .sheet input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(110, 231, 183, .12); }
+  .suggestions {
+    margin: -8px 0 12px;
+    max-height: 190px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #0a1018;
+  }
+  .suggestion {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid rgba(34, 48, 66, .6);
+    background: transparent;
+    color: var(--text);
+    padding: 10px 13px;
+    font-size: 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .suggestion:last-child { border-bottom: 0; }
+  .suggestion:hover, .suggestion:focus { background: #16202c; outline: none; color: var(--accent); }
   .field { display: block; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
   .field span { display: block; margin-bottom: 5px; }
   .apps-msg { min-height: 1.4em; }
@@ -409,6 +432,7 @@
       <label class="field"><span>App</span>
         <input id="appName" list="appList" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing an app name">
       </label>
+      <div id="appSuggestions" class="suggestions" hidden></div>
       <datalist id="appList"></datalist>
       <label class="field"><span>Button label (optional)</span>
         <input id="appLabel" autocomplete="off" placeholder="Defaults to the app name">
@@ -440,6 +464,7 @@
     actions: [],
     groups: [],
     group: '',
+    installedApps: [],
     busy: false
   };
 
@@ -480,6 +505,7 @@
     appGroup: $('#appGroup'),
     appIcon: $('#appIcon'),
     appList: $('#appList'),
+    appSuggestions: $('#appSuggestions'),
     appAddBtn: $('#appAddBtn'),
     appSaved: $('#appSaved'),
     appsClose: $('#appsClose')
@@ -647,17 +673,63 @@
     await loadActions();
   }
 
+  function fillAppList(names) {
+    clear(els.appList);
+    names.forEach(function (name) {
+      var option = document.createElement('option');
+      option.value = name;
+      els.appList.appendChild(option);
+    });
+  }
+
+  function renderAppSuggestions() {
+    clear(els.appSuggestions);
+    var apps = state.installedApps;
+    if (!apps.length) {
+      els.appSuggestions.hidden = true;
+      return;
+    }
+    var query = els.appName.value.trim().toLowerCase();
+    var words = query.split(/\s+/).filter(Boolean);
+    var matches;
+    if (!words.length) {
+      matches = apps.slice(0, 40);
+    } else {
+      matches = apps.filter(function (name) {
+        var lower = name.toLowerCase();
+        return words.every(function (word) {
+          return lower.indexOf(word) >= 0;
+        });
+      });
+    }
+    matches = matches.slice(0, 30);
+    if (!matches.length) {
+      els.appSuggestions.hidden = true;
+      return;
+    }
+    matches.forEach(function (name) {
+      var option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'suggestion';
+      option.textContent = name;
+      option.addEventListener('click', function () {
+        els.appName.value = name;
+        els.appSuggestions.hidden = true;
+        els.appName.focus();
+      });
+      els.appSuggestions.appendChild(option);
+    });
+    els.appSuggestions.hidden = false;
+  }
+
   async function openAppsManager() {
     els.appsModal.hidden = false;
-    setAppsMessage('Only installed apps can be added.', '');
+    setAppsMessage('Only installed apps can be added. Type part of a name to see matches.', '');
     try {
       var data = await api('/installed-apps');
-      clear(els.appList);
-      (data.apps || []).forEach(function (name) {
-        var option = document.createElement('option');
-        option.value = name;
-        els.appList.appendChild(option);
-      });
+      state.installedApps = Array.isArray(data.apps) ? data.apps.slice() : [];
+      fillAppList(state.installedApps);
+      els.appSuggestions.hidden = true;
       await refreshAppsManager();
     } catch (err) {
       setAppsMessage(err.message || 'Could not load apps.', 'err');
@@ -991,6 +1063,13 @@
       event.preventDefault();
       addCustomApp();
     }
+  });
+  els.appName.addEventListener('input', renderAppSuggestions);
+  els.appName.addEventListener('focus', renderAppSuggestions);
+  els.appName.addEventListener('blur', function () {
+    setTimeout(function () {
+      els.appSuggestions.hidden = true;
+    }, 150);
   });
 
   els.mOk.addEventListener('click', submitDialog);
