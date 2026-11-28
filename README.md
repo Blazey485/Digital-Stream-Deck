@@ -81,7 +81,7 @@ PhoneSide is running
 URL:     http://<MAC-LAN-IP>:8787/?t=<TOKEN>
 Token:   <TOKEN>
 Bind:    <MAC-LAN-IP>:8787
-Actions: 10 in 2 groups
+Actions: N in M groups  (plus any custom apps you added)
 ```
 
 Open that URL on the phone. If a QR code is printed, scan it with the phone
