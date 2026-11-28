@@ -69,7 +69,12 @@ Approved phones stay approved until you **Revoke** them.
   you tap **Run**, and can **Hide** it in one tap.
 - **Wi-Fi, Sleep, Restart, Shut down** and other destructive buttons ask for
   confirmation with a red button first.
-- **Lock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar by default.
+- **Wake Mac** turns on the display without bypassing the lock screen.
+  **Unlock Mac** asks for your login password once, sends it over the LAN, and
+  types it at the lock screen; it is never saved and is refused if already
+  unlocked.
+- **Lock / Wake / Unlock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar
+  by default.
 - **☰** reorders, pins, hides, or restores buttons. Layout is shared and saved.
 - **+** adds installed apps as buttons.
 - The filter field searches every tab. The **◐** button switches Standard / OLED

@@ -45,7 +45,9 @@ SHOT_FILE = STATE_DIR / "screenshot.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
-DEFAULT_PINNED = ["lock", "wifi_toggle", "bluetooth_toggle", "sleep"]
+DEFAULT_PINNED = [
+    "lock", "wake", "unlock", "wifi_toggle", "bluetooth_toggle", "sleep"
+]
 MAX_PINNED_ACTIONS = 12
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
@@ -160,6 +162,35 @@ ACTIONS = {
         ],
         "timeout": 10,
         "done": "Locked the Mac (if Accessibility permission is granted).",
+    },
+    "wake": {
+        "label": "Wake Mac",
+        "group": "System",
+        "icon": "\U0001f4a1",
+        "cmd": ["/usr/bin/caffeinate", "-u", "-t", "2"],
+        "timeout": 10,
+        "done": "Woke the Mac display. The lock screen is unchanged.",
+    },
+    "unlock": {
+        "label": "Unlock Mac",
+        "group": "System",
+        "icon": "\U0001f513",
+        "cmd": ["/bin/zsh", "{app}/scripts/unlock.sh"],
+        "confirm": True,
+        "confirm_text": (
+            "Type your Mac login password to unlock it. The password is sent "
+            "over this LAN connection and is never saved. It is refused if the "
+            "Mac is already unlocked."
+        ),
+        "confirm_ok": "Unlock",
+        "input": {
+            "label": "Mac login password",
+            "placeholder": "Password (not saved)",
+            "target": "stdin",
+            "secret": True,
+        },
+        "timeout": 20,
+        "done": "Sent the unlock keystrokes.",
     },
     # -------------------------------------------------------------- Media --
     "play_pause": {
@@ -429,6 +460,8 @@ ACTION_NOTES = {
     "terminal": "Activates an already-open terminal window: Rex, kitty, Ghostty, iTerm, then Terminal.app.",
     "settings": "Opens System Settings. It does not change any setting by itself.",
     "lock": "Locks the Mac screen immediately. Needs Accessibility permission for System Events.",
+    "wake": "Wakes the Mac display without bypassing the lock screen. Touch ID or Apple Watch unlock can still work.",
+    "unlock": "Wakes the display and types a one-time password at the lock screen. Needs Accessibility permission. The password is never saved, but it crosses this LAN in plain HTTP.",
     "wifi_toggle": "Turns Wi-Fi on or off. If Wi-Fi is the only network path, it restores itself after about 45 seconds.",
     "bluetooth_toggle": "Turns Bluetooth on or off using blueutil. Bluetooth permission may be needed.",
     "appearance_toggle": "Switches between Dark Mode and Light Mode.",
@@ -1196,6 +1229,7 @@ def public_action(name, spec):
             "label": input_spec.get("label", "Text"),
             "placeholder": input_spec.get("placeholder", ""),
             "multiline": bool(input_spec.get("multiline", False)),
+            "secret": bool(input_spec.get("secret", False)),
         }
     return {
         "name": name,

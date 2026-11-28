@@ -779,6 +779,7 @@
       <h2 id="mTitle"></h2>
       <p id="mMsg"></p>
       <textarea id="mInput" rows="1" hidden></textarea>
+      <input id="mSecret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" hidden aria-label="Password">
       <textarea id="mOutput" readonly hidden></textarea>
       <div class="sheet-actions">
         <button id="mCancel" class="btn ghost" type="button">Cancel</button>
@@ -1046,6 +1047,7 @@
     mTitle: $('#mTitle'),
     mMsg: $('#mMsg'),
     mInput: $('#mInput'),
+    mSecret: $('#mSecret'),
     mOutput: $('#mOutput'),
     mCancel: $('#mCancel'),
     mAlt: $('#mAlt'),
@@ -1820,6 +1822,7 @@
 
   var dialogResolve = null;
   var dialogHasInput = false;
+  var dialogUseSecret = false;
 
   function openDialog(options) {
     return new Promise(function (resolve) {
@@ -1830,13 +1833,17 @@
       }
       dialogResolve = resolve;
       dialogHasInput = !!options.input;
+      dialogUseSecret = !!options.input && !!options.secret;
       els.mTitle.textContent = options.title || '';
       els.mMsg.textContent = options.message || '';
       els.mMsg.hidden = !options.message;
-      els.mInput.hidden = !options.input;
+      els.mInput.hidden = dialogUseSecret || !options.input;
       els.mInput.value = '';
       els.mInput.placeholder = options.placeholder || '';
       els.mInput.rows = options.multiline ? 5 : 1;
+      els.mSecret.hidden = !dialogUseSecret;
+      els.mSecret.value = '';
+      els.mSecret.placeholder = options.placeholder || '';
       els.mOutput.hidden = !options.output;
       els.mOutput.value = options.output || '';
       els.mCancel.hidden = options.cancel === false;
@@ -1846,7 +1853,9 @@
       els.mOk.className = 'btn ' + (options.danger ? 'danger' : 'primary');
       els.modal.hidden = false;
       setTimeout(function () {
-        if (options.input) {
+        if (dialogUseSecret) {
+          els.mSecret.focus();
+        } else if (options.input) {
           els.mInput.focus();
         } else {
           els.mOk.focus();
@@ -1857,6 +1866,9 @@
 
   function closeDialog(value) {
     els.modal.hidden = true;
+    if (dialogUseSecret) {
+      els.mSecret.value = '';
+    }
     var resolve = dialogResolve;
     dialogResolve = null;
     if (resolve) {
@@ -1869,12 +1881,13 @@
       closeDialog(true);
       return;
     }
-    var value = els.mInput.value;
+    var field = dialogUseSecret ? els.mSecret : els.mInput;
+    var value = field.value;
     if (!value.trim()) {
-      els.mInput.classList.remove('shake');
-      void els.mInput.offsetWidth;
-      els.mInput.classList.add('shake');
-      els.mInput.focus();
+      field.classList.remove('shake');
+      void field.offsetWidth;
+      field.classList.add('shake');
+      field.focus();
       return;
     }
     closeDialog(value);
@@ -2019,6 +2032,7 @@
         message: (action.input.label || 'Enter text:')
           + (action.note ? '\n\n' + action.note : ''),
         input: true,
+        secret: !!action.input.secret,
         multiline: !!action.input.multiline,
         placeholder: action.input.placeholder || '',
         ok: 'Send'
@@ -2369,8 +2383,11 @@
       closeDialog(null);
       return;
     }
-    if (event.key === 'Enter' && event.target === els.mInput && !els.mInput.hidden) {
-      if (event.metaKey || event.ctrlKey || els.mInput.rows < 3) {
+    if (event.key === 'Enter'
+        && (event.target === els.mInput || event.target === els.mSecret)
+        && !event.target.hidden) {
+      if (event.metaKey || event.ctrlKey || event.target === els.mSecret
+          || els.mInput.rows < 3) {
         event.preventDefault();
         submitDialog();
       }

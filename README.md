@@ -335,13 +335,20 @@ zsh scripts/update.sh
 
 ## Default buttons
 
-The shipped `ACTIONS` block has 31 buttons in four tabs. Edit them to suit your
+The shipped `ACTIONS` block has 33 buttons in four tabs. Edit them to suit your
 setup. Buttons marked *confirm* ask once before running; everything else is a
 single tap. Tap the small **i** on a button to read what it does before running it.
 
 The "power killer" buttons — **Wi-Fi toggle**, **Sleep**, **Restart** and
 **Shut down** — ask first and show a red confirmation button labelled for the
 action. **Empty trash** and **Privacy mode** are confirmed the same way.
+
+**Wake Mac** only turns the display on; it does not bypass the lock screen. Touch
+ID or Apple Watch unlock still happen on the Mac itself. **Unlock Mac** asks for
+your login password on the phone, wakes the display, and types it at the lock
+screen. It refuses to type if the Mac is already unlocked, and the password is
+never saved. It does cross this LAN connection in plain HTTP, so use it only on
+a trusted network.
 
 **Apps**
 
@@ -359,6 +366,8 @@ action. **Empty trash** and **Privacy mode** are confirmed the same way.
 |---|---|
 | System Settings | Opens System Settings |
 | Lock Mac | Locks the screen; needs Accessibility permission |
+| Wake Mac | Wakes the display; does not bypass the lock screen |
+| Unlock Mac | Types a one-time password at the lock screen (*confirm*); needs Accessibility |
 | Wi-Fi toggle | Turns Wi-Fi on or off |
 | Bluetooth toggle | Turns Bluetooth on or off; needs `blueutil` |
 | Dark / light mode | Switches Apple appearance |
@@ -572,7 +581,8 @@ PhoneSide is a trusted-LAN tool, not an internet service.
 - **Device approval.** A new phone must request access; nothing works until you
   approve it from the admin panel. Approved devices stay approved until revoked.
 - **No HTTPS.** The token crosses the LAN in cleartext. Use WPA2/WPA3 Wi-Fi that
-  you control.
+  you control. The optional **Unlock Mac** button also sends your login
+  password over that connection; it is never stored, but treat it as sensitive.
 - **Whitelist only.** `ACTIONS` is the complete list of capabilities.
 - **No shell.** `cmd` is an argv list. Pipes, redirects, `&&`, and shell
   expansion are not supported.
