@@ -2876,12 +2876,15 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
+        # Firefox reports empty style="" attributes as CSP violations. Allow
+        # only the hash of the empty string; no real inline styles are allowed.
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self'; "
-            "style-src 'self'; img-src 'self' data:; "
-            "connect-src 'self'; base-uri 'none'; form-action 'none'; "
-            "frame-ancestors 'none'",
+            "style-src 'self' 'unsafe-hashes' "
+            "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; "
+            "img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+            "form-action 'none'; frame-ancestors 'none'",
         )
         self.end_headers()
         try:
