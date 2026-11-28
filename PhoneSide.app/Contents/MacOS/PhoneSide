@@ -1,0 +1,22 @@
+#!/bin/zsh
+# Double-click this app to start PhoneSide in Rex instead of Terminal.
+set -e
+
+APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+cd "$APP_DIR" || exit 1
+
+REX_BIN="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+if [ ! -x "$REX_BIN" ]; then
+    REX_BIN="$(command -v rex || true)"
+fi
+
+if [ -z "$REX_BIN" ] || [ ! -x "$REX_BIN" ]; then
+    /usr/bin/osascript -e 'display alert "Rex CLI not found" message "Open Rex once, then try again."'
+    exit 1
+fi
+
+exec "$REX_BIN" new PhoneSide \
+    -c "$APP_DIR" \
+    --window PhoneSide \
+    --keep-open \
+    -- /usr/bin/python3 server.py

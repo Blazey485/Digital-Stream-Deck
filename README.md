@@ -1,0 +1,490 @@
+# PhoneSide
+
+A local, whitelist-only control panel for macOS, controlled from a phone browser.
+
+PhoneSide runs a small HTTP server on the Mac. A phone opens a web page with large
+buttons, and each button runs one predefined action from a server-side whitelist:
+open an app, open a URL, take a screenshot, read or write the clipboard, run a
+Shortcut, run AppleScript, control volume or media, sleep the display, and more.
+
+No phone app. No cloud service. No third-party Python packages.
+
+---
+
+## Why PhoneSide?
+
+- Useful as a dedicated control panel for a phone, including devices with limited
+  touch input.
+- Works with a mouse or touch.
+- The phone only needs a browser.
+- All capabilities live in one `ACTIONS` dict, so the project is easy to audit.
+- The server uses only the Python standard library.
+- The UI is a single self-contained HTML file.
+
+---
+
+## Features
+
+- Bearer-token authentication.
+- LAN-only by default; binds to a private IPv4 address instead of `0.0.0.0`.
+- Optional client IP allowlist.
+- Rate limiting for wrong tokens.
+- Origin checks and no CORS.
+- Whitelist-only execution; no shell and no arbitrary command input.
+- Large, responsive panel with tabs and status feedback.
+- Optional QR code for easy phone setup.
+- Zero Python dependencies.
+- Fixed argv execution with `shell=False`.
+- Phone input goes to stdin or a single argv item, never into a shell string.
+
+---
+
+## Requirements
+
+- macOS.
+- Python 3.9 or newer. The system `/usr/bin/python3` is sufficient.
+- A phone on the same trusted LAN with a modern browser.
+- Optional: `qrencode` for terminal and PNG QR codes:
+
+  ```bash
+  brew install qrencode
+  ```
+
+- Optional: macOS Shortcuts for Shortcut actions.
+
+No `pip` or `npm` install is required.
+
+---
+
+## Quick start
+
+```bash
+git clone <your-repository-url> PhoneSide
+cd PhoneSide
+python3 server.py
+```
+
+On macOS, you can also double-click `start.command`.
+
+The server prints something like:
+
+```text
+PhoneSide is running
+--------------------
+URL:     http://<MAC-LAN-IP>:8787/?t=<TOKEN>
+Token:   <TOKEN>
+Bind:    <MAC-LAN-IP>:8787
+Actions: N in M groups
+```
+
+Open that URL on the phone. If a QR code is printed, scan it with the phone
+camera.
+
+The token is stored in `.state/token` and reused on restart. The QR image is
+written to `.state/panel-qr.png` when `qrencode` is available.
+
+> The URL, token, and QR code are secrets. Anyone who has them can run the
+> whitelisted actions on the Mac.
+
+---
+
+## How it works
+
+- `server.py` contains the HTTP server and the `ACTIONS` whitelist.
+- `panel.html` is a self-contained UI. It fetches `/actions` and builds the tabs
+  and buttons from the server response.
+- The phone authenticates with `Authorization: Bearer <token>`.
+- Actions run as fixed argv lists with `shell=False`.
+- Phone input is sent to stdin or appended as one argv item. It is never
+  interpolated into a shell command or AppleScript source.
+- The server binds to one LAN IPv4 address by default, not every interface.
+
+### HTTP endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/` | Panel UI |
+| `GET` | `/health` | Health check |
+| `GET` | `/actions` | Action list, authenticated |
+| `POST` | `/action/<name>` | Run one whitelisted action, authenticated |
+| `GET` | `/favicon.ico` | Empty favicon response |
+
+---
+
+## Security model
+
+PhoneSide is a trusted-LAN tool, not an internet service.
+
+- **Token = control.** Keep the terminal output, token, and QR code private.
+- **No HTTPS.** The token crosses the LAN in cleartext. Use WPA2/WPA3 Wi-Fi that
+  you control.
+- **Whitelist only.** `ACTIONS` is the complete list of capabilities.
+- **No shell.** `cmd` is an argv list. Pipes, redirects, `&&`, and shell
+  expansion are not supported.
+- **Runs as your user.** Every action has your macOS user's privileges.
+- **Rate limit.** Five wrong tokens in 60 seconds blocks that IP for 60 seconds.
+- **Origin check.** Cross-origin POSTs and CORS preflights are refused.
+- **Optional IP allowlist.** `--allow-ip` rejects clients other than the listed
+  addresses.
+- **Off when not used.** Stop the server with Ctrl+C. There is no auto-start by
+  default.
+- **Never commit `.state/`.** It contains the token and QR code.
+
+If the token leaks or the phone is lost, rotate it:
+
+```bash
+python3 server.py --new-token
+```
+
+Then scan the new QR code. The old token stops working.
+
+### Optional IP allowlist
+
+The macOS firewall filters by application, not by source IP. To restrict the
+panel to a specific phone, use PhoneSide's client allowlist:
+
+```bash
+python3 server.py --allow-ip 192.168.1.50
+```
+
+Multiple addresses are supported:
+
+```bash
+python3 server.py --allow-ip 192.168.1.50 --allow-ip 192.168.1.51
+python3 server.py --allow-ip 192.168.1.50,192.168.1.51
+```
+
+Loopback and the Mac's own bind address are added automatically for local
+testing. Other clients receive `403 Forbidden` before the token is checked.
+
+For a stable allowlist, reserve the phone's IP in the router's DHCP settings.
+
+---
+
+## Configuration: buttons
+
+Edit the `ACTIONS` dict near the top of `server.py`. Save the file, stop the
+server, and start it again. Refresh the phone page afterward.
+
+Each action looks like this:
+
+```python
+"name": {
+    "label": "Button text",
+    "group": "Tab name",
+    "icon": "🚀",
+    "cmd": ["/absolute/path", "arg1", "arg2"],
+    "confirm": True,          # optional
+    "timeout": 60,            # optional, seconds
+    "done": "Message after success",
+    "show_output": True,      # optional
+    "input": {                # optional
+        "label": "What to type",
+        "placeholder": "...",
+        "target": "stdin",    # "stdin" or "arg"
+        "multiline": True,
+    },
+},
+```
+
+### Open an app
+
+```python
+"notes": {
+    "label": "Notes",
+    "group": "Apps",
+    "icon": "🗒️",
+    "cmd": ["/usr/bin/open", "-a", "Notes"],
+    "done": "Opened Notes.",
+},
+```
+
+Use the exact app name. Test it first:
+
+```bash
+open -a "Notes"
+```
+
+### Open a URL
+
+```python
+"calendar": {
+    "label": "Calendar",
+    "group": "Web",
+    "icon": "📅",
+    "cmd": ["/usr/bin/open", "https://calendar.google.com"],
+    "done": "Opened Calendar.",
+},
+```
+
+### Run a Shortcut
+
+Create the shortcut in Shortcuts.app first, then use its exact name:
+
+```python
+"shortcut_demo": {
+    "label": "My Shortcut",
+    "group": "Mac",
+    "icon": "⚡",
+    "cmd": ["/usr/bin/shortcuts", "run", "My Shortcut Name"],
+    "timeout": 60,
+},
+```
+
+`shortcuts list` prints the available shortcut names.
+
+### Ask for text
+
+```python
+"say_custom": {
+    "label": "Say something",
+    "group": "Mac",
+    "icon": "🗣️",
+    "cmd": ["/usr/bin/say", "-f", "/dev/stdin"],
+    "input": {
+        "label": "What should it say?",
+        "placeholder": "Hello from PhoneSide",
+        "target": "stdin",
+        "multiline": False,
+    },
+    "timeout": 60,
+    "done": "Spoken on the Mac.",
+},
+```
+
+- `target: "stdin"` pipes the text to the command's stdin.
+- `target: "arg"` appends the text as one argv item.
+- Text is capped at 4,000 characters.
+
+### Run a script
+
+```python
+"backup": {
+    "label": "Backup",
+    "group": "Mac",
+    "icon": "💾",
+    "cmd": ["/bin/zsh", "/Users/you/bin/backup.sh"],
+    "confirm": True,
+    "timeout": 300,
+    "done": "Backup finished.",
+},
+```
+
+Only add scripts you trust. The script runs with your macOS user's privileges.
+`cmd` does not use a shell.
+
+### Placeholders
+
+Inside `cmd`:
+
+- `{home}` becomes the current user's home directory.
+- `{ts}` becomes a timestamp such as `20260101-120000`.
+
+Example:
+
+```python
+"cmd": ["/usr/sbin/screencapture", "-x", "{home}/Desktop/shot-{ts}.png"],
+```
+
+### Change, move, or remove buttons
+
+- Change `label`, `icon`, or `done` to rename a button.
+- Change `group` to move it to another tab.
+- Delete the whole block to remove a button.
+- Tab order follows the first appearance of a group in `ACTIONS`.
+- Button order follows the order of blocks in `ACTIONS`.
+
+### Validate the configuration
+
+```bash
+cd PhoneSide
+python3 -m py_compile server.py
+python3 -c "import server; print(server.validate_actions(server.ACTIONS))"
+```
+
+If an action is malformed, the server reports the action name and the problem.
+
+---
+
+## Phone setup
+
+1. Connect the phone and Mac to the same trusted Wi-Fi or LAN. Guest networks
+   and AP/client isolation can block phone-to-Mac traffic.
+2. Open the printed URL, or scan the QR code.
+3. If the page asks for a token, enter the token printed by the server.
+4. Add the page to the phone's home screen for quick access.
+5. Use the fullscreen button in the panel.
+6. Keep the phone charged. For a wired mouse, use a USB-C hub with power
+   delivery; a Bluetooth mouse is simpler.
+
+The panel avoids newer browser APIs and uses `fetch`, async/await, and CSS grid,
+so it also works on older Android browsers.
+
+---
+
+## macOS permissions
+
+The server itself needs no special permission, but some actions do.
+
+| Action | Permission |
+|---|---|
+| Screenshot | Screen Recording for Terminal or `python3` |
+| Lock screen | Accessibility and Automation for System Events |
+| Shortcuts | Automation permission for Shortcuts |
+| Media apps | Automation permission for the target app |
+| Local network | Allow the macOS local-network prompt |
+| Firewall | Allow incoming connections for `python3` or Terminal |
+
+After granting Screen Recording, quit and reopen Terminal, then restart the
+server.
+
+### Firewall
+
+macOS's application firewall filters by application, not source IP. If it is
+enabled:
+
+1. Allow incoming connections for `python3` or Terminal.
+2. Make sure **Block all incoming connections** is off.
+3. Use `--allow-ip` if you want a source-IP restriction.
+
+Do not expose the port to the public internet.
+
+---
+
+## CLI reference
+
+```bash
+python3 server.py                    # start
+python3 server.py --port 8788        # different port
+python3 server.py --host 127.0.0.1   # local testing only
+python3 server.py --new-token        # rotate token, then start
+python3 server.py --print-token      # print token and exit
+python3 server.py --allow-ip 192.168.1.50
+python3 server.py --allow-ip 192.168.1.50,192.168.1.51
+```
+
+Use `--host` with the Mac's LAN IP if auto-detection picks the wrong interface,
+such as when a VPN or multiple adapters are present.
+
+### Find the Mac's LAN IP
+
+```bash
+ipconfig getifaddr en0
+```
+
+Or inspect all interfaces:
+
+```bash
+ifconfig | grep "inet "
+```
+
+### QR code
+
+If `qrencode` is installed, the server prints a terminal QR code and writes
+`.state/panel-qr.png`. Otherwise it prints the URL and token only.
+
+---
+
+## Project structure
+
+```text
+PhoneSide/
+  server.py        # HTTP server + ACTIONS whitelist
+  panel.html       # self-contained UI
+  start.command    # macOS double-click launcher
+  README.md
+  LICENSE
+  .gitignore
+  .state/          # generated at runtime; never commit
+    token
+    panel-qr.png
+```
+
+---
+
+## Troubleshooting
+
+### Phone cannot reach the Mac
+
+- Are both on the same trusted LAN?
+- Is the server still running?
+- Is the IP correct? Use the URL printed at startup.
+- Is the Mac firewall allowing `python3` or Terminal?
+- Is a phone VPN active?
+- Is router AP/client isolation enabled?
+- Is the Mac awake?
+
+Check from the Mac:
+
+```bash
+curl http://<MAC-LAN-IP>:8787/health
+```
+
+Expected:
+
+```json
+{"ok":true,"app":"PhoneSide"}
+```
+
+### HTTP status codes
+
+- `401` — wrong or missing token.
+- `403` — cross-origin request, or client blocked by `--allow-ip`.
+- `429` — too many wrong tokens; wait one minute.
+- `404` — unknown action; refresh after restarting the server.
+
+### Screenshot is blank
+
+Grant Screen Recording to Terminal or `python3`, then restart Terminal and the
+server.
+
+### Lock screen does nothing
+
+Grant Accessibility and Automation. If it still fails, use the Display sleep
+action instead.
+
+### Port already in use
+
+```bash
+lsof -nP -iTCP:8787 -sTCP:LISTEN
+```
+
+Stop the other process or start PhoneSide on another port:
+
+```bash
+python3 server.py --port 8788
+```
+
+### QR code will not scan
+
+Open `.state/panel-qr.png` on the Mac and scan the larger image, or type the URL
+and token manually.
+
+---
+
+## Limitations
+
+- macOS only; actions call macOS binaries.
+- No HTTPS. Use it only on a trusted LAN.
+- Not a remote desktop and not a second-display tool.
+- The whitelist is only as safe as the commands you add.
+- The phone is a client; it needs a browser but no app.
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome.
+
+- Keep actions whitelisted.
+- Avoid arbitrary shell execution.
+- Do not commit tokens, QR codes, personal paths, or machine-specific data.
+- Test changes with `python3 -m py_compile server.py` before opening a pull
+  request.
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+# Digital-Stream-Deck

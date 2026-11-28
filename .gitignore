@@ -1,0 +1,14 @@
+# Private runtime state: token and QR code
+.state/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# macOS
+.DS_Store
+
+# Logs and backups
+*.log
+*.bak

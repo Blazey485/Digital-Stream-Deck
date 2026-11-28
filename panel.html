@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#090d12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>PhoneSide</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #090d12;
+    --panel: #111823;
+    --line: #223042;
+    --text: #e9f0f8;
+    --muted: #8fa2b8;
+    --ok: #4ade80;
+    --err: #fb7185;
+    --warn: #fbbf24;
+    --accent: #6ee7b7;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background:
+      radial-gradient(900px 500px at 80% -10%, rgba(56, 189, 248, .10), transparent 60%),
+      radial-gradient(700px 400px at -10% 110%, rgba(110, 231, 183, .08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  #app { height: 100%; display: flex; flex-direction: column; }
+
+  .top {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px 8px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 8px;
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    font-weight: 700;
+    letter-spacing: .2px;
+    font-size: 17px;
+    min-width: 0;
+  }
+  .logo { color: var(--accent); font-size: 20px; line-height: 1; margin-right: 10px; }
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #526173;
+    box-shadow: 0 0 0 3px rgba(82, 97, 115, .15);
+    margin-left: 10px;
+    transition: background .2s, box-shadow .2s;
+  }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(74, 222, 128, .15); }
+  .dot.err { background: var(--err); box-shadow: 0 0 0 3px rgba(251, 113, 133, .15); }
+  .dot.busy { background: var(--warn); box-shadow: 0 0 0 3px rgba(251, 191, 36, .15); }
+  .icon-btn {
+    flex: none;
+    border: 1px solid var(--line);
+    background: rgba(17, 24, 35, .7);
+    border-radius: 12px;
+    width: 42px; height: 42px;
+    display: grid; place-items: center;
+    font-size: 18px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .icon-btn:hover { border-color: #38506b; background: #16202c; }
+  .icon-btn:active { transform: scale(.96); }
+
+  .tabs {
+    flex: none;
+    display: flex;
+    overflow-x: auto;
+    padding: 4px 16px 10px;
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: none;
+    border: 1px solid var(--line);
+    background: rgba(13, 19, 28, .7);
+    color: var(--muted);
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-right: 8px;
+    transition: color .15s, border-color .15s, background .15s;
+    touch-action: manipulation;
+  }
+  .tab:last-child { margin-right: 0; }
+  .tab:hover { color: var(--text); border-color: #33465c; }
+  .tab.active {
+    color: #06121a;
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 6px 18px -8px var(--accent);
+  }
+
+  main {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px 16px 18px;
+    padding: 6px 16px calc(18px + env(safe-area-inset-bottom));
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-gap: 12px;
+    gap: 12px;
+    align-content: start;
+  }
+  .action {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    min-height: 106px;
+    padding: 15px 15px 13px;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: linear-gradient(160deg, #17202c 0%, #0f1620 100%);
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform .07s, border-color .15s, background .15s;
+    box-shadow: 0 10px 24px -18px #000;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .action::before {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0; left: 0;
+    width: 3px;
+    background: var(--accent);
+    opacity: .75;
+  }
+  .action:hover { border-color: #3a4f67; background: linear-gradient(160deg, #1b2735 0%, #111925 100%); }
+  .action:active { transform: scale(.975); }
+  .action:focus-visible, .tab:focus-visible, .icon-btn:focus-visible, .btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .action .ico { font-size: 30px; line-height: 1; filter: saturate(.9); }
+  .action .lbl {
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.2;
+    color: var(--text);
+    margin-top: 18px;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+  }
+  .action.busy { opacity: .55; pointer-events: none; }
+  .action.busy .ico { animation: pulse .9s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(.86); opacity: .6; } }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; font-size: 14px; }
+
+  footer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(34, 48, 66, .8);
+    background: rgba(9, 13, 18, .88);
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+    font-size: 12.5px;
+  }
+  .status-text {
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-right: 12px;
+  }
+  .status-text.ok { color: #a7f3d0; }
+  .status-text.err { color: #fecdd3; }
+  .status-text.busy { color: #fde68a; }
+  .status-time { color: #61758c; flex: none; font-variant-numeric: tabular-nums; }
+
+  .lock {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+      radial-gradient(700px 400px at 80% 0%, rgba(56, 189, 248, .10), transparent 60%),
+      var(--bg);
+    z-index: 20;
+    overflow-y: auto;
+  }
+  .lock-card {
+    width: 420px;
+    max-width: 100%;
+    background: rgba(17, 24, 35, .94);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 28px 22px;
+    box-shadow: 0 30px 80px -30px #000;
+    text-align: center;
+  }
+  .lock-logo { font-size: 40px; line-height: 1; color: var(--accent); }
+  .lock h1 { margin: 10px 0 6px; font-size: 24px; letter-spacing: -.3px; }
+  .lock p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 18px; }
+  .lock input {
+    width: 100%;
+    padding: 15px 16px;
+    border-radius: 14px;
+    border: 1px solid #2a3a4d;
+    background: #0b1119;
+    color: var(--text);
+    font-size: 16px;
+    outline: none;
+  }
+  .lock input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(110, 231, 183, .12); }
+  .lock .btn { width: 100%; margin-top: 12px; }
+  .lock .error { color: #fecdd3; min-height: 1.4em; margin: 12px 0 0; font-size: 13px; }
+  .lock .hint { color: #61758c; font-size: 12px; margin: 14px 0 0; }
+
+  .modal {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    z-index: 30;
+    display: grid;
+    place-items: end center;
+    padding: 16px;
+    background: rgba(2, 6, 10, .68);
+  }
+  .sheet {
+    width: 560px;
+    max-width: 100%;
+    max-height: 82vh;
+    overflow: auto;
+    background: #101822;
+    border: 1px solid #2a3a4d;
+    border-radius: 22px;
+    padding: 22px;
+    box-shadow: 0 30px 80px -20px #000;
+  }
+  .sheet h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.2px; }
+  .sheet p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; font-size: 14px; }
+  .sheet textarea {
+    width: 100%;
+    border: 1px solid #2a3a4d;
+    background: #0a1018;
+    color: var(--text);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font: inherit;
+    font-size: 15px;
+    resize: vertical;
+    outline: none;
+  }
+  .sheet textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(110, 231, 183, .12); }
+  .sheet textarea[readonly] {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    min-height: 160px;
+  }
+  .sheet-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+  .btn {
+    border: 1px solid #2a3a4d;
+    background: #16202c;
+    color: var(--text);
+    padding: 12px 18px;
+    border-radius: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .btn:hover { border-color: #3d5570; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #06121a; }
+  .btn.ghost { background: transparent; color: var(--muted); }
+  .btn:active { transform: scale(.98); }
+  .btn + .btn { margin-left: 10px; }
+  .shake { animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+  @media (min-width: 600px) {
+    .modal { place-items: center; }
+  }
+  @media (hover: none) {
+    .action:hover { border-color: var(--line); background: linear-gradient(160deg, #17202c 0%, #0f1620 100%); }
+    .icon-btn:hover { border-color: var(--line); background: rgba(17, 24, 35, .7); }
+  }
+</style>
+</head>
+<body>
+  <div id="app" hidden>
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">&#9635;</span>
+        <span>PhoneSide</span>
+        <span id="conn" class="dot" title="Connection status"></span>
+      </div>
+      <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
+    </header>
+    <nav id="tabs" class="tabs" role="tablist" aria-label="Action groups"></nav>
+    <main>
+      <div id="grid" class="grid"></div>
+    </main>
+    <footer>
+      <span id="statusText" class="status-text" role="status" aria-live="polite">Ready</span>
+      <span id="statusTime" class="status-time"></span>
+    </footer>
+  </div>
+
+  <section id="lock" class="lock" aria-label="Unlock PhoneSide">
+    <div class="lock-card">
+      <div class="lock-logo" aria-hidden="true">&#9635;</div>
+      <h1>PhoneSide</h1>
+      <p>Enter the token printed in the Terminal on your Mac.</p>
+      <input id="tokenInput" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Token" aria-label="Access token">
+      <button id="unlockBtn" class="btn primary" type="button">Unlock</button>
+      <p id="lockError" class="error" role="alert"></p>
+      <p class="hint">Or open the URL from the QR code &mdash; it unlocks automatically.</p>
+    </div>
+  </section>
+
+  <div id="modal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <h2 id="mTitle"></h2>
+      <p id="mMsg"></p>
+      <textarea id="mInput" rows="1" hidden></textarea>
+      <textarea id="mOutput" readonly hidden></textarea>
+      <div class="sheet-actions">
+        <button id="mCancel" class="btn ghost" type="button">Cancel</button>
+        <button id="mOk" class="btn primary" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  var TOKEN_KEY = 'phoneside.token';
+  var GROUP_KEY = 'phoneside.group';
+  var PALETTE = ['#6ee7b7', '#7dd3fc', '#fcd34d', '#c4b5fd', '#fca5a5', '#f9a8d4'];
+
+  var state = {
+    token: '',
+    actions: [],
+    groups: [],
+    group: '',
+    busy: false
+  };
+
+  function $(selector) {
+    return document.querySelector(selector);
+  }
+
+  function clear(node) {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  var els = {
+    app: $('#app'),
+    lock: $('#lock'),
+    tabs: $('#tabs'),
+    grid: $('#grid'),
+    statusText: $('#statusText'),
+    statusTime: $('#statusTime'),
+    conn: $('#conn'),
+    lockError: $('#lockError'),
+    tokenInput: $('#tokenInput'),
+    unlockBtn: $('#unlockBtn'),
+    modal: $('#modal'),
+    mTitle: $('#mTitle'),
+    mMsg: $('#mMsg'),
+    mInput: $('#mInput'),
+    mOutput: $('#mOutput'),
+    mCancel: $('#mCancel'),
+    mOk: $('#mOk'),
+    fsBtn: $('#fsBtn')
+  };
+
+  function saveToken(value) {
+    state.token = value;
+    try {
+      localStorage.setItem(TOKEN_KEY, value);
+    } catch (err) {}
+  }
+
+  function forgetToken() {
+    state.token = '';
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch (err) {}
+  }
+
+  function tokenFromUrl() {
+    var url = new URL(window.location.href);
+    var value = url.searchParams.get('t');
+    if (!value) {
+      return '';
+    }
+    url.searchParams.delete('t');
+    var search = url.searchParams.toString();
+    try {
+      history.replaceState(null, '', url.pathname + (search ? '?' + search : '') + url.hash);
+    } catch (err) {}
+    return value.trim();
+  }
+
+  function api(path, options) {
+    options = options || {};
+    var headers = options.headers || {};
+    headers.Authorization = 'Bearer ' + state.token;
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    return fetch(path, {
+      method: options.method || 'GET',
+      headers: headers,
+      body: options.body,
+      cache: 'no-store'
+    }).then(function (response) {
+      return response.json().catch(function () {
+        return null;
+      }).then(function (data) {
+        if (response.status === 401) {
+          var authError = new Error((data && data.message) || 'Not authorized.');
+          authError.status = 401;
+          throw authError;
+        }
+        if (!response.ok) {
+          var httpError = new Error((data && data.message) || ('HTTP ' + response.status));
+          httpError.status = response.status;
+          throw httpError;
+        }
+        return data || {};
+      });
+    }, function () {
+      var offline = new Error('Cannot reach the Mac. Is server.py running?');
+      offline.offline = true;
+      throw offline;
+    });
+  }
+
+  function showLock(message) {
+    els.app.hidden = true;
+    els.lock.hidden = false;
+    els.lockError.textContent = message || '';
+    els.tokenInput.value = state.token || '';
+    if (!state.token) {
+      setTimeout(function () {
+        els.tokenInput.focus();
+      }, 60);
+    }
+  }
+
+  async function loadActions() {
+    try {
+      var data = await api('/actions');
+      state.actions = Array.isArray(data.actions) ? data.actions : [];
+      state.groups = Array.isArray(data.groups) ? data.groups.slice() : [];
+      if (!state.groups.length) {
+        var seen = {};
+        state.actions.forEach(function (action) {
+          if (!seen[action.group]) {
+            seen[action.group] = true;
+            state.groups.push(action.group);
+          }
+        });
+      }
+      var saved = '';
+      try {
+        saved = localStorage.getItem(GROUP_KEY) || '';
+      } catch (err) {}
+      state.group = state.groups.indexOf(saved) >= 0 ? saved : (state.groups[0] || '');
+      els.lock.hidden = true;
+      els.app.hidden = false;
+      renderTabs();
+      renderGrid();
+      setStatus('ok', 'Connected to ' + window.location.host);
+      return true;
+    } catch (err) {
+      if (err.status === 401) {
+        forgetToken();
+        els.tokenInput.value = '';
+        showLock('That token was not accepted. Check the Terminal on your Mac.');
+      } else {
+        showLock(err.message || 'Cannot reach the Mac.');
+      }
+      return false;
+    }
+  }
+
+  async function unlock() {
+    var value = els.tokenInput.value.trim();
+    if (!value) {
+      els.lockError.textContent = 'Enter the token printed in the Terminal.';
+      return;
+    }
+    saveToken(value);
+    els.unlockBtn.disabled = true;
+    els.lockError.textContent = 'Connecting...';
+    var ok = await loadActions();
+    els.unlockBtn.disabled = false;
+    if (ok) {
+      saveToken(value);
+    }
+  }
+
+  async function boot() {
+    var fromUrl = tokenFromUrl();
+    if (fromUrl) {
+      saveToken(fromUrl);
+    } else {
+      try {
+        state.token = localStorage.getItem(TOKEN_KEY) || '';
+      } catch (err) {
+        state.token = '';
+      }
+    }
+    if (!state.token) {
+      showLock('');
+      return;
+    }
+    els.lockError.textContent = 'Connecting...';
+    await loadActions();
+  }
+
+  function groupColor(group) {
+    var index = state.groups.indexOf(group);
+    return PALETTE[(index < 0 ? 0 : index) % PALETTE.length];
+  }
+
+  function renderTabs() {
+    clear(els.tabs);
+    state.groups.forEach(function (group) {
+      var tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'tab' + (group === state.group ? ' active' : '');
+      tab.textContent = group;
+      tab.style.setProperty('--accent', groupColor(group));
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', group === state.group ? 'true' : 'false');
+      tab.addEventListener('click', function () {
+        if (state.group === group) {
+          return;
+        }
+        state.group = group;
+        try {
+          localStorage.setItem(GROUP_KEY, group);
+        } catch (err) {}
+        renderTabs();
+        renderGrid();
+        var scroller = document.querySelector('main');
+        if (scroller) {
+          scroller.scrollTop = 0;
+        }
+      });
+      els.tabs.appendChild(tab);
+    });
+  }
+
+  function renderGrid() {
+    clear(els.grid);
+    var actions = state.actions.filter(function (action) {
+      return action.group === state.group;
+    });
+    if (!actions.length) {
+      var empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'No actions in this group yet. Add one in server.py, then restart.';
+      els.grid.appendChild(empty);
+      return;
+    }
+    actions.forEach(function (action) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'action';
+      button.style.setProperty('--accent', groupColor(action.group));
+      button.setAttribute('data-action', action.name);
+
+      var icon = document.createElement('span');
+      icon.className = 'ico';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = action.icon || '\u2022';
+
+      var label = document.createElement('span');
+      label.className = 'lbl';
+      label.textContent = action.label;
+
+      button.appendChild(icon);
+      button.appendChild(label);
+      button.addEventListener('click', function () {
+        runAction(action, button);
+      });
+      els.grid.appendChild(button);
+    });
+  }
+
+  function setStatus(kind, text) {
+    els.statusText.textContent = text;
+    els.statusText.className = 'status-text ' + kind;
+    els.conn.className = 'dot ' + kind;
+    els.conn.title = text;
+    els.statusTime.textContent = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  var dialogResolve = null;
+  var dialogHasInput = false;
+
+  function openDialog(options) {
+    return new Promise(function (resolve) {
+      if (dialogResolve) {
+        var previous = dialogResolve;
+        dialogResolve = null;
+        previous(null);
+      }
+      dialogResolve = resolve;
+      dialogHasInput = !!options.input;
+      els.mTitle.textContent = options.title || '';
+      els.mMsg.textContent = options.message || '';
+      els.mMsg.hidden = !options.message;
+      els.mInput.hidden = !options.input;
+      els.mInput.value = '';
+      els.mInput.placeholder = options.placeholder || '';
+      els.mInput.rows = options.multiline ? 5 : 1;
+      els.mOutput.hidden = !options.output;
+      els.mOutput.value = options.output || '';
+      els.mCancel.hidden = options.cancel === false;
+      els.mOk.textContent = options.ok || 'OK';
+      els.modal.hidden = false;
+      setTimeout(function () {
+        if (options.input) {
+          els.mInput.focus();
+        } else {
+          els.mOk.focus();
+        }
+      }, 40);
+    });
+  }
+
+  function closeDialog(value) {
+    els.modal.hidden = true;
+    var resolve = dialogResolve;
+    dialogResolve = null;
+    if (resolve) {
+      resolve(value);
+    }
+  }
+
+  function submitDialog() {
+    if (!dialogHasInput) {
+      closeDialog(true);
+      return;
+    }
+    var value = els.mInput.value;
+    if (!value.trim()) {
+      els.mInput.classList.remove('shake');
+      void els.mInput.offsetWidth;
+      els.mInput.classList.add('shake');
+      els.mInput.focus();
+      return;
+    }
+    closeDialog(value);
+  }
+
+  async function runAction(action, button) {
+    if (state.busy) {
+      return;
+    }
+
+    if (action.confirm) {
+      var confirmed = await openDialog({
+        title: action.label,
+        message: 'Run this action on the Mac?',
+        ok: 'Run'
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    var text = null;
+    if (action.input) {
+      var value = await openDialog({
+        title: action.label,
+        message: action.input.label || 'Enter text:',
+        input: true,
+        multiline: !!action.input.multiline,
+        placeholder: action.input.placeholder || '',
+        ok: 'Send'
+      });
+      if (value === null) {
+        return;
+      }
+      text = value;
+    }
+
+    state.busy = true;
+    button.classList.add('busy');
+    button.setAttribute('aria-busy', 'true');
+    setStatus('busy', action.label + '...');
+
+    try {
+      var data = await api('/action/' + encodeURIComponent(action.name), {
+        method: 'POST',
+        body: JSON.stringify({ text: text })
+      });
+      if (data.ok) {
+        setStatus('ok', action.label + ' - ' + (data.message || 'Done'));
+        if (data.output) {
+          openDialog({
+            title: action.label,
+            output: data.output,
+            ok: 'Done',
+            cancel: false
+          });
+        }
+      } else {
+        setStatus('err', action.label + ' - ' + (data.message || 'Failed'));
+        openDialog({
+          title: action.label,
+          message: data.message || 'The action failed.',
+          ok: 'OK',
+          cancel: false
+        });
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        forgetToken();
+        els.tokenInput.value = '';
+        showLock('That token was not accepted. Check the Terminal on your Mac.');
+        return;
+      }
+      setStatus('err', err.message || 'Failed');
+      openDialog({
+        title: 'Could not run ' + action.label,
+        message: err.message || 'Failed',
+        ok: 'OK',
+        cancel: false
+      });
+    } finally {
+      state.busy = false;
+      button.classList.remove('busy');
+      button.removeAttribute('aria-busy');
+    }
+  }
+
+  els.unlockBtn.addEventListener('click', unlock);
+  els.tokenInput.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      unlock();
+    }
+  });
+
+  els.mOk.addEventListener('click', submitDialog);
+  els.mCancel.addEventListener('click', function () {
+    closeDialog(null);
+  });
+  els.modal.addEventListener('click', function (event) {
+    if (event.target === els.modal) {
+      closeDialog(null);
+    }
+  });
+  document.addEventListener('keydown', function (event) {
+    if (els.modal.hidden) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeDialog(null);
+      return;
+    }
+    if (event.key === 'Enter' && event.target === els.mInput && !els.mInput.hidden) {
+      if (event.metaKey || event.ctrlKey || els.mInput.rows < 3) {
+        event.preventDefault();
+        submitDialog();
+      }
+    }
+  });
+
+  if (!document.documentElement.requestFullscreen) {
+    els.fsBtn.hidden = true;
+  }
+  els.fsBtn.addEventListener('click', function () {
+    try {
+      if (document.fullscreenElement) {
+        var exitResult = document.exitFullscreen();
+        if (exitResult && exitResult.catch) {
+          exitResult.catch(function () {});
+        }
+      } else {
+        var enterResult = document.documentElement.requestFullscreen();
+        if (enterResult && enterResult.catch) {
+          enterResult.catch(function () {});
+        }
+      }
+    } catch (err) {}
+  });
+  document.addEventListener('fullscreenchange', function () {
+    var active = !!document.fullscreenElement;
+    els.fsBtn.textContent = active ? '\u2922' : '\u26f6';
+    els.fsBtn.title = active ? 'Exit fullscreen' : 'Fullscreen';
+    els.fsBtn.setAttribute('aria-label', els.fsBtn.title);
+  });
+
+  var wakeLock = null;
+  var wakeFailed = false;
+  function requestWakeLock() {
+    if (wakeLock || wakeFailed) {
+      return;
+    }
+    try {
+      if (!navigator.wakeLock) {
+        return;
+      }
+      navigator.wakeLock.request('screen').then(function (lock) {
+        wakeLock = lock;
+        lock.addEventListener('release', function () {
+          wakeLock = null;
+        });
+      }).catch(function () {
+        wakeFailed = true;
+      });
+    } catch (err) {
+      wakeFailed = true;
+    }
+  }
+  window.addEventListener('pointerdown', requestWakeLock);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+    }
+  });
+
+  boot();
+})();
+</script>
+</body>
+
+</html>
