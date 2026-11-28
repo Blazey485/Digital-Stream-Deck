@@ -14,7 +14,7 @@ No phone app. No cloud service. No third-party Python packages.
 ## One-line download (macOS)
 
 ```bash
-curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/download/v1.0.2/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
+curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/download/v1.0.3/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
 ```
 
 `curl` does not mark the download with macOS's quarantine flag, so this avoids
