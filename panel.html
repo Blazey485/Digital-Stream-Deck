@@ -651,6 +651,17 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn.ghost { background: transparent; color: var(--muted); }
   .btn.hide-btn { background: transparent; color: var(--err); border-color: var(--line-strong); }
+  .shot-preview {
+    display: block;
+    width: 100%;
+    max-height: 42vh;
+    max-height: 42dvh;
+    object-fit: contain;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--input);
+  }
+  .shot-hint { color: var(--muted-dim); font-size: 12px !important; }
   .btn:active { transform: scale(.98); }
   .btn + .btn { margin-left: 10px; }
   .shake { animation: shake .3s; }
@@ -776,6 +787,30 @@
     </div>
   </div>
 
+  <div id="shotModal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shotTitle">
+      <h2 id="shotTitle">Screenshot ready</h2>
+      <p id="shotMsg">Choose what to do with the screenshot.</p>
+      <div id="shotPhoneView" hidden>
+        <img id="shotImage" class="shot-preview" alt="Mac screenshot">
+        <p class="shot-hint">On your phone, long-press the image to save it or share it.</p>
+      </div>
+      <div id="shotChoices" class="sheet-actions">
+        <button id="shotCopy" class="btn primary" type="button">Copy to clipboard</button>
+        <button id="shotSave" class="btn ghost" type="button">Save to Downloads</button>
+        <button id="shotPhone" class="btn ghost" type="button">Copy to phone</button>
+        <button id="shotDelete" class="btn hide-btn" type="button">Delete</button>
+      </div>
+      <div id="shotPhoneActions" class="sheet-actions" hidden>
+        <button id="shotBack" class="btn ghost" type="button">Back to options</button>
+        <button id="shotDone" class="btn primary" type="button">Done</button>
+      </div>
+      <div class="sheet-actions">
+        <button id="shotClose" class="btn ghost" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="devicesModal" class="modal" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="devicesTitle">
       <h2 id="devicesTitle">Approve devices</h2>
@@ -869,6 +904,7 @@
     statusPoll: null,
     filter: '',
     theme: 'standard',
+    shotUrl: '',
     statusBusy: false,
     busy: false
   };
@@ -1013,6 +1049,19 @@
     mCancel: $('#mCancel'),
     mAlt: $('#mAlt'),
     mOk: $('#mOk'),
+    shotModal: $('#shotModal'),
+    shotMsg: $('#shotMsg'),
+    shotPhoneView: $('#shotPhoneView'),
+    shotImage: $('#shotImage'),
+    shotChoices: $('#shotChoices'),
+    shotPhoneActions: $('#shotPhoneActions'),
+    shotCopy: $('#shotCopy'),
+    shotSave: $('#shotSave'),
+    shotPhone: $('#shotPhone'),
+    shotDelete: $('#shotDelete'),
+    shotBack: $('#shotBack'),
+    shotDone: $('#shotDone'),
+    shotClose: $('#shotClose'),
     fsBtn: $('#fsBtn'),
     layoutBtn: $('#layoutBtn'),
     layoutModal: $('#layoutModal'),
@@ -1863,6 +1912,85 @@
     await runAction(action, button || document.createElement('button'));
   }
 
+  function releaseShotImage() {
+    if (state.shotUrl) {
+      if (state.shotUrl.indexOf('blob:') === 0) {
+        URL.revokeObjectURL(state.shotUrl);
+      }
+      state.shotUrl = '';
+      els.shotImage.removeAttribute('src');
+    }
+  }
+
+  function closeScreenshotOptions() {
+    els.shotModal.hidden = true;
+    releaseShotImage();
+  }
+
+  function setShotChoicesEnabled(enabled) {
+    [els.shotCopy, els.shotSave, els.shotPhone, els.shotDelete].forEach(function (button) {
+      button.disabled = !enabled;
+    });
+  }
+
+  function openScreenshotOptions() {
+    releaseShotImage();
+    setShotChoicesEnabled(true);
+    els.shotMsg.textContent = 'Screenshot captured. Choose what to do with it.';
+    els.shotChoices.hidden = false;
+    els.shotPhoneActions.hidden = true;
+    els.shotPhoneView.hidden = true;
+    els.shotModal.hidden = false;
+  }
+
+  async function screenshotChoice(path, fallback) {
+    try {
+      var data = await api(path, {method: 'POST', body: '{}'});
+      setStatus('ok', data.message || fallback);
+      els.shotMsg.textContent = data.message || fallback;
+      if (path === '/screenshot/delete') {
+        setShotChoicesEnabled(false);
+        els.shotPhoneView.hidden = true;
+        els.shotPhoneActions.hidden = true;
+      }
+    } catch (err) {
+      setStatus('err', err.message || fallback);
+      els.shotMsg.textContent = err.message || fallback;
+    }
+  }
+
+  async function showShotOnPhone() {
+    try {
+      if (!state.shotUrl) {
+        var response = await fetch('/screenshot/image', {
+          headers: {Authorization: 'Bearer ' + state.token},
+          cache: 'no-store'
+        });
+        if (!response.ok) {
+          var detail = await response.json().catch(function () { return null; });
+          throw new Error((detail && detail.message) || 'Could not load the screenshot.');
+        }
+        var blob = await response.blob();
+        // The panel CSP allows data: images but not blob: images, so convert
+        // the authenticated fetch result into a data URL before displaying it.
+        state.shotUrl = await new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(reader.result); };
+          reader.onerror = function () {
+            reject(new Error('Could not display the screenshot.'));
+          };
+          reader.readAsDataURL(blob);
+        });
+      }
+      els.shotImage.src = state.shotUrl;
+      els.shotChoices.hidden = true;
+      els.shotPhoneActions.hidden = false;
+      els.shotPhoneView.hidden = false;
+    } catch (err) {
+      els.shotMsg.textContent = err.message || 'Could not load the screenshot.';
+    }
+  }
+
   async function runAction(action, button) {
     if (state.busy) {
       return;
@@ -1908,6 +2036,10 @@
       });
       if (data.ok) {
         setStatus('ok', action.label + ' - ' + (data.message || 'Done'));
+        if (action.name === 'screenshot') {
+          openScreenshotOptions();
+          return;
+        }
         if (data.output) {
           openDialog({
             title: action.label,
@@ -2181,12 +2313,39 @@
   els.mAlt.addEventListener('click', function () {
     closeDialog('alt');
   });
+  els.shotCopy.addEventListener('click', function () {
+    screenshotChoice('/screenshot/copy', 'Could not copy to the clipboard.');
+  });
+  els.shotSave.addEventListener('click', function () {
+    screenshotChoice('/screenshot/save', 'Could not save to Downloads.');
+  });
+  els.shotPhone.addEventListener('click', showShotOnPhone);
+  els.shotDelete.addEventListener('click', function () {
+    screenshotChoice('/screenshot/delete', 'Could not delete the screenshot.');
+  });
+  els.shotBack.addEventListener('click', function () {
+    els.shotPhoneView.hidden = true;
+    els.shotPhoneActions.hidden = true;
+    els.shotChoices.hidden = false;
+  });
+  els.shotDone.addEventListener('click', closeScreenshotOptions);
+  els.shotClose.addEventListener('click', closeScreenshotOptions);
+  els.shotModal.addEventListener('click', function (event) {
+    if (event.target === els.shotModal) {
+      closeScreenshotOptions();
+    }
+  });
   els.modal.addEventListener('click', function (event) {
     if (event.target === els.modal) {
       closeDialog(null);
     }
   });
   document.addEventListener('keydown', function (event) {
+    if (!els.shotModal.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      closeScreenshotOptions();
+      return;
+    }
     if (!els.devicesModal.hidden && event.key === 'Escape') {
       event.preventDefault();
       els.devicesModal.hidden = true;

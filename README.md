@@ -31,6 +31,7 @@ No phone app. No cloud service. No third-party Python packages.
 - [Button notes](#button-notes)
 - [Filter buttons](#filter-buttons)
 - [Theme presets](#theme-presets)
+- [Screenshot options](#screenshot-options)
 - [Adding your own apps](#adding-your-own-apps)
 - [Configuration: buttons](#configuration-buttons)
   - [Open an app](#open-an-app)
@@ -105,6 +106,7 @@ No phone app. No cloud service. No third-party Python packages.
 - Standard, OLED true-black, and high-contrast themes for the phone panel.
 - Notes on every button explaining what it does before you tap Run.
 - Read and write the Mac clipboard, plus media and audio-output controls.
+- Screenshot capture with copy, save, send-to-phone, and delete choices.
 - Optional QR code for easy phone setup.
 - One `Brewfile` installs every optional helper with a single command.
 - Zero Python dependencies.
@@ -227,7 +229,7 @@ single tap. Tap the small **i** on a button to read what it does before running 
 | Brightness up / down | Sends the macOS brightness keys; needs Accessibility |
 | Battery status | Shows charge level and time remaining in a popup |
 | My LAN IP | Shows the Mac's current LAN address in a popup |
-| Screenshot | Saves a PNG to the Desktop and shows its path; needs Screen Recording |
+| Screenshot | Captures a PNG, then offers copy, save, phone, and delete choices; needs Screen Recording |
 | Sleep Mac | Puts the Mac to sleep (*confirm*) |
 | Empty trash | Empties the Finder trash (*confirm*) |
 | Eject disks | Ejects all removable disks |
@@ -339,6 +341,24 @@ The choice is saved in the browser's `localStorage` and applies before the
 panel loads. It is per device: changing it on one phone does not change the
 others, and it does not touch the server or the shared layout.
 
+### Screenshot options
+
+Tapping **Screenshot** captures the Mac screen to a temporary file and then
+opens a sheet with four choices:
+
+| Choice | What it does |
+|---|---|
+| Copy to clipboard | Puts the PNG image on the Mac clipboard, not the Desktop |
+| Save to Downloads | Copies it to `~/Downloads/PhoneSide-YYYYMMDD-HHMMSS.png` |
+| Copy to phone | Shows the image in the panel so you can long-press to save or share it |
+| Delete | Removes the temporary PNG from the Mac |
+
+The image is staged at `.state/screenshot.png` and is private to the server.
+Nothing is written to the Desktop or Downloads until you choose it. A new
+capture overwrites the previous staged image. **Copy to phone** does not upload
+the image anywhere: it fetches the PNG from the local server and displays it in
+your browser. On iOS, long-press the image to **Save Image** or **Share**.
+
 ---
 
 ## Adding your own apps
@@ -400,6 +420,10 @@ Remove it from the same manager screen.
 | `POST` | `/custom-apps` | Add or replace a custom app, authenticated |
 | `POST` | `/custom-apps/delete` | Remove a custom app, authenticated |
 | `POST` | `/layout` | Save button order, pins, and hidden buttons, authenticated |
+| `GET` | `/screenshot/image` | Current staged PNG for the phone, authenticated |
+| `POST` | `/screenshot/copy` | Copy staged PNG to the Mac clipboard, authenticated |
+| `POST` | `/screenshot/save` | Save staged PNG to `~/Downloads`, authenticated |
+| `POST` | `/screenshot/delete` | Delete the staged PNG, authenticated |
 | `GET` | `/favicon.ico` | Empty favicon response |
 
 ---
@@ -767,6 +791,7 @@ PhoneSide/
     custom-apps.json  # added from the phone panel
     devices.json      # pairing requests and approved devices
     layout.json       # button order, pins, and hidden buttons
+    screenshot.png    # staged screenshot until you choose an option
 ```
 
 ---
@@ -806,7 +831,10 @@ Expected:
 ### Screenshot is blank
 
 Grant Screen Recording to Terminal or `python3`, then restart Terminal and the
-server.
+server. If the capture succeeds but the **Copy to phone** view is blank, reload
+the panel and tap Screenshot again. To save the image to your phone's Photos,
+use **Copy to phone** and long-press the displayed image, then choose **Save
+Image**.
 
 ### Lock screen does nothing
 

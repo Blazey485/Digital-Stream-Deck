@@ -41,6 +41,7 @@ PANEL_FILE = APP_DIR / "panel.html"
 STATE_DIR = APP_DIR / ".state"
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
+SHOT_FILE = STATE_DIR / "screenshot.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
@@ -340,8 +341,8 @@ ACTIONS = {
         "group": "System",
         "icon": "\U0001f4f8",
         "cmd": ["/bin/zsh", "{app}/scripts/screenshot.sh"],
-        "show_output": True,
-        "done": "Screenshot saved to the Desktop.",
+        "show_output": False,
+        "done": "Screenshot captured.",
     },
     "sleep": {
         "label": "Sleep Mac",
@@ -422,7 +423,7 @@ ACTION_NOTES = {
     "brightness_down": "Sends the macOS brightness-down key. Needs Accessibility permission.",
     "battery_status": "Shows charge percentage, power source, and estimated time remaining.",
     "lan_ip": "Shows the Mac's current private LAN IPv4 address.",
-    "screenshot": "Saves a PNG screenshot to the Desktop and shows its path. Needs Screen Recording permission.",
+    "screenshot": "Captures the Mac screen to a temporary file, then offers Copy to clipboard, Save to Downloads, Copy to phone, or Delete. Needs Screen Recording permission.",
     "sleep": "Puts the Mac to sleep. The server is unreachable until the Mac wakes.",
     "empty_trash": "Permanently empties the Finder Trash. This cannot be undone.",
     "eject_disks": "Ejects all ejectable disks and volumes.",
@@ -764,6 +765,80 @@ def write_qr_png(url):
     except OSError:
         pass
     return None
+
+
+def screenshot_ready():
+    try:
+        return SHOT_FILE.is_file() and SHOT_FILE.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def screenshot_copy_clipboard():
+    """Put the staged PNG on the Mac clipboard. Fixed argv, no phone input."""
+    if not screenshot_ready():
+        return {"ok": False, "message": "Capture a screenshot first."}
+    cmd = [
+        "/usr/bin/osascript",
+        "-e", "on run argv",
+        "-e", "set p to item 1 of argv",
+        "-e", "set the clipboard to (read (POSIX file p) as «class PNGf»)",
+        "-e", "end run",
+        str(SHOT_FILE),
+    ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=10,
+            stdin=subprocess.DEVNULL,
+            cwd=str(Path.home()),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {"ok": False, "message": "Could not copy the image to the clipboard."}
+    if proc.returncode != 0:
+        detail = clip((proc.stderr or proc.stdout or "").strip(), 500)
+        return {"ok": False, "message": detail or "Clipboard copy failed."}
+    return {"ok": True, "message": "Screenshot copied to the Mac clipboard."}
+
+
+def screenshot_save_downloads():
+    """Copy the staged PNG into ~/Downloads with a timestamped name."""
+    if not screenshot_ready():
+        return {"ok": False, "message": "Capture a screenshot first."}
+    folder = Path.home() / "Downloads"
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    name = "PhoneSide-%s.png" % stamp
+    target = folder / name
+    suffix = 1
+    while target.exists():
+        name = "PhoneSide-%s-%d.png" % (stamp, suffix)
+        target = folder / name
+        suffix += 1
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        shutil.copy2(str(SHOT_FILE), str(target))
+        os.chmod(target, 0o600)
+    except OSError as exc:
+        return {"ok": False, "message": "Could not save to Downloads: %s" % exc}
+    return {
+        "ok": True,
+        "message": "Saved to Downloads/%s" % name,
+        "name": name,
+        "path": str(target),
+    }
+
+
+def screenshot_delete():
+    if not screenshot_ready():
+        return {"ok": True, "message": "There is no saved screenshot to delete."}
+    try:
+        SHOT_FILE.unlink()
+    except OSError as exc:
+        return {"ok": False, "message": "Could not delete the screenshot: %s" % exc}
+    return {"ok": True, "message": "Temporary screenshot deleted."}
 
 
 def firewall_is_on():
@@ -1362,6 +1437,19 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _send_png(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def _serve_panel(self):
         try:
             body = PANEL_FILE.read_bytes()
@@ -1508,6 +1596,24 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "app": "PhoneSide"})
             return
 
+        if path == "/screenshot/image":
+            if not self._require_auth():
+                return
+            if not screenshot_ready():
+                self._send_json(
+                    404, {"ok": False, "message": "Capture a screenshot first."}
+                )
+                return
+            try:
+                body = SHOT_FILE.read_bytes()
+            except OSError:
+                self._send_json(
+                    500, {"ok": False, "message": "Could not read the screenshot."}
+                )
+                return
+            self._send_png(body)
+            return
+
         if path == "/status":
             if not self._require_auth():
                 return
@@ -1585,11 +1691,17 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         is_action = path.startswith("/action/")
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
         is_layout = path == "/layout"
+        is_shot = path in (
+            "/screenshot/copy",
+            "/screenshot/save",
+            "/screenshot/delete",
+        )
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
         if (
             not is_action
             and not is_custom
             and not is_layout
+            and not is_shot
             and path != "/pair/request"
             and not is_pair_admin
         ):
@@ -1649,6 +1761,16 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
 
         if is_layout:
             self._handle_layout_post(raw)
+            return
+
+        if is_shot:
+            if path == "/screenshot/copy":
+                result = screenshot_copy_clipboard()
+            elif path == "/screenshot/save":
+                result = screenshot_save_downloads()
+            else:
+                result = screenshot_delete()
+            self._send_json(200 if result["ok"] else 400, result)
             return
 
         name = unquote(path[len("/action/"):])
