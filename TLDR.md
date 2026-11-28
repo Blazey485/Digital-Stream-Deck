@@ -91,6 +91,9 @@ Approved phones stay approved until you **Revoke** them.
   buttons stay out of the tabs until you turn that on.
 - **Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down** and other
   destructive buttons ask for confirmation with a red button first.
+- **Send note** is a normal notification, so Do Not Disturb can hide it.
+  **Force note** shows the message as a dialog that appears during Do Not Disturb;
+  it takes focus briefly and closes after 10 seconds.
 - **Wake Mac** turns on the display without bypassing the lock screen.
   **Unlock Mac** asks for your login password once, encrypts it in the browser,
   and types it at the lock screen. It is never saved and is refused if already

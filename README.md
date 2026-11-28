@@ -156,17 +156,17 @@ Default pinned: **Lock, Wi-Fi, Bluetooth, Sleep** (favorite more in **i** or Arr
 
 ### Built-in actions
 
-Shipped `ACTIONS`: **42 buttons**. Restart server after editing `core/server.py`;
+Shipped `ACTIONS`: **43 buttons**. Restart server after editing `core/server.py`;
 reload page. Internal names in `GET /actions`. Buttons marked **(menu)** are
 available from **⋯ → More actions** and hidden from the tabs by default.
 
 - **Apps (5):** VSCodium, Spotify, Discord, Firefox, Terminal (first installed
   Rex/kitty/Ghostty/iTerm/Terminal; no new session).
-- **System (21):** System Settings (menu), Refresh scripts (menu), Find my Mac,
-  Send note (menu), Lock, Wake, Unlock, Wi-Fi, Bluetooth, Dark/light,
-  Brightness up/down, Battery (menu), LAN address (menu), Screenshot, Sleep,
-  Empty trash (menu), Eject disks (menu), Quiet + lock (menu), Restart (menu),
-  Shut down (menu).
+- **System (22):** System Settings (menu), Refresh scripts (menu), Find my Mac,
+  Send note (menu), Force note (menu), Lock, Wake, Unlock, Wi-Fi, Bluetooth,
+  Dark/light, Brightness up/down, Battery (menu), LAN address (menu), Screenshot,
+  Sleep, Empty trash (menu), Eject disks (menu), Quiet + lock (menu), Restart
+  (menu), Shut down (menu).
 - **Spaces (3):** Previous, Next, Mission Control. Prev/next use built-in
   Move left/right a space (Ctrl+Left/Right default); enable in System Settings.
   No direct Desktop-N switching.
@@ -177,8 +177,11 @@ available from **⋯ → More actions** and hidden from the tabs by default.
 - **Clipboard (2):** Read clipboard and Send to clipboard (both menu). Clipboard
   may contain secrets; Send to clipboard replaces it. No shell interpretation.
 
-Details: **Wake** does not bypass lock. **Unlock** one-time masked login password,
-encrypted, Accessibility, only if locked, never saved. **Screenshot** staged
+Details: **Send note** is a normal notification, so Focus/Do Not Disturb can hide
+it unless Script Editor is allowed. **Force note** uses a dialog instead: it shows
+even during Focus, briefly takes focus, and closes after 10 seconds. **Wake** does
+not bypass lock. **Unlock** one-time masked login password, encrypted,
+Accessibility, only if locked, never saved. **Screenshot** staged
 PNG, not Desktop; choose Mac clipboard, Downloads, phone, Delete; Screen
 Recording. **Wi-Fi** remote-safe ~45s restore if no wired fallback; **Quiet + lock**
 keeps Wi-Fi on. **Sleep** unreachable until wake; **Restart/Shut down** server not
