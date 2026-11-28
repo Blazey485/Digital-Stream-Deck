@@ -2180,7 +2180,7 @@ def now_playing():
                 "-e", "set n to name of current track",
                 "-e", "set a to artist of current track",
                 "-e", "set al to album of current track",
-                "-e", "set p to (position as integer)",
+                "-e", "set p to (player position as integer)",
                 "-e", "set d to (duration of current track as integer)",
                 "-e", 'return "%s" %s' % (source, tail),
                 "-e", "end tell",
@@ -2200,6 +2200,17 @@ def now_playing():
         parts = raw.strip("\n").split("\x1f")
         if len(parts) >= 7:
             source, state, title, artist, album, pos, dur = parts[:7]
+
+            def seconds(value):
+                try:
+                    return int(float(value))
+                except (TypeError, ValueError):
+                    return 0
+
+            duration = seconds(dur)
+            # Spotify reports duration in milliseconds; Music uses seconds.
+            if source == "spotify" and duration > 1000:
+                duration //= 1000
             data.update(
                 {
                     "playing": state.lower() == "playing",
@@ -2208,8 +2219,8 @@ def now_playing():
                     "title": clip(title, 120),
                     "artist": clip(artist, 120),
                     "album": clip(album, 120),
-                    "position": int(pos) if pos.isdigit() else 0,
-                    "duration": int(dur) if dur.isdigit() else 0,
+                    "position": seconds(pos),
+                    "duration": duration,
                 }
             )
 

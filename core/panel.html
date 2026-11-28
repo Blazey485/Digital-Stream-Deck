@@ -1183,16 +1183,16 @@
   };
   var PALETTE = ['#6ee7b7', '#7dd3fc', '#fcd34d', '#c4b5fd', '#fca5a5', '#f9a8d4'];
   var CUSTOM_SCENE_DENY = ['sleep', 'restart', 'shutdown', 'empty_trash', 'reload_scripts'];
-  var HOME_PAGE = {id: '@home', label: 'Home', icon: '\U0001f3e0'};
+  var HOME_PAGE = {id: '@home', label: 'Home', icon: '🏠'};
   var MENU_PAGES = [
     {id: '@scenes', label: 'Scenes', icon: '\u2728'},
-    {id: '@sound', label: 'Sound', icon: '\U0001f50a'},
-    {id: '@find', label: 'Find', icon: '\U0001f514'},
-    {id: '@system', label: 'System', icon: '\U0001f5a5\ufe0e'},
-    {id: '@clipboard', label: 'Clips', icon: '\U0001f4cb'},
-    {id: '@stats', label: 'Stats', icon: '\U0001f4ca'},
-    {id: '@backup', label: 'Backup', icon: '\U0001f4be'},
-    {id: '@history', label: 'History', icon: '\U0001f552'},
+    {id: '@sound', label: 'Sound', icon: '🔊'},
+    {id: '@find', label: 'Find', icon: '🔔'},
+    {id: '@system', label: 'System', icon: '🖥️'},
+    {id: '@clipboard', label: 'Clips', icon: '📋'},
+    {id: '@stats', label: 'Stats', icon: '📊'},
+    {id: '@backup', label: 'Backup', icon: '💾'},
+    {id: '@history', label: 'History', icon: '🕒'},
     {id: '@guide', label: 'Guide', icon: '\u2753'}
   ];
   var SPECIAL_PAGES = [HOME_PAGE].concat(MENU_PAGES);
@@ -2513,10 +2513,10 @@
     links.appendChild(pageButton('\u2728 Scenes', 'ghost', function () {
       selectPage('@scenes');
     }));
-    links.appendChild(pageButton('\U0001f5a5\ufe0e System', 'ghost', function () {
+    links.appendChild(pageButton('🖥️ System', 'ghost', function () {
       selectPage('@system');
     }));
-    links.appendChild(pageButton('\U0001f514 Ping Mac', 'primary', function () {
+    links.appendChild(pageButton('🔔 Ping Mac', 'primary', function () {
       var ping = findAction('ping_mac');
       if (ping) {
         runAction(ping, this);
@@ -2858,7 +2858,7 @@
     var card = makeNode('div', 'now-card');
     card.id = 'nowCard';
     var playing = data && data.playing;
-    card.appendChild(makeNode('div', 'now-art', playing ? '\U0001f3b5' : '\U0001f3a7'));
+    card.appendChild(makeNode('div', 'now-art', playing ? '🎵' : '🎧'));
     card.appendChild(makeNode(
       'div', 'now-title',
       playing ? (data.title || 'Playing') : 'Nothing playing'
@@ -3002,7 +3002,7 @@
       buttons
     ));
     if (ping) {
-      var big = makeNode('button', 'find-button', '\U0001f514  Ping my Mac');
+      var big = makeNode('button', 'find-button', '🔔  Ping my Mac');
       big.type = 'button';
       big.setAttribute('aria-label', 'Ping my Mac');
       big.addEventListener('click', function () { runAction(ping, big); });
@@ -3209,7 +3209,7 @@
       }
       state.clips.forEach(function (item) {
         var card = makeNode('div', 'page-card clip-row');
-        card.appendChild(makeNode('div', 'history-icon', '\U0001f4cb'));
+        card.appendChild(makeNode('div', 'history-icon', '📋'));
         var body = makeNode('div', 'clip-body');
         body.appendChild(makeNode('div', 'clip-text', item.text || ''));
         body.appendChild(makeNode(
@@ -3493,7 +3493,7 @@
     els.grid.appendChild(pageHero(
       'Start here', 'PhoneSide guide',
       'A plain-language checklist for setting up and using the panel.',
-      [pageButton('\U0001f514  Ping my Mac', 'primary', function () {
+      [pageButton('🔔  Ping my Mac', 'primary', function () {
         var ping = findAction('ping_mac');
         if (ping) {
           runAction(ping, this);
