@@ -1,4 +1,4 @@
-# PhoneSide
+# PhoneSide - Digital Stream Deck
 
 A local, whitelist-only control panel for **macOS**, driven from a phone browser.
 
@@ -8,6 +8,8 @@ runs one predefined action. The panel does **not** expose arbitrary shell
 commands, argv, or arbitrary file access. **No
 phone app, no cloud, no third-party Python packages.** Trusted LAN only; do not
 expose the port to the internet. macOS only; Windows is unsupported.
+
+I suggust you to enable "desktop mode" in your browser for more space and view from horizontal angle. When on a vertical phone without desktop mode it looks overwhelming
 
 See [TLDR.md](TLDR.md) for a shorter quickstart.
 
