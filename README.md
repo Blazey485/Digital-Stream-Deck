@@ -31,7 +31,7 @@ No phone app. No cloud service. No third-party Python packages.
 - Rate limiting for wrong tokens.
 - Origin checks and no CORS.
 - Whitelist-only execution; no shell and no arbitrary command input.
-- Large, responsive panel with tabs and status feedback.
+- Large, responsive panel with tabs, pinned quick controls, and status feedback.
 - Optional QR code for easy phone setup.
 - Zero Python dependencies.
 - Fixed argv execution with `shell=False`.
@@ -123,6 +123,10 @@ setup.
 | Mute / unmute | Toggles output mute |
 | Wi-Fi toggle | Turns Wi-Fi on or off |
 | Bluetooth toggle | Turns Bluetooth on or off; needs `blueutil` |
+
+**Lock Mac, Wi-Fi, and Bluetooth are also pinned in a quick-control bar** at the
+top of the panel, so they stay reachable on every tab even when custom tabs push
+the System tab off-screen. They run on a single tap with no confirmation dialog.
 
 The Wi-Fi toggle is remote-safe. If another interface has an IP address, Wi-Fi
 stays off. If Wi-Fi is the only network path, it turns off briefly and restores

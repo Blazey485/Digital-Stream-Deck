@@ -85,6 +85,41 @@
   .icon-btn:active { transform: scale(.96); }
   .header-actions { display: flex; gap: 8px; flex: none; }
 
+  .quick {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0 16px 8px;
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .quick-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 54px;
+    padding: 8px 6px;
+    border: 1px solid #33465c;
+    border-radius: 14px;
+    background: rgba(23, 32, 44, .92);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 650;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform .07s, border-color .15s, background .15s;
+  }
+  .quick-btn .ico { font-size: 19px; line-height: 1; }
+  .quick-btn:hover { border-color: #46617e; background: #1b2735; }
+  .quick-btn:active { transform: scale(.97); }
+  .quick-btn.busy { opacity: .55; pointer-events: none; }
+  .quick-btn.busy .ico { animation: pulse .9s ease-in-out infinite; }
+
   .tabs {
     flex: none;
     display: flex;
@@ -390,6 +425,7 @@
   @media (hover: none) {
     .action:hover { border-color: var(--line); background: linear-gradient(160deg, #17202c 0%, #0f1620 100%); }
     .icon-btn:hover { border-color: var(--line); background: rgba(17, 24, 35, .7); }
+    .quick-btn:hover { border-color: #33465c; background: rgba(23, 32, 44, .92); }
   }
 </style>
 </head>
@@ -407,6 +443,7 @@
         <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
       </div>
     </header>
+    <div id="quick" class="quick" aria-label="Quick controls"></div>
     <nav id="tabs" class="tabs" role="tablist" aria-label="Action groups"></nav>
     <main>
       <div id="grid" class="grid"></div>
@@ -495,6 +532,12 @@
   var DEVICE_KEY = 'phoneside.deviceSecret';
   var DEVICE_NAME_KEY = 'phoneside.deviceName';
   var PALETTE = ['#6ee7b7', '#7dd3fc', '#fcd34d', '#c4b5fd', '#fca5a5', '#f9a8d4'];
+  var QUICK_ACTIONS = ['lock', 'wifi_toggle', 'bluetooth_toggle'];
+  var QUICK_LABELS = {
+    lock: 'Lock',
+    wifi_toggle: 'Wi-Fi',
+    bluetooth_toggle: 'Bluetooth'
+  };
 
   var state = {
     token: '',
@@ -520,6 +563,7 @@
   var els = {
     app: $('#app'),
     lock: $('#lock'),
+    quick: $('#quick'),
     tabs: $('#tabs'),
     grid: $('#grid'),
     statusText: $('#statusText'),
@@ -740,6 +784,7 @@
       state.group = state.groups.indexOf(saved) >= 0 ? saved : (state.groups[0] || '');
       els.lock.hidden = true;
       els.app.hidden = false;
+      renderQuick();
       renderTabs();
       renderGrid();
       setStatus('ok', 'Connected to ' + window.location.host);
@@ -1067,6 +1112,40 @@
     return PALETTE[(index < 0 ? 0 : index) % PALETTE.length];
   }
 
+  function renderQuick() {
+    clear(els.quick);
+    var items = [];
+    QUICK_ACTIONS.forEach(function (name) {
+      for (var i = 0; i < state.actions.length; i++) {
+        if (state.actions[i].name === name) {
+          items.push(state.actions[i]);
+          break;
+        }
+      }
+    });
+    els.quick.hidden = !items.length;
+    items.forEach(function (action) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'quick-btn';
+      button.setAttribute('data-action', action.name);
+      button.title = action.label;
+      button.setAttribute('aria-label', action.label);
+      var icon = document.createElement('span');
+      icon.className = 'ico';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = action.icon || '\u2022';
+      var label = document.createElement('span');
+      label.textContent = QUICK_LABELS[action.name] || action.label;
+      button.appendChild(icon);
+      button.appendChild(label);
+      button.addEventListener('click', function () {
+        runAction(action, button);
+      });
+      els.quick.appendChild(button);
+    });
+  }
+
   function renderTabs() {
     clear(els.tabs);
     state.groups.forEach(function (group) {
@@ -1099,7 +1178,7 @@
   function renderGrid() {
     clear(els.grid);
     var actions = state.actions.filter(function (action) {
-      return action.group === state.group;
+      return action.group === state.group && QUICK_ACTIONS.indexOf(action.name) < 0;
     });
     if (!actions.length) {
       var empty = document.createElement('p');
