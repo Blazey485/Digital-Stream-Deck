@@ -48,6 +48,7 @@ SHOT_FILE = STATE_DIR / "screenshot.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
 ACTIVITY_FILE = STATE_DIR / "activity.json"
 CLIPBOARD_FILE = STATE_DIR / "clipboard.json"
+CUSTOM_SCENES_FILE = STATE_DIR / "custom-scenes.json"
 # User-owned scripts live outside the app so updates never overwrite them.
 SCRIPT_DIR = Path.home() / ".phoneside" / "scripts"
 SCRIPT_CONFIG = SCRIPT_DIR / "config.json"
@@ -84,6 +85,10 @@ MAX_TEXT_CHARS = 4000
 MAX_ACTIVITY_ENTRIES = 100
 MAX_CLIPS = 10
 MAX_CLIP_CHARS = 2000
+MAX_CUSTOM_SCENES = 12
+MAX_SCENE_STEPS = 8
+# Phone-made scenes may only chain safe, no-input buttons.
+CUSTOM_SCENE_DENY = {"sleep", "restart", "shutdown", "empty_trash", "reload_scripts"}
 # Scripts are small on purpose; the HTTP body also has to fit MAX_BODY_BYTES
 # after JSON escaping, which can expand each character up to six times.
 MAX_SCRIPT_BYTES = 16 * 1024
@@ -1495,6 +1500,115 @@ def save_clips(entries):
     os.replace(tmp, CLIPBOARD_FILE)
 
 
+def load_custom_scenes():
+    """Return phone-made scenes, sanitized. Steps are stored as action names."""
+    if not CUSTOM_SCENES_FILE.exists():
+        return []
+    try:
+        loaded = json.loads(CUSTOM_SCENES_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(loaded, list):
+        return []
+    result = []
+    for item in loaded[:MAX_CUSTOM_SCENES]:
+        if not isinstance(item, dict):
+            continue
+        name = clip(str(item.get("name") or ""), 40)
+        if not re.fullmatch(r"[a-z0-9_-]{1,40}", name):
+            continue
+        steps = item.get("steps")
+        if not isinstance(steps, list):
+            continue
+        clean_steps = []
+        for step in steps:
+            step_name = clip(str(step), 60)
+            if step_name and step_name not in clean_steps:
+                clean_steps.append(step_name)
+        if not clean_steps:
+            continue
+        result.append(
+            {
+                "name": name,
+                "label": clip(str(item.get("label") or name), 48),
+                "group": "Scenes",
+                "icon": clip(str(item.get("icon") or ""), 8) or "\u2728",
+                "note": clip(str(item.get("note") or ""), 160),
+                "steps": clean_steps[:MAX_SCENE_STEPS],
+                "confirm": True,
+                "done": "Custom scene finished.",
+            }
+        )
+    return result
+
+
+def save_custom_scenes(entries):
+    """Atomically write phone-made scenes with private permissions."""
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(STATE_DIR, 0o700)
+    except OSError:
+        pass
+    tmp = CUSTOM_SCENES_FILE.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(
+            entries[:MAX_CUSTOM_SCENES],
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CUSTOM_SCENES_FILE)
+
+
+def all_scenes():
+    """Built-in scenes plus validated phone-made scenes."""
+    scenes = dict(SCENES)
+    for entry in load_custom_scenes():
+        scenes[entry["name"]] = entry
+    return scenes
+
+
+def sanitize_custom_scene(payload, actions):
+    """Validate a phone-made scene. Returns (entry, error), never a shell path."""
+    if not isinstance(payload, dict):
+        return None, "Send the scene as a JSON object."
+    name = clip(str(payload.get("name") or ""), 40)
+    if not re.fullmatch(r"[a-z0-9_-]{1,40}", name):
+        return None, "Use a short name with letters, numbers, - or _."
+    if name in SCENES:
+        return None, "That name belongs to a built-in scene."
+    label = clip(str(payload.get("label") or ""), 48).strip()
+    if not label:
+        return None, "Give the scene a label."
+    raw_steps = payload.get("steps")
+    if not isinstance(raw_steps, list) or not raw_steps:
+        return None, "Pick at least one button."
+    steps = []
+    for raw in raw_steps:
+        step = clip(str(raw), 60)
+        if step and step not in steps:
+            steps.append(step)
+    steps = steps[:MAX_SCENE_STEPS]
+    for step in steps:
+        spec = actions.get(step)
+        if not spec or spec.get("input") or step in CUSTOM_SCENE_DENY:
+            return None, "One of those buttons cannot go in a scene."
+    return {
+        "name": name,
+        "label": label,
+        "group": "Scenes",
+        "icon": clip(str(payload.get("icon") or ""), 8) or "\u2728",
+        "note": clip(str(payload.get("note") or ""), 160),
+        "steps": steps,
+        "confirm": True,
+        "done": "Custom scene finished.",
+    }, None
+
+
 def normalize_layout(data, known_names):
     """Drop unknown and duplicate names, and cap the pinned quick bar."""
     result = {"order": [], "hidden": [], "pinned": []}
@@ -2058,12 +2172,14 @@ def public_action(name, spec):
     }
 
 
-def public_scene(name, spec, actions):
+def public_scene(name, spec, actions, custom=False):
     """Describe a scene for the phone without exposing any command details."""
     step_labels = []
+    step_names = []
     for step in spec.get("steps", []):
         action = actions.get(step)
         step_labels.append(action["label"] if action else step)
+        step_names.append(step)
     return {
         "name": name,
         "label": spec["label"],
@@ -2071,10 +2187,20 @@ def public_scene(name, spec, actions):
         "icon": spec.get("icon", "\u2728"),
         "note": spec.get("note") or "",
         "steps": step_labels,
+        "step_names": step_names,
+        "custom": bool(custom),
         "confirm": bool(spec.get("confirm", False)),
         "confirm_text": spec.get("confirm_text") or "",
         "confirm_ok": spec.get("confirm_ok") or "Run",
     }
+
+
+def public_scenes(actions):
+    """All scenes for the phone, marking which ones the phone can edit."""
+    return [
+        public_scene(name, spec, actions, name not in SCENES)
+        for name, spec in all_scenes().items()
+    ]
 
 
 class PhoneSideServer(ThreadingHTTPServer):
@@ -2114,6 +2240,7 @@ class PhoneSideServer(ThreadingHTTPServer):
         self._script_lock = threading.Lock()
         self._activity_lock = threading.Lock()
         self._clip_lock = threading.Lock()
+        self._scene_lock = threading.Lock()
         self._script_sig = script_signature()
         self._failures = {}
         self._pair_requests = {}
@@ -2226,6 +2353,20 @@ class PhoneSideServer(ThreadingHTTPServer):
     def clear_clips(self):
         with self._clip_lock:
             save_clips([])
+
+    def save_custom_scene(self, entry):
+        with self._scene_lock:
+            scenes = [x for x in load_custom_scenes() if x["name"] != entry["name"]]
+            scenes.insert(0, entry)
+            scenes = scenes[:MAX_CUSTOM_SCENES]
+            save_custom_scenes(scenes)
+            return len(scenes)
+
+    def delete_custom_scene(self, name):
+        with self._scene_lock:
+            save_custom_scenes(
+                [x for x in load_custom_scenes() if x["name"] != name]
+            )
 
     def pair_request(self, secret, name):
         """Add a pending request. Returns (status, created)."""
@@ -2694,10 +2835,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                         public_action(name, spec)
                         for name, spec in self.server.actions.items()
                     ],
-                    "scenes": [
-                        public_scene(name, spec, self.server.actions)
-                        for name, spec in SCENES.items()
-                    ],
+                    "scenes": public_scenes(self.server.actions),
                     "layout": {
                         "hidden": list(self.server.layout["hidden"]),
                         "pinned": list(self.server.layout["pinned"]),
@@ -2936,8 +3074,40 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         self._send_json(200, response)
 
     def _handle_scene_post(self, path, raw):
+        if path in ("/scene/save", "/scene/delete"):
+            payload, error = self._parse_json_object(raw)
+            if error:
+                self._send_json(400, {"ok": False, "message": error})
+                return
+            if path == "/scene/save":
+                entry, problem = sanitize_custom_scene(payload, self.server.actions)
+                if problem:
+                    self._send_json(400, {"ok": False, "message": problem})
+                    return
+                count = self.server.save_custom_scene(entry)
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "scene": entry["name"],
+                        "message": "Scene saved.",
+                        "count": count,
+                    },
+                )
+                return
+            name = clip(str(payload.get("name") or ""), 40)
+            if name in SCENES:
+                self._send_json(
+                    400,
+                    {"ok": False, "message": "Built-in scenes cannot be deleted."},
+                )
+                return
+            self.server.delete_custom_scene(name)
+            self._send_json(200, {"ok": True, "message": "Scene deleted."})
+            return
+
         name = unquote(path[len("/scene/"):])
-        scene = SCENES.get(name)
+        scene = all_scenes().get(name)
         if not scene:
             self._send_json(404, {"ok": False, "message": "Unknown scene."})
             return

@@ -134,15 +134,16 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 
 ## Using the panel
 
-- Large portrait tiles, tabs, quick bar, fullscreen; Standard/OLED/high-contrast
-  themes saved per phone; filter across visible tab/label/name/group/note;
+- Large portrait tiles, tabs, quick bar, fullscreen; six themes (Standard, OLED,
+  Contrast, Ocean, Sunset, Forest) saved per phone; filter across visible tab/label/name/group/note;
   hidden excluded, pinned included.
 - **i** shows note, Run, favorite/unfavorite, hide. **☰** reorders, pins up to
   12, hides/restores, reset default. Layout `.state/layout.json`, shared.
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
   2.5s server cache. Media tab adds a now-playing card for Spotify/Music.
   Browser screen wake lock requested when supported.
-- Extra pages: **Scenes**, **Sound**, **History**, **Guide**. New phones open
+- Extra pages: **Home**, **Scenes**, **Sound**, **Find**, **System**, **Clips**,
+  **Stats**, **History**, **Guide**. Returning phones open Home; new phones open
   the Guide first; the `?` button reopens it. See [Extra pages](#extra-pages).
 - Confirm on Wi-Fi, Sleep, Empty trash, Privacy mode, Restart, Shut down;
   custom scripts can opt in. **⚙** admin only for master token. **+** apps,
@@ -181,12 +182,17 @@ running afterward. **Empty trash** permanent. Actions run as your macOS user.
 
 ### Extra pages
 
-Seven pages sit after the action tabs:
+Nine pages sit after the action tabs:
 
-- **Scenes:** whitelisted mini-routines defined in `core/server.py`. A scene may only
-  call existing actions and never accepts commands from the phone. Built in:
-  Movie time, Focus mode, Presenting, Leave desk. Scenes stop at the first
-  failed step; password/input steps are not allowed.
+- **Home:** clock, live status cards, your six pinned buttons, and one-tap links
+  to Scenes, System, and Ping.
+- **Scenes:** whitelisted mini-routines defined in `core/server.py`, plus scenes
+  built on the phone. A scene may only call existing actions and never accepts
+  commands from the phone. Built in: Movie time, Focus mode, Presenting,
+  Leave desk. **Make a scene** lets any approved phone pick up to 8 no-input,
+  non-destructive buttons; custom scenes live in `.state/custom-scenes.json` and
+  can be edited or deleted from the same page. Scenes stop at the first failed
+  step; password/input steps are not allowed.
 - **Sound:** volume slider, next output, and a tap-to-switch list of exact audio
   output names. Needs `switchaudio-osx` (`brew install switchaudio-osx`).
 - **Find:** big **Ping my Mac** button plays a sound three times and shows a
@@ -197,12 +203,15 @@ Seven pages sit after the action tabs:
 - **Clips:** save short notes on the Mac (max 10, 2000 chars each) and copy any
   of them back to the Mac clipboard with one tap. Stored in a private file;
   **never put passwords or codes here**. Master token can clear the list.
+- **Stats:** bar charts of most-used buttons and the last 7 days, computed from
+  the activity log. Refresh button included.
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 - **Guide:** plain-language setup, no-Rex behavior, connection checklist, and
   everyday tips. Opens automatically on a phone that has never used PhoneSide.
 
-`GET /actions` includes `scenes`. `GET /now-playing` powers the Media card;
+`GET /actions` includes `scenes` with `step_names` and a `custom` flag.
+`GET /now-playing` powers the Media card;
 `GET /audio-outputs` powers Sound, `/system-info` powers System, and `/clipboard`
 powers Clips. New phones get a fullscreen-ish Home Screen layout via the existing
 Apple mobile web-app meta tags.
@@ -268,10 +277,11 @@ layout don't.
 ## Security
 
 **Trusted LAN only; no HTTPS; don't port-forward.** Fixed argv, no shell from
-phone, no arbitrary file server. But trusted custom scripts/actions are **not
+phone, no arbitrary file server. Phone-made scenes only reference existing
+no-input, non-destructive buttons. But trusted custom scripts/actions are **not
 sandboxed** and run as your macOS user. Keep `.state`, token, QR, screenshots,
-saved clips, and scripts private. Clip notes are plain text on the Mac: never
-store passwords or codes there. Firewall/local-network allow server.
+saved clips, custom scenes, and scripts private. Clip notes are plain text on
+the Mac: never store passwords or codes there. Firewall/local-network allow server.
 
 ### Auth
 
@@ -301,7 +311,7 @@ store passwords or codes there. Firewall/local-network allow server.
 ### Runtime state
 
 `.state/`: `token`, `devices.json`, `custom-apps.json`, `layout.json`,
-`activity.json`, `clipboard.json`, `panel-qr.png`, `screenshot.png`,
+`activity.json`, `clipboard.json`, `custom-scenes.json`, `panel-qr.png`, `screenshot.png`,
 `release-etag`; private.
 `.gitignore` also
 `.DS_Store`, `__pycache__`, `*.py[cod]`, `*.pyo`, `*.log`, `*.bak`,
@@ -329,6 +339,8 @@ malformed 400; large 413; `OPTIONS` 405. Handled action results HTTP200 with
 | `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
 | `POST` | `/action/<name>` | `{text?}`; secret `enc`; run whitelisted |
 | `POST` | `/scene/<name>` | run a whitelisted scene; stops on first failure |
+| `POST` | `/scene/save` | `{name,label,icon,note,steps}` save/update a phone-made scene |
+| `POST` | `/scene/delete` | `{name}` delete a phone-made scene (built-ins refused) |
 | `GET` | `/activity` | last 100 runs (no typed text) |
 | `POST` | `/activity/clear` | **admin** clear history |
 | `GET` | `/installed-apps` | installed apps |

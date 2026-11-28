@@ -105,14 +105,16 @@ Approved phones stay approved until you **Revoke** them.
 - **⌘** opens the script manager: write, edit, and delete `.sh`/`.py` scripts
   right on the phone, with optional label, tab, icon, note, timeout, and confirm.
   Any approved device can do this, so only approve phones you trust.
-- The filter field searches every tab. The **◐** button switches Standard / OLED
-  / high-contrast theme.
+- The filter field searches every tab. The **◐** button cycles six themes:
+  Standard, OLED, Contrast, Ocean, Sunset, Forest.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
-- Extra pages: **Scenes** runs one-tap routines, **Sound** switches audio outputs
-  by name and sets volume, **Find** pings the Mac or sends a short note,
+- Extra pages: **Home** shows the clock and pinned buttons, **Scenes** runs
+  routines (or builds new ones from safe buttons), **Sound** switches audio
+  outputs by name and sets volume, **Find** pings the Mac or sends a short note,
   **System** shows CPU/memory/disk/uptime, **Clips** keeps short notes on the
-  Mac, **History** shows recent runs, and **?** opens the Guide. New phones open
-  the Guide automatically. Do not save passwords in Clips.
+  Mac, **Stats** charts your most-used buttons, **History** shows recent runs,
+  and **?** opens the Guide. New phones open the Guide automatically; after that
+  Home is the landing page. Do not save passwords in Clips.
 
 ## 6. Stop or fix
 

@@ -95,6 +95,70 @@
     --danger-text: #ffcccc;
     --border-hover: #ffffff;
   }
+  /* Extra color presets. All keep the same layout and contrast rules. */
+  :root[data-theme="ocean"] {
+    --bg: #07111c;
+    --panel: #0d1d2e;
+    --line: #1d3a55;
+    --text: #e8f4ff;
+    --muted: #9ab6d0;
+    --accent: #55c9ff;
+    --on-accent: #03121d;
+    --surface: #12283e;
+    --surface-2: #0a1a29;
+    --surface-hover: #19334c;
+    --surface-hover-2: #102437;
+    --control: #142b41;
+    --input: #06131f;
+    --line-strong: #2d5578;
+    --overlay: rgba(2, 9, 16, .7);
+    --dot: #55718b;
+    --line-soft: rgba(29, 58, 85, .8);
+    --glow: rgba(85, 201, 255, .2);
+    --border-hover: #3d6d97;
+  }
+  :root[data-theme="sunset"] {
+    --bg: #1a0d13;
+    --panel: #2c141e;
+    --line: #543040;
+    --text: #fff1f3;
+    --muted: #d3a7b5;
+    --accent: #ffa46b;
+    --on-accent: #2a1108;
+    --surface: #3a1c28;
+    --surface-2: #241019;
+    --surface-hover: #482431;
+    --surface-hover-2: #301722;
+    --control: #341924;
+    --input: #170a10;
+    --line-strong: #754758;
+    --overlay: rgba(14, 5, 9, .7);
+    --dot: #8a6272;
+    --line-soft: rgba(84, 48, 64, .8);
+    --glow: rgba(255, 164, 107, .2);
+    --border-hover: #8a5a6c;
+  }
+  :root[data-theme="forest"] {
+    --bg: #08150f;
+    --panel: #10251a;
+    --line: #244631;
+    --text: #ecfff2;
+    --muted: #9fc4ab;
+    --accent: #8ee58f;
+    --on-accent: #08200d;
+    --surface: #173122;
+    --surface-2: #0c1e14;
+    --surface-hover: #1e3d2b;
+    --surface-hover-2: #132a1c;
+    --control: #152c1f;
+    --input: #06120b;
+    --line-strong: #386849;
+    --overlay: rgba(3, 12, 7, .7);
+    --dot: #58836a;
+    --line-soft: rgba(36, 70, 49, .8);
+    --glow: rgba(142, 229, 143, .18);
+    --border-hover: #4d8060;
+  }
   :root[data-theme="oled"] body,
   :root[data-theme="contrast"] body,
   :root[data-theme="oled"] .lock,
@@ -810,6 +874,22 @@
   .clip-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .clip-actions .btn { margin: 0; padding: 8px 12px; font-size: 12px; }
 
+  /* Home dashboard, usage stats, and the scene builder. */
+  .home-clock { text-align: center; padding: 6px 0 14px; }
+  .home-time { font-size: 46px; font-weight: 780; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .home-date { margin-top: 7px; color: var(--muted); font-size: 13px; font-weight: 650; }
+  .home-hello { margin-top: 4px; color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; width: 100%; }
+  .home-tile { min-height: 62px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 750; cursor: pointer; touch-action: manipulation; }
+  .home-tile span { display: block; font-size: 20px; margin-bottom: 3px; }
+  .bar-row { padding: 9px 0; border-bottom: 1px solid var(--line-faint); }
+  .bar-row:last-child { border-bottom: 0; }
+  .bar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; margin-bottom: 6px; }
+  .bar-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .edit-input { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; }
+  .step-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 6px 8px 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 650; cursor: pointer; touch-action: manipulation; }
+  .step-chip.on { border-color: var(--accent); color: var(--accent); background: var(--surface-hover); }
+
   /* Narrow portrait phones: reclaim horizontal space without shrinking
      touch targets below a comfortable size. */
   @media (max-width: 400px) {
@@ -1064,16 +1144,25 @@
   var DEVICE_NAME_KEY = 'phoneside.deviceName';
   var THEME_KEY = 'phoneside.theme';
   var SEEN_KEY = 'phoneside.seenGuide';
-  var THEMES = ['standard', 'oled', 'contrast'];
-  var THEME_META = {standard: '#090d12', oled: '#000000', contrast: '#000000'};
-  var THEME_LABELS = {standard: 'Standard', oled: 'OLED', contrast: 'Contrast'};
+  var THEMES = ['standard', 'oled', 'contrast', 'ocean', 'sunset', 'forest'];
+  var THEME_META = {
+    standard: '#090d12', oled: '#000000', contrast: '#000000',
+    ocean: '#07111c', sunset: '#1a0d13', forest: '#08150f'
+  };
+  var THEME_LABELS = {
+    standard: 'Standard', oled: 'OLED', contrast: 'Contrast',
+    ocean: 'Ocean', sunset: 'Sunset', forest: 'Forest'
+  };
   var PALETTE = ['#6ee7b7', '#7dd3fc', '#fcd34d', '#c4b5fd', '#fca5a5', '#f9a8d4'];
+  var CUSTOM_SCENE_DENY = ['sleep', 'restart', 'shutdown', 'empty_trash', 'reload_scripts'];
   var SPECIAL_PAGES = [
+    {id: '@home', label: 'Home', icon: '\U0001f3e0'},
     {id: '@scenes', label: 'Scenes', icon: '\u2728'},
     {id: '@sound', label: 'Sound', icon: '\U0001f50a'},
     {id: '@find', label: 'Find', icon: '\U0001f514'},
     {id: '@system', label: 'System', icon: '\U0001f5a5\ufe0e'},
     {id: '@clipboard', label: 'Clips', icon: '\U0001f4cb'},
+    {id: '@stats', label: 'Stats', icon: '\U0001f4ca'},
     {id: '@history', label: 'History', icon: '\U0001f552'},
     {id: '@guide', label: 'Guide', icon: '\u2753'}
   ];
@@ -1107,6 +1196,8 @@
     nowPlaying: null,
     systemInfo: null,
     clips: [],
+    status: null,
+    clockTimer: null,
     role: '',
     crypto: null,
     layout: {order: [], hidden: [], pinned: DEFAULT_PINNED.slice()},
@@ -1171,6 +1262,7 @@
     state.statusBusy = true;
     try {
       var data = await api('/status');
+      state.status = data;
       setStatusChip(els.chipReach, els.reachText, 'Mac online', 'on');
       if (typeof data.volume === 'number') {
         setStatusChip(els.chipVol, els.volText, 'Vol ' + data.volume + '%');
@@ -1580,7 +1672,7 @@
       var specialIds = SPECIAL_PAGES.map(function (page) { return page.id; });
       state.group = specialIds.indexOf(saved) >= 0 || state.groups.indexOf(saved) >= 0
         ? saved
-        : (state.groups[0] || SPECIAL_PAGES[0].id);
+        : '@home';
       if (!saved && !seen) {
         state.group = '@guide';
         try {
@@ -2199,7 +2291,9 @@
   }
 
   function renderSpecialPage(id) {
-    if (id === '@scenes') {
+    if (id === '@home') {
+      renderHomePage();
+    } else if (id === '@scenes') {
       renderScenesPage();
     } else if (id === '@sound') {
       renderSoundPage();
@@ -2209,6 +2303,8 @@
       renderSystemPage();
     } else if (id === '@clipboard') {
       renderClipboardPage();
+    } else if (id === '@stats') {
+      renderStatsPage();
     } else if (id === '@history') {
       renderHistoryPage();
     } else if (id === '@guide') {
@@ -2216,14 +2312,208 @@
     }
   }
 
+  function renderHomePage() {
+    var clock = makeNode('div', 'home-clock');
+    var time = makeNode('div', 'home-time');
+    var date = makeNode('div', 'home-date');
+    clock.appendChild(time);
+    clock.appendChild(date);
+    clock.appendChild(makeNode('div', 'home-hello', 'Your Mac, within reach'));
+    els.grid.appendChild(clock);
+    function tick() {
+      var now = new Date();
+      time.textContent = now.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+      date.textContent = now.toLocaleDateString([], {
+        weekday: 'long', month: 'long', day: 'numeric'
+      });
+    }
+    tick();
+    state.clockTimer = setInterval(tick, 1000);
+
+    var status = state.status || {};
+    var online = typeof status.volume === 'number'
+      || typeof status.battery === 'number' || typeof status.muted === 'boolean';
+    var cards = makeNode('div', 'stat-grid');
+    cards.appendChild(statCard(
+      'Mac', online ? 'Online' : 'Connecting', 'LAN control is running', null
+    ));
+    cards.appendChild(statCard(
+      'Volume',
+      typeof status.volume === 'number' ? status.volume + '%' : '--',
+      status.muted ? 'Muted' : 'Sound on',
+      typeof status.volume === 'number' ? status.volume : null
+    ));
+    cards.appendChild(statCard(
+      'Battery',
+      typeof status.battery === 'number' ? status.battery + '%' : '--',
+      status.charging ? 'Charging' : (typeof status.battery === 'number' ? 'On battery' : 'Desktop Mac'),
+      typeof status.battery === 'number' ? status.battery : null
+    ));
+    cards.appendChild(statCard(
+      'Scenes', String(state.scenes.length), 'ready to run', null
+    ));
+    els.grid.appendChild(cards);
+
+    els.grid.appendChild(pageHero(
+      'Quick', 'One-tap controls',
+      'These are the same pinned buttons you arranged on the quick bar.'
+    ));
+    var pinned = [];
+    state.layout.pinned.forEach(function (name) {
+      var action = findAction(name);
+      if (action && !isHidden(name) && pinned.length < 6) {
+        pinned.push(action);
+      }
+    });
+    if (!pinned.length) {
+      ['lock', 'ping_mac', 'wifi_toggle'].forEach(function (name) {
+        var action = findAction(name);
+        if (action) {
+          pinned.push(action);
+        }
+      });
+    }
+    if (pinned.length) {
+      var tiles = makeNode('div', 'home-grid');
+      pinned.forEach(function (action) {
+        var tile = makeNode('button', 'home-tile');
+        tile.type = 'button';
+        tile.appendChild(makeNode('span', '', action.icon || '\u2022'));
+        tile.appendChild(document.createTextNode(
+          QUICK_LABELS[action.name] || action.label
+        ));
+        tile.addEventListener('click', function () { runAction(action, tile); });
+        tiles.appendChild(tile);
+      });
+      els.grid.appendChild(tiles);
+    }
+
+    var links = makeNode('div', 'clip-actions');
+    links.appendChild(pageButton('\u2728 Scenes', 'ghost', function () {
+      selectPage('@scenes');
+    }));
+    links.appendChild(pageButton('\U0001f5a5\ufe0e System', 'ghost', function () {
+      selectPage('@system');
+    }));
+    links.appendChild(pageButton('\U0001f514 Ping Mac', 'primary', function () {
+      var ping = findAction('ping_mac');
+      if (ping) {
+        runAction(ping, this);
+      }
+    }));
+    els.grid.appendChild(links);
+  }
+
+  function dayKey(date) {
+    return date.getFullYear() + '-'
+      + String(date.getMonth() + 1).padStart(2, '0') + '-'
+      + String(date.getDate()).padStart(2, '0');
+  }
+
+  function barRow(label, count, max) {
+    var row = makeNode('div', 'bar-row');
+    var head = makeNode('div', 'bar-head');
+    head.appendChild(makeNode('span', '', label));
+    head.appendChild(makeNode('span', 'bar-count', String(count)));
+    row.appendChild(head);
+    var track = makeNode('div', 'stat-bar');
+    var fill = makeNode('div', 'stat-fill');
+    var pct = max > 0 ? Math.round(count / max * 100) : 0;
+    fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    track.appendChild(fill);
+    row.appendChild(track);
+    return row;
+  }
+
+  async function renderStatsPage() {
+    els.grid.appendChild(pageHero(
+      'Usage', 'Stats',
+      'Counts from the last 100 runs saved on this Mac. Typed text is never stored.',
+      [pageButton('Refresh', 'ghost', function () { renderStatsPage(); })]
+    ));
+    var target = state.group;
+    try {
+      var data = await api('/activity');
+      if (state.group !== target) {
+        return;
+      }
+      var entries = Array.isArray(data.activity) ? data.activity : [];
+      var ok = entries.filter(function (item) { return !!item.ok; }).length;
+      var pct = entries.length ? Math.round(ok / entries.length * 100) : 0;
+      var cards = makeNode('div', 'stat-grid');
+      cards.appendChild(statCard(
+        'Runs', String(entries.length), 'actions and scenes', null
+      ));
+      cards.appendChild(statCard(
+        'Successful', entries.length ? pct + '%' : '--', ok + ' completed',
+        entries.length ? pct : null
+      ));
+      els.grid.appendChild(cards);
+
+      var byName = {};
+      var byDay = {};
+      entries.forEach(function (item) {
+        var name = item.name || 'Unknown';
+        byName[name] = (byName[name] || 0) + 1;
+        var key = dayKey(new Date((item.at || 0) * 1000));
+        byDay[key] = (byDay[key] || 0) + 1;
+      });
+      var names = Object.keys(byName).sort(function (a, b) {
+        return byName[b] - byName[a];
+      }).slice(0, 8);
+      var top = makeNode('div', 'page-card');
+      top.appendChild(makeNode('h3', '', 'Most used'));
+      if (!names.length) {
+        top.appendChild(makeNode('div', 'bar-count', 'Nothing logged yet.'));
+      }
+      var nameMax = names.length ? byName[names[0]] : 1;
+      names.forEach(function (name) {
+        top.appendChild(barRow(name, byName[name], nameMax));
+      });
+      els.grid.appendChild(top);
+
+      var week = makeNode('div', 'page-card');
+      week.appendChild(makeNode('h3', '', 'Last 7 days'));
+      var keys = [];
+      var base = new Date();
+      base.setHours(12, 0, 0, 0);
+      for (var i = 6; i >= 0; i--) {
+        var day = new Date(base.getTime());
+        day.setDate(day.getDate() - i);
+        keys.push(dayKey(day));
+      }
+      var dayMax = Math.max.apply(null, keys.map(function (key) {
+        return byDay[key] || 0;
+      }).concat([1]));
+      keys.forEach(function (key) {
+        var parts = key.split('-');
+        var label = new Date(
+          Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12
+        ).toLocaleDateString([], {weekday: 'short'});
+        week.appendChild(barRow(label, byDay[key] || 0, dayMax));
+      });
+      els.grid.appendChild(week);
+    } catch (err) {
+      if (state.group === target) {
+        els.grid.appendChild(makeNode(
+          'div', 'page-card',
+          'Could not load stats: ' + (err.message || 'unknown error')
+        ));
+      }
+    }
+  }
+
   function renderScenesPage() {
     clear(els.grid);
     els.grid.appendChild(pageHero(
       'One tap', 'Scenes',
-      'A scene runs a short list of already-approved buttons. Nothing arbitrary is sent from the phone.'
+      'A scene runs a short list of already-approved buttons. Nothing arbitrary is sent from the phone.',
+      [pageButton('\u2795 Make a scene', 'primary', function () {
+        renderSceneEditor(null);
+      })]
     ));
     if (!state.scenes.length) {
-      els.grid.appendChild(makeNode('div', 'page-card', 'No scenes are available on this Mac.'));
+      els.grid.appendChild(makeNode('div', 'page-card', 'No scenes yet. Make one above.'));
       return;
     }
     state.scenes.forEach(function (scene) {
@@ -2236,7 +2526,156 @@
       card.appendChild(makeNode('div', 'scene-steps', (scene.steps || []).join(' \u2192 ')));
       card.addEventListener('click', function () { runScene(scene, card); });
       els.grid.appendChild(card);
+      if (scene.custom) {
+        var row = makeNode('div', 'clip-actions');
+        row.appendChild(pageButton('Edit', 'ghost', function () {
+          renderSceneEditor(scene);
+        }));
+        row.appendChild(pageButton('Delete', 'danger', async function () {
+          var yes = await openDialog({
+            title: 'Delete ' + scene.label + '?',
+            message: 'Remove this scene from the Mac? This cannot be undone.',
+            ok: 'Delete',
+            danger: true
+          });
+          if (!yes) {
+            return;
+          }
+          try {
+            await api('/scene/delete', {
+              method: 'POST',
+              body: JSON.stringify({name: scene.name})
+            });
+            setStatus('ok', 'Scene deleted.');
+            refreshScenes();
+          } catch (err) {
+            setStatus('err', err.message || 'Could not delete scene.');
+          }
+        }));
+        els.grid.appendChild(row);
+      }
     });
+  }
+
+  async function refreshScenes() {
+    try {
+      var data = await api('/actions');
+      state.actions = Array.isArray(data.actions) ? data.actions : state.actions;
+      state.scenes = Array.isArray(data.scenes) ? data.scenes : [];
+      state.role = data.role || state.role;
+      renderScenesPage();
+    } catch (err) {
+      setStatus('err', err.message || 'Could not refresh scenes.');
+    }
+  }
+
+  function renderSceneEditor(existing) {
+    clear(els.grid);
+    els.grid.appendChild(pageHero(
+      'Scene builder', existing ? 'Edit scene' : 'Make a scene',
+      'Pick up to 8 safe buttons already on this Mac. Text, sleep, restart, shut down, empty trash, and reload are not allowed.'
+    ));
+    var form = makeNode('div', 'page-card');
+    var fields = [
+      ['Label', 'sceneLabel', existing ? existing.label : '', 'e.g. Movie time'],
+      ['Name (letters, numbers, - or _)', 'sceneName', existing ? existing.name : '', 'e.g. movie_time'],
+      ['Icon (emoji)', 'sceneIcon', existing ? existing.icon : '\u2728', ''],
+      ['Note', 'sceneNote', existing ? existing.note : '', 'What this scene does']
+    ];
+    var inputs = {};
+    fields.forEach(function (field) {
+      var label = makeNode('label', 'field');
+      label.appendChild(makeNode('span', '', field[0]));
+      var input = makeNode('input', 'edit-input');
+      input.id = field[1];
+      input.type = 'text';
+      input.autocomplete = 'off';
+      input.placeholder = field[3];
+      input.value = field[2] || '';
+      label.appendChild(input);
+      form.appendChild(label);
+      inputs[field[1]] = input;
+    });
+    els.grid.appendChild(form);
+
+    var stepsCard = makeNode('div', 'page-card');
+    stepsCard.appendChild(makeNode('h3', '', 'Buttons in this scene'));
+    var chosen = existing && Array.isArray(existing.step_names)
+      ? existing.step_names.slice()
+      : [];
+    var chosenList = makeNode('div');
+    var hint = makeNode('div', 'bar-count', chosen.length + ' of 8 selected');
+    function paintChips() {
+      clear(chosenList);
+      chosen.forEach(function (name) {
+        var action = findAction(name);
+        var chip = makeNode('button', 'step-chip on', (action ? action.icon + ' ' : '') + (action ? action.label : name));
+        chip.type = 'button';
+        chip.title = 'Remove';
+        chip.addEventListener('click', function () {
+          chosen = chosen.filter(function (item) { return item !== name; });
+          paintChips();
+        });
+        chosenList.appendChild(chip);
+      });
+      hint.textContent = chosen.length + ' of 8 selected';
+    }
+    paintChips();
+    stepsCard.appendChild(chosenList);
+    stepsCard.appendChild(hint);
+    stepsCard.appendChild(makeNode('h3', '', 'Available buttons'));
+    var available = makeNode('div');
+    state.actions.forEach(function (action) {
+      if (action.input || CUSTOM_SCENE_DENY.indexOf(action.name) >= 0) {
+        return;
+      }
+      var chip = makeNode('button', 'step-chip', action.icon + ' ' + action.label);
+      chip.type = 'button';
+      chip.addEventListener('click', function () {
+        if (chosen.indexOf(action.name) >= 0) {
+          chosen = chosen.filter(function (item) { return item !== action.name; });
+        } else if (chosen.length < 8) {
+          chosen.push(action.name);
+        } else {
+          setStatus('err', 'A scene can hold up to 8 buttons.');
+          return;
+        }
+        paintChips();
+      });
+      available.appendChild(chip);
+    });
+    stepsCard.appendChild(available);
+    els.grid.appendChild(stepsCard);
+
+    var actions = makeNode('div', 'clip-actions');
+    actions.appendChild(pageButton('Save scene', 'primary', async function () {
+      var label = inputs.sceneLabel.value.trim();
+      var name = inputs.sceneName.value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+      if (!label || !name || !chosen.length) {
+        setStatus('err', 'Add a label, a name, and at least one button.');
+        return;
+      }
+      try {
+        var data = await api('/scene/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: name,
+            label: label,
+            icon: inputs.sceneIcon.value.trim(),
+            note: inputs.sceneNote.value.trim(),
+            steps: chosen
+          })
+        });
+        setStatus('ok', data.message || 'Scene saved.');
+        refreshScenes();
+      } catch (err) {
+        setStatus('err', err.message || 'Could not save scene.');
+      }
+    }));
+    actions.appendChild(pageButton('Cancel', 'ghost', function () {
+      renderScenesPage();
+    }));
+    els.grid.appendChild(actions);
   }
 
   async function runScene(scene, card) {
@@ -2819,7 +3258,7 @@
       'Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.',
       'Tap i on any tile for notes, favorites, and hiding.',
       'Use Arrange to pin up to 12 buttons to the quick bar.',
-      'Use Scenes for routines, Sound for outputs, Find to locate the Mac, System for a health check, and Clips for saved notes.',
+      'Home shows the clock and quick buttons. Scenes can now be built on the phone; Stats shows your most-used buttons. Sound, Find, System, and Clips are one tap away.',
       'Add the page to the phone Home Screen for a full-screen app-like layout.'
     ].forEach(function (text) { tipList.appendChild(makeNode('li', '', text)); });
     tips.appendChild(tipList);
@@ -2925,6 +3364,10 @@
   }
 
   function renderGrid() {
+    if (state.clockTimer) {
+      clearInterval(state.clockTimer);
+      state.clockTimer = null;
+    }
     clear(els.grid);
     if (isSpecialPage(state.group)) {
       els.filterCount.hidden = true;
