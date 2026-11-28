@@ -16,7 +16,7 @@ if [ -n "$TMP_SHOT" ] && /usr/sbin/screencapture -x -R0,0,1,1 "$TMP_SHOT" >/dev/
 else
     echo "Screen Recording: approve the prompt, or enable it in System Settings"
 fi
-[ -n "$TMP_SHOT" ] && rm -f "$TMP_SHOT"
+[ -n "$TMP_SHOT" ] && /bin/rm -f "$TMP_SHOT"
 
 # Accessibility + Automation for System Events: used by the lock button.
 if /usr/bin/osascript -e 'tell application "System Events" to get name of first application process' >/dev/null 2>&1; then

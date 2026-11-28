@@ -4,11 +4,11 @@
 set -eu
 app_dir="${0:A:h:h}"
 state_dir="$app_dir/.state"
-mkdir -p "$state_dir"
+/bin/mkdir -p "$state_dir"
 path="$state_dir/screenshot.png"
 if ! /usr/sbin/screencapture -x "$path" >/dev/null 2>&1; then
     echo "Screen Recording permission is missing. Allow it in System Settings > Privacy & Security, then restart PhoneSide." >&2
     exit 1
 fi
-chmod 600 "$path"
+/bin/chmod 600 "$path"
 echo "$path"

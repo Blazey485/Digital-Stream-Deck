@@ -27,4 +27,4 @@ if [ -z "$current" ]; then
     exit 1
 fi
 echo "Current output: $current"
-echo "Available outputs: $("$SAS" -a -t output 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
+echo "Available outputs: $("$SAS" -a -t output 2>/dev/null | /usr/bin/tr '\n' ',' | /usr/bin/sed 's/,$//')"

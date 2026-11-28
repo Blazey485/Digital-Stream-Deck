@@ -8,7 +8,7 @@ set -u
 
 NETWORKSETUP=/usr/sbin/networksetup
 
-WIFI_DEV="$($NETWORKSETUP -listallhardwareports | awk '/Hardware Port: Wi-Fi/{getline; print $2}')"
+WIFI_DEV="$($NETWORKSETUP -listallhardwareports | /usr/bin/awk '/Hardware Port: Wi-Fi/{getline; print $2}')"
 if [ -z "${WIFI_DEV:-}" ]; then
     echo "No Wi-Fi hardware found." >&2
     exit 1
@@ -33,7 +33,7 @@ fi
 
 # Is any non-Wi-Fi interface up with an IPv4 address?
 HAS_WIRED=0
-for dev in $($NETWORKSETUP -listallhardwareports | awk '/Device: /{print $2}'); do
+for dev in $($NETWORKSETUP -listallhardwareports | /usr/bin/awk '/Device: /{print $2}'); do
     [ "$dev" = "$WIFI_DEV" ] && continue
     ip="$(/usr/sbin/ipconfig getifaddr "$dev" 2>/dev/null || true)"
     if [ -n "$ip" ]; then
@@ -48,6 +48,6 @@ if [ "$HAS_WIRED" -eq 1 ]; then
 else
     # Delay the power-off so the panel can return its response first, then
     # restore power so the phone is not locked out.
-    nohup /bin/zsh -c "sleep 2; $NETWORKSETUP -setairportpower '$WIFI_DEV' off; sleep 45; $NETWORKSETUP -setairportpower '$WIFI_DEV' on" >/dev/null 2>&1 < /dev/null &!
+    /usr/bin/nohup /bin/zsh -c "/bin/sleep 2; $NETWORKSETUP -setairportpower '$WIFI_DEV' off; /bin/sleep 45; $NETWORKSETUP -setairportpower '$WIFI_DEV' on" >/dev/null 2>&1 < /dev/null &!
     echo "Wi-Fi will turn off in 2 seconds. No wired fallback, so it will return in about 45 seconds."
 fi
