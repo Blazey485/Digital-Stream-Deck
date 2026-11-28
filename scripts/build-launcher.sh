@@ -3,7 +3,7 @@
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="$APP_DIR/launcher/PhoneSideLauncher.m"
+SRC="$APP_DIR/core/launcher/PhoneSideLauncher.m"
 OUT="$APP_DIR/PhoneSide.app/Contents/MacOS/PhoneSide"
 
 [ -f "$SRC" ] || { echo "Missing $SRC" >&2; exit 1; }

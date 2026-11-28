@@ -2,7 +2,7 @@
 
 A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
 
-**Easiest path:** open `INSTALL.txt` from the ZIP, double-click `PhoneSide.app`,
+**Easiest path:** open `core/INSTALL.txt` from the ZIP, double-click `PhoneSide.app`,
 then scan the QR code on the phone. No Rex required.
 
 ## 1. Get it and install helpers
@@ -13,7 +13,7 @@ and unzip it, or clone the repo. Then, on macOS:
 
 ```bash
 cd PhoneSide
-brew bundle --file Brewfile
+brew bundle --file core/Brewfile
 ```
 
 This installs all optional helpers: Bluetooth switching, audio-output switching,
@@ -22,33 +22,33 @@ and QR codes. Skip it if you do not use Homebrew; the rest still works.
 ## 2. Start the server
 
 Double-click **`PhoneSide.app`** — that's the normal launcher. PhoneSide is
-mainly tested with **Superlogical Rex**, but it is **not Rex-only**: `server.py`
-runs in any terminal. In Rex, turn on **Settings > General > Remote Control**
+mainly tested with **Superlogical Rex**, but it is **not Rex-only**:
+`core/server.py` runs in any terminal. In Rex, turn on **Settings > General > Remote Control**
 once if you want the launcher to show the PhoneSide session and its QR code
 automatically.
 
 `PhoneSide.app` is just a tiny launcher: it prefers Rex, replaces any old
 PhoneSide session, checks port 47829, and runs `scripts/launch.sh` (update check,
-permission prompts, then `python3 server.py`). **Without Rex, it falls back to
+permission prompts, then `python3 core/server.py`). **Without Rex, it falls back to
 Ghostty, then kitty, then iTerm, then Terminal.app.** **`start.command`** is only
 a fallback — with the app present it just opens it and hides the Terminal window
 macOS briefly shows; without the app it runs the server in Terminal with no Rex
 session. Prefer the app.
 
 **Other terminals:** in iTerm, kitty, Ghostty, Terminal.app, or any shell, run
-`cd /path/to/PhoneSide && zsh scripts/launch.sh` (or `python3 server.py`). Stop
-the server on port 47829 first, or use `python3 server.py --port 47830` and
+`cd /path/to/PhoneSide && zsh scripts/launch.sh` (or `python3 core/server.py`). Stop
+the server on port 47829 first, or use `python3 core/server.py --port 47830` and
 rescan the new QR. No Rex setup or uninstall needed.
 
 If macOS says the app "might be malware", control-click `PhoneSide.app`, choose
 **Open**, then **Open** again. Or clear the quarantine on the extracted folder:
 `xattr -dr com.apple.quarantine /path/to/PhoneSide`. Notarized releases open
-normally; see the security notes in [README.md](README.md#security).
+normally; see the security notes in [core/README.md](core/README.md#security).
 
 Or run manually:
 
 ```bash
-python3 server.py
+python3 core/server.py
 ```
 
 The terminal prints a URL like `http://192.168.x.x:47829/#t=<TOKEN>` and a QR
@@ -117,4 +117,4 @@ Approved phones stay approved until you **Revoke** them.
 - Stop the server with **Ctrl+C** in its terminal/Rex tab.
 - If the phone says **Offline**, the server stopped, the Mac slept, or the
   network changed. Restart PhoneSide and reload the page.
-- If you need the full explanations, go back to [README.md](README.md).
+- If you need the full explanations, go back to [core/README.md](core/README.md).

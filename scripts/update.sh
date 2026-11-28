@@ -16,10 +16,12 @@ if [ "${1:-}" = "--apply" ]; then
     ETAG="${4:-}"
     [ -d "$SRC" ] && [ -d "$DST" ] || exit 0
 
+    /bin/mkdir -p "$DST/core"
     for name in server.py panel.html Brewfile README.md TLDR.md LICENSE \
-        start.command update.command; do
-        [ -f "$SRC/$name" ] && /bin/cp "$SRC/$name" "$DST/$name"
+        INSTALL.txt; do
+        [ -f "$SRC/core/$name" ] && /bin/cp "$SRC/core/$name" "$DST/core/$name"
     done
+    /bin/cp "$SRC/start.command" "$SRC/update.command" "$DST/"
     if [ -d "$SRC/PhoneSide.app" ]; then
         # ditto preserves the code signature and notarization ticket.
         /usr/bin/ditto "$SRC/PhoneSide.app" "$DST/PhoneSide.app"

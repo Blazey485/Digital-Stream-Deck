@@ -12,4 +12,4 @@ cd "$APP_DIR" || exit 1
 # Ask for permissions in the background so the panel starts immediately.
 /bin/zsh "$APP_DIR/scripts/request-permissions.sh" &
 
-exec /usr/bin/python3 server.py "$@"
+exec /usr/bin/python3 "$APP_DIR/core/server.py" "$@"

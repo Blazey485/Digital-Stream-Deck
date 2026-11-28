@@ -28,4 +28,5 @@ Press Ctrl+C in the terminal window that PhoneSide opened, or close that
 window. The phone page will then show Offline.
 
 MORE HELP
-Open the Guide tab in the phone panel, or read README.md / TLDR.md.
+Open the Guide tab in the phone panel, or read core/README.md and
+core/TLDR.md.

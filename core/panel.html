@@ -1434,7 +1434,7 @@
         cache: 'no-store'
       });
     } catch (err) {
-      var offline = new Error('Cannot reach the Mac. Is server.py running?');
+      var offline = new Error('Cannot reach the Mac. Is PhoneSide still running?');
       offline.offline = true;
       throw offline;
     }
@@ -2650,7 +2650,7 @@
       empty.className = 'empty';
       empty.textContent = query
         ? 'No buttons match "' + state.filter.trim() + '".'
-        : 'No buttons here. Unhide one in Arrange, or add one in server.py.';
+        : 'No buttons here. Unhide one in Arrange, or add one in core/server.py.';
       els.grid.appendChild(empty);
       return;
     }

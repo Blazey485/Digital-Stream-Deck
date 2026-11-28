@@ -45,13 +45,13 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 - Phone on the same trusted LAN, modern browser.
 - `PhoneSide.app` launcher: `/bin/zsh`. Superlogical Rex is preferred; without
   Rex it falls back to Ghostty, kitty, iTerm, then Terminal.app. Not required if
-  you run `server.py` or `scripts/launch.sh` yourself.
+  you run `core/server.py` or `scripts/launch.sh` yourself.
 - Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`.
 
 ```bash
 cd PhoneSide
-brew bundle --file Brewfile   # optional
-python3 server.py
+brew bundle --file core/Brewfile   # optional
+python3 core/server.py
 ```
 
 ### One-line release download (macOS)
@@ -60,10 +60,11 @@ python3 server.py
 curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
 ```
 
-Release ZIP has runtime files (`server.py`, `panel.html`, `scripts/`,
-`PhoneSide.app`, `start.command`, `update.command`, `Brewfile`, `README.md`,
-`TLDR.md`, `INSTALL.txt`, `LICENSE`), no Git history, no `.state/`. Non-technical
-users can just open `INSTALL.txt` and double-click `PhoneSide.app`. `curl` avoids
+Release ZIP keeps the phone-facing parts at the top level (`PhoneSide.app`,
+`scripts/`, `start.command`, `update.command`) and puts everything else in one
+`core/` folder (`server.py`, `panel.html`, `Brewfile`, `README.md`, `TLDR.md`,
+`INSTALL.txt`, `LICENSE`). No Git history, no `.state/`. Non-technical users
+can open `core/INSTALL.txt` and double-click `PhoneSide.app`. `curl` avoids
 macOS quarantine; browser-downloaded ZIPs may be quarantined until opened once
 or `xattr -dr com.apple.quarantine /path/to/PhoneSide`.
 
@@ -76,14 +77,15 @@ required.
 
 ```bash
 cd /path/to/PhoneSide
-zsh scripts/launch.sh   # update check, permission prompts, then server.py
-# or: python3 server.py
+zsh scripts/launch.sh   # update check, permission prompts, then core/server.py
+# or: python3 core/server.py
 # or pass server args: zsh scripts/launch.sh --port 47830
 ```
 
 `scripts/launch.sh` `cd`s to app dir, runs `scripts/update.sh`, starts
 `scripts/request-permissions.sh` in background, then
-`exec /usr/bin/python3 server.py "$@"`. `panel.html` read on every request.
+`exec /usr/bin/python3 "$APP_DIR/core/server.py" "$@"`. `core/panel.html` read
+on every request.
 
 #### `PhoneSide.app`
 
@@ -93,7 +95,7 @@ Tiny compiled launcher, not server; no window/dock icon (`LSUIElement`).
 for connected client, kills old `PhoneSide` sessions, waits for port `47829`
 free, creates fresh `PhoneSide` session, waits `/health`, tries session select,
 opens Rex. `PHONESIDE_PORT` default `47829` is used for launcher port checks
-only; it is not forwarded to `server.py`, which still needs `--port`. Optional
+only; it is not forwarded to `core/server.py`, which still needs `--port`. Optional
 Rex **Remote Control** only auto-selects session; without it use **Change
 Session… → PhoneSide**.
 
@@ -102,7 +104,7 @@ first available terminal in this order: **Ghostty → kitty → iTerm → Termin
 No Rex session is created and Rex Remote Control is irrelevant.
 
 Source:
-`launcher/PhoneSideLauncher.m`; build `zsh scripts/build-launcher.sh`.
+`core/launcher/PhoneSideLauncher.m`; build `zsh scripts/build-launcher.sh`.
 Compiled binary avoids Finder + `/usr/bin/python3` Xcode-shim issue.
 
 #### Other terminals
@@ -117,7 +119,7 @@ open -na /Applications/Ghostty.app --args --working-directory=/path/to/PhoneSide
 ```
 
 Only one process can bind `47829`; stop other server or use `--port 47830`;
-new IP/port needs new URL/QR. `scripts/launch.sh` passes args to `server.py`.
+new IP/port needs new URL/QR. `scripts/launch.sh` passes args to `core/server.py`.
 
 ### Connect phone
 
@@ -152,7 +154,7 @@ Sleep**.
 ### Built-in actions
 
 Shipped `ACTIONS`: **40 buttons, five action tabs**. Restart server after
-editing `server.py`; reload page. Internal names in `GET /actions`.
+editing `core/server.py`; reload page. Internal names in `GET /actions`.
 
 - **Apps (5):** VSCodium, Spotify, Discord, Firefox, Terminal (first installed
   Rex/kitty/Ghostty/iTerm/Terminal; no new session).
@@ -180,7 +182,7 @@ running afterward. **Empty trash** permanent. Actions run as your macOS user.
 
 Four pages sit after the action tabs:
 
-- **Scenes:** whitelisted mini-routines defined in `server.py`. A scene may only
+- **Scenes:** whitelisted mini-routines defined in `core/server.py`. A scene may only
   call existing actions and never accepts commands from the phone. Built in:
   Movie time, Focus mode, Presenting, Leave desk. Scenes stop at the first
   failed step; password/input steps are not allowed.
@@ -246,11 +248,11 @@ unless layout. Source comments include app/URL/Shortcut/AppleScript/script/text
 examples. Success output ≤4000; error ≤1500. Validate:
 
 ```bash
-python3 -m py_compile server.py
-python3 -c "import server; print(server.validate_actions(server.ACTIONS))"
+python3 -m py_compile core/server.py
+PYTHONPATH=core python3 -c "import server; print(server.validate_actions(server.ACTIONS))"
 ```
 
-`ACTIONS` edits need server restart; `panel.html` only reload; scripts/apps/
+`ACTIONS` edits need server restart; `core/panel.html` only reload; scripts/apps/
 layout don't.
 
 ## Security
@@ -361,16 +363,16 @@ as noted.
 ## Commands
 
 ```bash
-python3 server.py                    # auto LAN IP, 47829
-python3 server.py --port 47830       # rescan QR
-python3 server.py --host 127.0.0.1   # local testing only
-python3 server.py --host 0.0.0.0     # all interfaces; trusted LAN; warning
-python3 server.py --new-token        # rotate token, then start
-python3 server.py --print-token      # print token and exit
-python3 server.py --token <TOKEN>    # testing only; history risk
-python3 server.py --allow-ip <IP>[,<IP>]   # repeatable; IPv4
-PHONESIDE_TOKEN=<TOKEN> python3 server.py
-zsh scripts/launch.sh --port 47830   # passes args to server.py
+python3 core/server.py                    # auto LAN IP, 47829
+python3 core/server.py --port 47830       # rescan QR
+python3 core/server.py --host 127.0.0.1   # local testing only
+python3 core/server.py --host 0.0.0.0     # all interfaces; trusted LAN; warning
+python3 core/server.py --new-token        # rotate token, then start
+python3 core/server.py --print-token      # print token and exit
+python3 core/server.py --token <TOKEN>    # testing only; history risk
+python3 core/server.py --allow-ip <IP>[,<IP>]   # repeatable; IPv4
+PHONESIDE_TOKEN=<TOKEN> python3 core/server.py
+zsh scripts/launch.sh --port 47830   # passes args to core/server.py
 zsh scripts/launch.sh                # update+permissions+server
 zsh scripts/update.sh                # manual update
 zsh scripts/request-permissions.sh   # prompts
@@ -387,12 +389,27 @@ Helpers in `scripts/`: `audio-output.sh`, `lan-ip.sh`, `media-control.sh`,
 
 ## Project files
 
-`server.py` server+ACTIONS+auth; `panel.html` self-contained UI; `PhoneSide.app`
-universal launcher; `launcher/PhoneSideLauncher.m`; `start.command`,
-`update.command`; `scripts/`; `Brewfile`; `.github/workflows/release.yml`;
-`.gitignore`; generated `.state/`; `~/.phoneside/scripts/`; `TLDR.md`;
-`INSTALL.txt`; `LICENSE`. Runtime helpers use macOS tools; no third-party
-Python.
+```
+PhoneSide/
+├── PhoneSide.app/        # the launcher you double-click
+├── scripts/              # runtime helpers + launch/update/build scripts
+├── start.command         # optional double-click starter
+├── update.command        # manual updater
+└── core/                 # everything else, in one folder
+    ├── server.py         # server + ACTIONS + auth
+    ├── panel.html        # self-contained phone UI
+    ├── launcher/         # PhoneSideLauncher.m source (build-time only)
+    ├── README.md
+    ├── TLDR.md
+    ├── INSTALL.txt
+    ├── Brewfile
+    └── LICENSE
+```
+
+Generated `.state/` stays at the top level next to the app, and your own
+scripts stay in `~/.phoneside/scripts/`, so updates never touch them. The repo
+also has `.github/workflows/release.yml` and `.gitignore`. Runtime helpers use
+macOS tools only; no third-party Python.
 
 ## Limitations
 

@@ -7,13 +7,13 @@ in ACTIONS below. There is no shell, no arbitrary command input, and no file
 server. It binds to one LAN IP and requires a bearer token.
 
 Run:
-    python3 server.py
+    python3 core/server.py
 
 Useful:
-    python3 server.py --new-token       rotate the token, then start
-    python3 server.py --print-token     print the current token, then exit
-    python3 server.py --host 127.0.0.1  local test only (phone cannot reach it)
-    python3 server.py --port 47830
+    python3 core/server.py --new-token       rotate the token, then start
+    python3 core/server.py --print-token     print the current token, then exit
+    python3 core/server.py --host 127.0.0.1  local test only (phone cannot reach it)
+    python3 core/server.py --port 47830
 
 Everything you can change is in the ACTIONS block. Restart after editing.
 """
@@ -38,8 +38,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-APP_DIR = Path(__file__).resolve().parent
-PANEL_FILE = APP_DIR / "panel.html"
+CORE_DIR = Path(__file__).resolve().parent
+APP_DIR = CORE_DIR.parent
+PANEL_FILE = CORE_DIR / "panel.html"
 STATE_DIR = APP_DIR / ".state"
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
@@ -3080,11 +3081,11 @@ def main():
         description="Whitelist-only control panel for your Mac, served to a phone browser.",
         epilog=(
             "Examples:\n"
-            "  python3 server.py\n"
-            "  python3 server.py --new-token\n"
-            "  python3 server.py --print-token\n"
-            "  python3 server.py --allow-ip 192.168.0.123\n"
-            "  python3 server.py --host 127.0.0.1 --port 8788"
+            "  python3 core/server.py\n"
+            "  python3 core/server.py --new-token\n"
+            "  python3 core/server.py --print-token\n"
+            "  python3 core/server.py --allow-ip 192.168.0.123\n"
+            "  python3 core/server.py --host 127.0.0.1 --port 47830"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -3170,7 +3171,7 @@ def main():
             print(
                 "Could not detect a private LAN IPv4 address.\n"
                 "Find it with: ipconfig getifaddr en0\n"
-                "Then run: python3 server.py --host <that-ip>",
+                "Then run: python3 core/server.py --host <that-ip>",
                 file=sys.stderr,
             )
             return 2
