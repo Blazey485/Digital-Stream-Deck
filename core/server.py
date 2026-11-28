@@ -47,6 +47,7 @@ QR_PNG = STATE_DIR / "panel-qr.png"
 SHOT_FILE = STATE_DIR / "screenshot.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
 ACTIVITY_FILE = STATE_DIR / "activity.json"
+CLIPBOARD_FILE = STATE_DIR / "clipboard.json"
 # User-owned scripts live outside the app so updates never overwrite them.
 SCRIPT_DIR = Path.home() / ".phoneside" / "scripts"
 SCRIPT_CONFIG = SCRIPT_DIR / "config.json"
@@ -81,6 +82,8 @@ DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 128 * 1024
 MAX_TEXT_CHARS = 4000
 MAX_ACTIVITY_ENTRIES = 100
+MAX_CLIPS = 10
+MAX_CLIP_CHARS = 2000
 # Scripts are small on purpose; the HTTP body also has to fit MAX_BODY_BYTES
 # after JSON escaping, which can expand each character up to six times.
 MAX_SCRIPT_BYTES = 16 * 1024
@@ -321,6 +324,27 @@ ACTIONS = {
         "cmd": ["/usr/bin/true"],
         "show_output": False,
         "done": "Scanned ~/.phoneside/scripts for new buttons.",
+    },
+    "ping_mac": {
+        "label": "Find my Mac",
+        "group": "System",
+        "icon": "\U0001f514",
+        "cmd": ["/bin/zsh", "{app}/scripts/ping-mac.sh"],
+        "timeout": 15,
+        "done": "Played a sound and showed a notification on the Mac.",
+    },
+    "notify_mac": {
+        "label": "Note to Mac",
+        "group": "System",
+        "icon": "\U0001f4ac",
+        "cmd": ["/bin/zsh", "{app}/scripts/notify-mac.sh"],
+        "input": {
+            "label": "Short message for the Mac",
+            "placeholder": "e.g. I am in the kitchen",
+            "target": "arg",
+        },
+        "timeout": 10,
+        "done": "Showed the note on the Mac.",
     },
     "lock": {
         "label": "Lock Mac",
@@ -698,6 +722,8 @@ ACTION_NOTES = {
     "firefox": "Opens Firefox on the Mac.",
     "terminal": "Activates an already-open terminal window: Rex, kitty, Ghostty, iTerm, then Terminal.app.",
     "settings": "Opens System Settings. It does not change any setting by itself.",
+    "ping_mac": "Plays a short sound and shows a notification on the Mac so you can find it. It does not unlock or change anything.",
+    "notify_mac": "Shows a short note as a notification on the Mac. The phone text is passed as one argument, never as a shell command, and is trimmed to 180 characters.",
     "reload_scripts": "Rescans ~/.phoneside/scripts for buttons. New scripts are also detected automatically when the panel reloads.",
     "lock": "Locks the Mac screen immediately. Needs Accessibility permission for System Events.",
     "wake": "Wakes the Mac display without bypassing the lock screen. Touch ID or Apple Watch unlock can still work.",
@@ -1425,6 +1451,50 @@ def save_activity(entries):
     os.replace(tmp, ACTIVITY_FILE)
 
 
+def load_clips():
+    """Return saved phone clips, newest first. Text is never written to the log."""
+    if not CLIPBOARD_FILE.exists():
+        return []
+    try:
+        loaded = json.loads(CLIPBOARD_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(loaded, list):
+        return []
+    result = []
+    for item in loaded[:MAX_CLIPS]:
+        if not isinstance(item, dict):
+            continue
+        text = clip(str(item.get("text") or ""), MAX_CLIP_CHARS).strip()
+        if not text:
+            continue
+        result.append(
+            {
+                "id": clip(str(item.get("id") or ""), 40),
+                "text": text,
+                "at": int(item.get("at") or 0),
+            }
+        )
+    return result
+
+
+def save_clips(entries):
+    """Atomically write the capped clip list with private permissions."""
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(STATE_DIR, 0o700)
+    except OSError:
+        pass
+    tmp = CLIPBOARD_FILE.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(entries[:MAX_CLIPS], indent=2, sort_keys=True, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CLIPBOARD_FILE)
+
+
 def normalize_layout(data, known_names):
     """Drop unknown and duplicate names, and cap the pinned quick bar."""
     result = {"order": [], "hidden": [], "pinned": []}
@@ -1844,6 +1914,111 @@ def now_playing():
     return dict(data)
 
 
+_INFO_TTL = 10.0
+_info_cache = {"at": 0.0, "data": None}
+_info_lock = threading.Lock()
+
+
+def system_info():
+    """Read-only dashboard snapshot. No phone input and no writes."""
+    now = time.monotonic()
+    with _info_lock:
+        cached = _info_cache["data"]
+        if cached is not None and now - _info_cache["at"] < _INFO_TTL:
+            return dict(cached)
+
+    status = system_status()
+    computer = (
+        short_output(["/usr/sbin/scutil", "--get", "ComputerName"], timeout=2) or ""
+    ).strip() or socket.gethostname()
+    macos = (
+        short_output(["/usr/bin/sw_vers", "-productVersion"], timeout=2) or ""
+    ).strip()
+
+    boot = short_output(["/usr/sbin/sysctl", "-n", "kern.boottime"], timeout=2) or ""
+    boot_match = re.search(r"sec\s*=\s*(\d+)", boot)
+    uptime = (
+        max(0, int(time.time()) - int(boot_match.group(1)))
+        if boot_match
+        else None
+    )
+
+    try:
+        load = [round(value, 2) for value in os.getloadavg()]
+    except (AttributeError, OSError):
+        load = [0.0, 0.0, 0.0]
+    cores = os.cpu_count() or 1
+    cpu_percent = max(0, min(100, int(round(load[0] / cores * 100))))
+
+    vm = short_output(["/usr/bin/vm_stat"], timeout=3) or ""
+    page_size = 4096
+    size_match = re.search(r"page size of (\d+) bytes", vm)
+    if size_match:
+        page_size = int(size_match.group(1))
+    pages = {}
+    for key, name in (
+        ("Pages free:", "free"),
+        ("Pages active:", "active"),
+        ("Pages inactive:", "inactive"),
+        ("Pages speculative:", "speculative"),
+        ("Pages wired down:", "wired"),
+    ):
+        found = re.search(re.escape(key) + r"\s+(\d+)", vm)
+        pages[name] = int(found.group(1)) if found else 0
+    memory_raw = (
+        short_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=2) or ""
+    )
+    try:
+        memory_total = int(memory_raw.strip())
+    except ValueError:
+        memory_total = sum(pages.values()) * page_size
+    memory_used = (
+        pages["active"] + pages["inactive"] + pages["wired"] + pages["speculative"]
+    ) * page_size
+    if memory_total <= 0:
+        memory_total = memory_used or 1
+    memory_percent = max(0, min(100, int(round(memory_used / memory_total * 100))))
+
+    try:
+        disk = shutil.disk_usage(Path.home())
+        disk_total, disk_used, disk_free = disk.total, disk.used, disk.free
+        disk_percent = (
+            max(0, min(100, int(round(disk_used / disk_total * 100))))
+            if disk_total
+            else 0
+        )
+    except OSError:
+        disk_total = disk_used = disk_free = disk_percent = 0
+
+    lan_ip, _ = detect_lan_ip()
+    data = {
+        "ok": True,
+        "computer": clip(computer, 120),
+        "macos": clip(macos, 40),
+        "uptime_seconds": uptime,
+        "cpu_cores": cores,
+        "cpu_load": load,
+        "cpu_percent": cpu_percent,
+        "memory_used": memory_used,
+        "memory_total": memory_total,
+        "memory_percent": memory_percent,
+        "disk_total": disk_total,
+        "disk_used": disk_used,
+        "disk_free": disk_free,
+        "disk_percent": disk_percent,
+        "lan_ip": lan_ip or "",
+        "audio_output": audio_output_current_name(),
+        "battery": status.get("battery"),
+        "charging": status.get("charging"),
+        "volume": status.get("volume"),
+        "muted": status.get("muted"),
+    }
+    with _info_lock:
+        _info_cache["at"] = now
+        _info_cache["data"] = data
+    return dict(data)
+
+
 def audio_output_names():
     script = str(APP_DIR / "scripts" / "audio-output.sh")
     raw = short_output(["/bin/zsh", script, "list"], timeout=3)
@@ -1938,6 +2113,7 @@ class PhoneSideServer(ThreadingHTTPServer):
         self._auth_lock = threading.Lock()
         self._script_lock = threading.Lock()
         self._activity_lock = threading.Lock()
+        self._clip_lock = threading.Lock()
         self._script_sig = script_signature()
         self._failures = {}
         self._pair_requests = {}
@@ -2020,6 +2196,36 @@ class PhoneSideServer(ThreadingHTTPServer):
     def clear_activity(self):
         with self._activity_lock:
             save_activity([])
+
+    def add_clip(self, text):
+        cleaned = clip(str(text or ""), MAX_CLIP_CHARS).strip()
+        if not cleaned:
+            return None
+        with self._clip_lock:
+            entries = load_clips()
+            if entries and entries[0]["text"] == cleaned:
+                return entries
+            entries.insert(
+                0,
+                {
+                    "id": secrets.token_hex(6),
+                    "text": cleaned,
+                    "at": int(time.time()),
+                },
+            )
+            entries = entries[:MAX_CLIPS]
+            save_clips(entries)
+            return entries
+
+    def delete_clip(self, clip_id):
+        with self._clip_lock:
+            entries = [item for item in load_clips() if item["id"] != clip_id]
+            save_clips(entries)
+            return entries
+
+    def clear_clips(self):
+        with self._clip_lock:
+            save_clips([])
 
     def pair_request(self, secret, name):
         """Add a pending request. Returns (status, created)."""
@@ -2446,6 +2652,18 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "activity": load_activity()})
             return
 
+        if path == "/system-info":
+            if not self._require_auth():
+                return
+            self._send_json(200, system_info())
+            return
+
+        if path == "/clipboard":
+            if not self._require_auth():
+                return
+            self._send_json(200, {"ok": True, "clips": load_clips()})
+            return
+
         if path == "/pair/status":
             status = self.server.device_status(self._supplied_token())
             self._send_json(200, {"ok": True, "status": status})
@@ -2532,6 +2750,8 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         is_scripts = path in ("/scripts", "/scripts/delete")
         is_layout = path == "/layout"
         is_activity = path == "/activity/clear"
+        is_clip = path in ("/clipboard", "/clipboard/delete")
+        is_clip_clear = path == "/clipboard/clear"
         is_shot = path in (
             "/screenshot/copy",
             "/screenshot/save",
@@ -2545,6 +2765,8 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             and not is_scripts
             and not is_layout
             and not is_activity
+            and not is_clip
+            and not is_clip_clear
             and not is_shot
             and path != "/pair/request"
             and not is_pair_admin
@@ -2603,7 +2825,18 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "message": "Activity history cleared."})
             return
 
+        if is_clip_clear:
+            if not self._require_admin():
+                return
+            self.server.clear_clips()
+            self._send_json(200, {"ok": True, "message": "Clip list cleared."})
+            return
+
         if not self._require_auth():
+            return
+
+        if is_clip:
+            self._handle_clipboard_post(path, raw)
             return
 
         if is_scene:
@@ -2842,6 +3075,26 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             return None, "Body must be a JSON object."
         return payload, None
+
+    def _handle_clipboard_post(self, path, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        if path == "/clipboard/delete":
+            clip_id = clip(str(payload.get("id") or ""), 40)
+            clips = self.server.delete_clip(clip_id)
+            self._send_json(
+                200, {"ok": True, "clips": clips, "message": "Clip deleted."}
+            )
+            return
+        clips = self.server.add_clip(payload.get("text"))
+        if clips is None:
+            self._send_json(400, {"ok": False, "message": "Nothing to save."})
+            return
+        self._send_json(
+            200, {"ok": True, "clips": clips, "message": "Saved to the clip list."}
+        )
 
     def _handle_custom_post(self, path, raw):
         payload, error = self._parse_json_object(raw)

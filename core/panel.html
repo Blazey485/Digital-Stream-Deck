@@ -789,6 +789,27 @@
   .range-value { display: block; margin-bottom: 8px; color: var(--accent); font-size: 22px; font-weight: 750; }
   .range-input { width: 100%; accent-color: var(--accent); min-height: 34px; }
 
+  /* Find, System and Clipboard pages. */
+  .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+  .stat-card { border: 1px solid var(--line); border-radius: 15px; background: var(--surface-2); padding: 14px; }
+  .stat-label { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+  .stat-value { margin-top: 5px; font-size: 19px; font-weight: 780; line-height: 1.2; }
+  .stat-detail { margin-top: 3px; color: var(--muted); font-size: 11px; }
+  .stat-bar { height: 5px; margin-top: 9px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .stat-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .info-row:last-child { border-bottom: 0; }
+  .info-label { color: var(--muted); }
+  .info-value { text-align: right; font-weight: 650; overflow-wrap: anywhere; }
+  .find-button { width: 100%; min-height: 92px; margin-top: 10px; border: 0; border-radius: 18px; background: var(--accent); color: var(--on-accent); font-size: 18px; font-weight: 820; cursor: pointer; touch-action: manipulation; }
+  .find-button:active { transform: scale(.99); }
+  .clip-composer { width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
+  .clip-row { display: grid; grid-template-columns: 30px 1fr; gap: 4px 10px; align-items: start; }
+  .clip-body { min-width: 0; }
+  .clip-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; max-height: 5.2em; overflow: auto; }
+  .clip-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .clip-actions .btn { margin: 0; padding: 8px 12px; font-size: 12px; }
+
   /* Narrow portrait phones: reclaim horizontal space without shrinking
      touch targets below a comfortable size. */
   @media (max-width: 400px) {
@@ -1050,6 +1071,9 @@
   var SPECIAL_PAGES = [
     {id: '@scenes', label: 'Scenes', icon: '\u2728'},
     {id: '@sound', label: 'Sound', icon: '\U0001f50a'},
+    {id: '@find', label: 'Find', icon: '\U0001f514'},
+    {id: '@system', label: 'System', icon: '\U0001f5a5\ufe0e'},
+    {id: '@clipboard', label: 'Clips', icon: '\U0001f4cb'},
     {id: '@history', label: 'History', icon: '\U0001f552'},
     {id: '@guide', label: 'Guide', icon: '\u2753'}
   ];
@@ -1081,6 +1105,8 @@
     outputs: [],
     currentOutput: '',
     nowPlaying: null,
+    systemInfo: null,
+    clips: [],
     role: '',
     crypto: null,
     layout: {order: [], hidden: [], pinned: DEFAULT_PINNED.slice()},
@@ -2177,6 +2203,12 @@
       renderScenesPage();
     } else if (id === '@sound') {
       renderSoundPage();
+    } else if (id === '@find') {
+      renderFindPage();
+    } else if (id === '@system') {
+      renderSystemPage();
+    } else if (id === '@clipboard') {
+      renderClipboardPage();
     } else if (id === '@history') {
       renderHistoryPage();
     } else if (id === '@guide') {
@@ -2394,6 +2426,280 @@
     }
   }
 
+  function renderFindPage() {
+    clear(els.grid);
+    var ping = findAction('ping_mac');
+    var note = findAction('notify_mac');
+    var buttons = [];
+    if (note) {
+      buttons.push(pageButton('Write a note', 'ghost', function () {
+        runAction(note, this);
+      }));
+    }
+    els.grid.appendChild(pageHero(
+      'Locate', 'Find my Mac',
+      'Plays a short sound and pops a notification on the Mac. Nothing is unlocked or changed.',
+      buttons
+    ));
+    if (ping) {
+      var big = makeNode('button', 'find-button', '\U0001f514  Ping my Mac');
+      big.type = 'button';
+      big.setAttribute('aria-label', 'Ping my Mac');
+      big.addEventListener('click', function () { runAction(ping, big); });
+      els.grid.appendChild(big);
+    } else {
+      els.grid.appendChild(makeNode(
+        'div', 'page-card', 'The ping action is not available on this server.'
+      ));
+    }
+    var card = makeNode('div', 'guide-card');
+    card.appendChild(makeNode('h3', '', 'Good to know'));
+    var list = makeNode('ul');
+    [
+      'The sound repeats three times. If volume is muted, the notification still appears.',
+      'Write a note sends a short message to the Mac screen.',
+      'PhoneSide must still be running on the Mac and on the same Wi-Fi.'
+    ].forEach(function (text) { list.appendChild(makeNode('li', '', text)); });
+    card.appendChild(list);
+    els.grid.appendChild(card);
+  }
+
+  function fmtBytes(value) {
+    if (!value || value < 0) {
+      return 'Unknown';
+    }
+    if (value >= 1073741824) {
+      return (value / 1073741824).toFixed(1) + ' GB';
+    }
+    return Math.round(value / 1048576) + ' MB';
+  }
+
+  function fmtUptime(seconds) {
+    if (seconds === null || seconds === undefined || seconds < 0) {
+      return 'Unknown';
+    }
+    var minutes = Math.floor(seconds / 60);
+    var days = Math.floor(minutes / 1440);
+    var hours = Math.floor((minutes % 1440) / 60);
+    if (days) {
+      return days + 'd ' + hours + 'h';
+    }
+    var mins = minutes % 60;
+    return hours ? hours + 'h ' + mins + 'm' : mins + 'm';
+  }
+
+  function statCard(label, value, detail, percent) {
+    var card = makeNode('div', 'stat-card');
+    card.appendChild(makeNode('div', 'stat-label', label));
+    card.appendChild(makeNode('div', 'stat-value', value));
+    if (detail) {
+      card.appendChild(makeNode('div', 'stat-detail', detail));
+    }
+    if (typeof percent === 'number') {
+      var bar = makeNode('div', 'stat-bar');
+      var fill = makeNode('div', 'stat-fill');
+      fill.style.width = Math.max(0, Math.min(100, percent)) + '%';
+      bar.appendChild(fill);
+      card.appendChild(bar);
+    }
+    return card;
+  }
+
+  function infoRow(label, value) {
+    var row = makeNode('div', 'info-row');
+    row.appendChild(makeNode('span', 'info-label', label));
+    row.appendChild(makeNode('span', 'info-value', value || 'Unknown'));
+    return row;
+  }
+
+  async function renderSystemPage() {
+    clear(els.grid);
+    els.grid.appendChild(pageHero(
+      'At a glance', 'Mac system',
+      'Read-only numbers from this Mac. Tap Refresh for a new snapshot.',
+      [pageButton('Refresh', 'ghost', function () { renderSystemPage(); })]
+    ));
+    var target = state.group;
+    try {
+      var info = await api('/system-info');
+      if (state.group !== target) {
+        return;
+      }
+      state.systemInfo = info;
+      var load = Array.isArray(info.cpu_load) ? info.cpu_load.join(' / ') : '';
+      var grid = makeNode('div', 'stat-grid');
+      grid.appendChild(statCard(
+        'CPU', (info.cpu_percent || 0) + '%',
+        (info.cpu_cores || 0) + ' cores, load ' + load, info.cpu_percent
+      ));
+      grid.appendChild(statCard(
+        'Memory', fmtBytes(info.memory_used),
+        'of ' + fmtBytes(info.memory_total), info.memory_percent
+      ));
+      grid.appendChild(statCard(
+        'Disk free', fmtBytes(info.disk_free),
+        'of ' + fmtBytes(info.disk_total), info.disk_percent
+      ));
+      grid.appendChild(statCard(
+        'Uptime', fmtUptime(info.uptime_seconds), 'since last boot', null
+      ));
+      els.grid.appendChild(grid);
+
+      var details = makeNode('div', 'page-card');
+      details.appendChild(infoRow('macOS', info.macos));
+      details.appendChild(infoRow('Computer', info.computer));
+      details.appendChild(infoRow('LAN address', info.lan_ip));
+      details.appendChild(infoRow('Audio output', info.audio_output));
+      details.appendChild(infoRow(
+        'Battery',
+        typeof info.battery === 'number'
+          ? info.battery + '%' + (info.charging ? ' (charging)' : '')
+          : 'No battery'
+      ));
+      els.grid.appendChild(details);
+    } catch (err) {
+      if (state.group === target) {
+        els.grid.appendChild(makeNode(
+          'div', 'page-card',
+          'Could not read system info: ' + (err.message || 'unknown error')
+        ));
+      }
+    }
+  }
+
+  async function renderClipboardPage() {
+    clear(els.grid);
+    var buttons = [];
+    var show = findAction('clipboard_get');
+    if (show) {
+      buttons.push(pageButton('Show Mac clipboard', 'ghost', function () {
+        runAction(show, this);
+      }));
+    }
+    if (state.role === 'admin') {
+      buttons.push(pageButton('Clear list', 'danger', async function () {
+        var ok = await openDialog({
+          title: 'Clear clip list?',
+          message: 'Remove every saved clip from this Mac? This cannot be undone.',
+          ok: 'Clear',
+          danger: true
+        });
+        if (!ok) {
+          return;
+        }
+        try {
+          await api('/clipboard/clear', {method: 'POST', body: '{}'});
+          renderClipboardPage();
+          setStatus('ok', 'Clip list cleared.');
+        } catch (err) {
+          setStatus('err', err.message || 'Could not clear clips.');
+        }
+      }));
+    }
+    els.grid.appendChild(pageHero(
+      'Saved on the Mac', 'Clipboard list',
+      'Keep short notes here and copy them back with one tap. Stored privately on the Mac; do not save passwords or codes.',
+      buttons
+    ));
+
+    var composer = makeNode('div', 'page-card');
+    var textarea = makeNode('textarea', 'clip-composer');
+    textarea.id = 'clipComposer';
+    textarea.placeholder = 'Type or paste text to keep here';
+    textarea.setAttribute('aria-label', 'Text to save');
+    composer.appendChild(textarea);
+    var saveButton = pageButton('Save text', 'primary', async function () {
+      var text = textarea.value.trim();
+      if (!text) {
+        setStatus('err', 'Type something first.');
+        return;
+      }
+      saveButton.disabled = true;
+      try {
+        var data = await api('/clipboard', {
+          method: 'POST',
+          body: JSON.stringify({text: text})
+        });
+        setStatus(data.ok ? 'ok' : 'err', data.message || 'Clip saved.');
+        textarea.value = '';
+        renderClipboardPage();
+      } catch (err) {
+        setStatus('err', err.message || 'Could not save clip.');
+      } finally {
+        saveButton.disabled = false;
+      }
+    });
+    var composerActions = makeNode('div', 'clip-actions');
+    composerActions.appendChild(saveButton);
+    composer.appendChild(composerActions);
+    els.grid.appendChild(composer);
+
+    var target = state.group;
+    try {
+      var data = await api('/clipboard');
+      if (state.group !== target) {
+        return;
+      }
+      state.clips = Array.isArray(data.clips) ? data.clips : [];
+      if (!state.clips.length) {
+        els.grid.appendChild(makeNode(
+          'div', 'page-card', 'No clips yet. Save some text above.'
+        ));
+        return;
+      }
+      state.clips.forEach(function (item) {
+        var card = makeNode('div', 'page-card clip-row');
+        card.appendChild(makeNode('div', 'history-icon', '\U0001f4cb'));
+        var body = makeNode('div', 'clip-body');
+        body.appendChild(makeNode('div', 'clip-text', item.text || ''));
+        body.appendChild(makeNode(
+          'div', 'history-meta',
+          new Date((item.at || 0) * 1000).toLocaleString()
+        ));
+        var actions = makeNode('div', 'clip-actions');
+        actions.appendChild(pageButton('Copy to Mac', 'primary', async function () {
+          if (state.busy) {
+            return;
+          }
+          state.busy = true;
+          try {
+            var result = await api('/action/clipboard_set', {
+              method: 'POST',
+              body: JSON.stringify({text: item.text || ''})
+            });
+            setStatus(result.ok ? 'ok' : 'err', result.message || 'Clipboard updated.');
+          } catch (err) {
+            setStatus('err', err.message || 'Could not copy clip.');
+          } finally {
+            state.busy = false;
+          }
+        }));
+        actions.appendChild(pageButton('Delete', 'ghost', async function () {
+          try {
+            var result = await api('/clipboard/delete', {
+              method: 'POST',
+              body: JSON.stringify({id: item.id})
+            });
+            setStatus('ok', result.message || 'Clip deleted.');
+            renderClipboardPage();
+          } catch (err) {
+            setStatus('err', err.message || 'Could not delete clip.');
+          }
+        }));
+        body.appendChild(actions);
+        card.appendChild(body);
+        els.grid.appendChild(card);
+      });
+    } catch (err) {
+      if (state.group === target) {
+        els.grid.appendChild(makeNode(
+          'div', 'page-card',
+          'Could not load clips: ' + (err.message || 'unknown error')
+        ));
+      }
+    }
+  }
+
   async function renderHistoryPage() {
     clear(els.grid);
     var buttons = [];
@@ -2454,7 +2760,13 @@
     clear(els.grid);
     els.grid.appendChild(pageHero(
       'Start here', 'PhoneSide guide',
-      'A plain-language checklist for setting up and using the panel.'
+      'A plain-language checklist for setting up and using the panel.',
+      [pageButton('\U0001f514  Ping my Mac', 'primary', function () {
+        var ping = findAction('ping_mac');
+        if (ping) {
+          runAction(ping, this);
+        }
+      })]
     ));
 
     function card(title, bodyNode) {
@@ -2507,7 +2819,7 @@
       'Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.',
       'Tap i on any tile for notes, favorites, and hiding.',
       'Use Arrange to pin up to 12 buttons to the quick bar.',
-      'Use Scenes for one-tap routines, Sound for outputs, and History to see what ran.',
+      'Use Scenes for routines, Sound for outputs, Find to locate the Mac, System for a health check, and Clips for saved notes.',
       'Add the page to the phone Home Screen for a full-screen app-like layout.'
     ].forEach(function (text) { tipList.appendChild(makeNode('li', '', text)); });
     tips.appendChild(tipList);

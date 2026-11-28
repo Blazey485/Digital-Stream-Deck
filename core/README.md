@@ -153,14 +153,15 @@ Sleep**.
 
 ### Built-in actions
 
-Shipped `ACTIONS`: **40 buttons, five action tabs**. Restart server after
+Shipped `ACTIONS`: **42 buttons, five action tabs**. Restart server after
 editing `core/server.py`; reload page. Internal names in `GET /actions`.
 
 - **Apps (5):** VSCodium, Spotify, Discord, Firefox, Terminal (first installed
   Rex/kitty/Ghostty/iTerm/Terminal; no new session).
-- **System (19):** System Settings, Reload scripts, Lock, Wake, Unlock, Wi-Fi,
-  Bluetooth, Dark/light, Brightness up/down, Battery, My LAN IP, Screenshot,
-  Sleep, Empty trash, Eject disks, Privacy mode, Restart, Shut down.
+- **System (21):** System Settings, Reload scripts, Find my Mac, Note to Mac,
+  Lock, Wake, Unlock, Wi-Fi, Bluetooth, Dark/light, Brightness up/down,
+  Battery, My LAN IP, Screenshot, Sleep, Empty trash, Eject disks, Privacy
+  mode, Restart, Shut down.
 - **Spaces (3):** Previous, Next, Mission Control. Prev/next use built-in
   Move left/right a space (Ctrl+Left/Right default); enable in System Settings.
   No direct Desktop-N switching.
@@ -180,7 +181,7 @@ running afterward. **Empty trash** permanent. Actions run as your macOS user.
 
 ### Extra pages
 
-Four pages sit after the action tabs:
+Seven pages sit after the action tabs:
 
 - **Scenes:** whitelisted mini-routines defined in `core/server.py`. A scene may only
   call existing actions and never accepts commands from the phone. Built in:
@@ -188,14 +189,23 @@ Four pages sit after the action tabs:
   failed step; password/input steps are not allowed.
 - **Sound:** volume slider, next output, and a tap-to-switch list of exact audio
   output names. Needs `switchaudio-osx` (`brew install switchaudio-osx`).
+- **Find:** big **Ping my Mac** button plays a sound three times and shows a
+  notification. **Write a note** sends a short message (trimmed to 180 chars)
+  as one argv item to AppleScript. Nothing is unlocked or changed.
+- **System:** read-only CPU load, memory, disk, uptime, macOS version, computer
+  name, LAN IP, audio output, and battery. Cached for 10 seconds.
+- **Clips:** save short notes on the Mac (max 10, 2000 chars each) and copy any
+  of them back to the Mac clipboard with one tap. Stored in a private file;
+  **never put passwords or codes here**. Master token can clear the list.
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 - **Guide:** plain-language setup, no-Rex behavior, connection checklist, and
   everyday tips. Opens automatically on a phone that has never used PhoneSide.
 
 `GET /actions` includes `scenes`. `GET /now-playing` powers the Media card;
-`GET /audio-outputs` powers the Sound page. New phones get a fullscreen-ish
-Home Screen layout via the existing Apple mobile web-app meta tags.
+`GET /audio-outputs` powers Sound, `/system-info` powers System, and `/clipboard`
+powers Clips. New phones get a fullscreen-ish Home Screen layout via the existing
+Apple mobile web-app meta tags.
 
 ## Add your own buttons
 
@@ -260,7 +270,8 @@ layout don't.
 **Trusted LAN only; no HTTPS; don't port-forward.** Fixed argv, no shell from
 phone, no arbitrary file server. But trusted custom scripts/actions are **not
 sandboxed** and run as your macOS user. Keep `.state`, token, QR, screenshots,
-scripts private. Firewall/local-network allow server.
+saved clips, and scripts private. Clip notes are plain text on the Mac: never
+store passwords or codes there. Firewall/local-network allow server.
 
 ### Auth
 
@@ -290,7 +301,8 @@ scripts private. Firewall/local-network allow server.
 ### Runtime state
 
 `.state/`: `token`, `devices.json`, `custom-apps.json`, `layout.json`,
-`activity.json`, `panel-qr.png`, `screenshot.png`, `release-etag`; private.
+`activity.json`, `clipboard.json`, `panel-qr.png`, `screenshot.png`,
+`release-etag`; private.
 `.gitignore` also
 `.DS_Store`, `__pycache__`, `*.py[cod]`, `*.pyo`, `*.log`, `*.bak`,
 `PhoneSide.zip`. `screenshot.png` can be sensitive; delete. Scripts in
@@ -309,6 +321,11 @@ malformed 400; large 413; `OPTIONS` 405. Handled action results HTTP200 with
 | `GET` | `/status` | online, volume, muted, battery, charging |
 | `GET` | `/now-playing` | Spotify/Music track card (best effort) |
 | `GET` | `/audio-outputs` | current output + exact output names |
+| `GET` | `/system-info` | read-only CPU, memory, disk, uptime, IP, battery |
+| `GET` | `/clipboard` | saved phone clips (newest first) |
+| `POST` | `/clipboard` | `{text}` save clip, max 10 × 2000 chars |
+| `POST` | `/clipboard/delete` | `{id}` remove one clip |
+| `POST` | `/clipboard/clear` | **admin** clear all clips |
 | `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
 | `POST` | `/action/<name>` | `{text?}`; secret `enc`; run whitelisted |
 | `POST` | `/scene/<name>` | run a whitelisted scene; stops on first failure |
@@ -326,8 +343,8 @@ malformed 400; large 413; `OPTIONS` 405. Handled action results HTTP200 with
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | screenshot choices |
 
 `/pair/status` unknown/pending/approved; `/pair/request` `{secret,name}`;
-admin endpoints `POST`; scene, screenshot copy/save/delete, and activity clear
-use `POST` `{}`.
+admin endpoints `POST`; scene, screenshot copy/save/delete, activity clear, and
+clipboard clear use `POST` `{}`.
 
 ## Permissions
 
@@ -382,9 +399,10 @@ zsh scripts/make-release.sh [out.zip]
 ```
 
 Helpers in `scripts/`: `audio-output.sh`, `lan-ip.sh`, `media-control.sh`,
-`open-terminal.sh`, `privacy-mode.sh`, `screenshot.sh`, `set-clipboard.sh`,
-`space.sh`, `toggle-bluetooth.sh`, `toggle-wifi.sh`, `unlock.sh`, `launch.sh`,
-`update.sh`, `request-permissions.sh`, `build-launcher.sh`, `make-release.sh`,
+`notify-mac.sh`, `open-terminal.sh`, `ping-mac.sh`, `privacy-mode.sh`,
+`screenshot.sh`, `set-clipboard.sh`, `space.sh`, `toggle-bluetooth.sh`,
+`toggle-wifi.sh`, `unlock.sh`, `launch.sh`, `update.sh`,
+`request-permissions.sh`, `build-launcher.sh`, `make-release.sh`,
 `sign-and-notarize.sh`. No arbitrary script path from phone.
 
 ## Project files

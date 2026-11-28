@@ -109,8 +109,10 @@ Approved phones stay approved until you **Revoke** them.
   / high-contrast theme.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
 - Extra pages: **Scenes** runs one-tap routines, **Sound** switches audio outputs
-  by name and sets volume, **History** shows recent runs, and **?** opens the
-  Guide. New phones open the Guide automatically.
+  by name and sets volume, **Find** pings the Mac or sends a short note,
+  **System** shows CPU/memory/disk/uptime, **Clips** keeps short notes on the
+  Mac, **History** shows recent runs, and **?** opens the Guide. New phones open
+  the Guide automatically. Do not save passwords in Clips.
 
 ## 6. Stop or fix
 
