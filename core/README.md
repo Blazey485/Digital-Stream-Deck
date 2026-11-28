@@ -143,7 +143,7 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
   2.5s server cache. Media tab adds a now-playing card for Spotify/Music.
   Browser screen wake lock requested when supported.
 - Extra pages: **Home**, **Scenes**, **Sound**, **Find**, **System**, **Clips**,
-  **Stats**, **History**, **Guide**. Returning phones open Home; new phones open
+  **Stats**, **Backup**, **History**, **Guide**. Returning phones open Home; new phones open
   the Guide first; the `?` button reopens it. See [Extra pages](#extra-pages).
 - Confirm on Wi-Fi, Sleep, Empty trash, Privacy mode, Restart, Shut down;
   custom scripts can opt in. **⚙** admin only for master token. **+** apps,
@@ -182,7 +182,7 @@ running afterward. **Empty trash** permanent. Actions run as your macOS user.
 
 ### Extra pages
 
-Nine pages sit after the action tabs:
+Ten pages sit after the action tabs:
 
 - **Home:** clock, live status cards, your six pinned buttons, and one-tap links
   to Scenes, System, and Ping.
@@ -205,6 +205,11 @@ Nine pages sit after the action tabs:
   **never put passwords or codes here**. Master token can clear the list.
 - **Stats:** bar charts of most-used buttons and the last 7 days, computed from
   the activity log. Refresh button included.
+- **Backup:** every change to layout, apps, scenes, clips, or scripts writes a
+  private snapshot to `~/.phoneside/backup.json` and keeps the last 9 older
+  copies in `~/.phoneside/backups/`. Download a JSON file, import one, or restore
+  any earlier copy from the phone. The master token is required to restore.
+  Tokens, approved devices, and activity history are never backed up or changed.
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 - **Guide:** plain-language setup, no-Rex behavior, connection checklist, and
@@ -280,8 +285,9 @@ layout don't.
 phone, no arbitrary file server. Phone-made scenes only reference existing
 no-input, non-destructive buttons. But trusted custom scripts/actions are **not
 sandboxed** and run as your macOS user. Keep `.state`, token, QR, screenshots,
-saved clips, custom scenes, and scripts private. Clip notes are plain text on
-the Mac: never store passwords or codes there. Firewall/local-network allow server.
+saved clips, custom scenes, scripts, and backup files private. Clip notes are
+plain text on the Mac: never store passwords or codes there. Backups exclude the
+token and device approvals. Firewall/local-network allow server.
 
 ### Auth
 
@@ -312,7 +318,8 @@ the Mac: never store passwords or codes there. Firewall/local-network allow serv
 
 `.state/`: `token`, `devices.json`, `custom-apps.json`, `layout.json`,
 `activity.json`, `clipboard.json`, `custom-scenes.json`, `panel-qr.png`, `screenshot.png`,
-`release-etag`; private.
+`release-etag`; private. Automatic backups live in `~/.phoneside/backup.json`
+and `~/.phoneside/backups/` beside the scripts, untouched by app updates.
 `.gitignore` also
 `.DS_Store`, `__pycache__`, `*.py[cod]`, `*.pyo`, `*.log`, `*.bak`,
 `PhoneSide.zip`. `screenshot.png` can be sensitive; delete. Scripts in
@@ -336,6 +343,8 @@ malformed 400; large 413; `OPTIONS` 405. Handled action results HTTP200 with
 | `POST` | `/clipboard` | `{text}` save clip, max 10 × 2000 chars |
 | `POST` | `/clipboard/delete` | `{id}` remove one clip |
 | `POST` | `/clipboard/clear` | **admin** clear all clips |
+| `GET` | `/backup` | current backup, timestamp, and older snapshots |
+| `POST` | `/backup/restore` | **admin** restore `{source:"auto"\|"history",name?}` or `{backup:{...}}` |
 | `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
 | `POST` | `/action/<name>` | `{text?}`; secret `enc`; run whitelisted |
 | `POST` | `/scene/<name>` | run a whitelisted scene; stops on first failure |

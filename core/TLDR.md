@@ -112,9 +112,10 @@ Approved phones stay approved until you **Revoke** them.
   routines (or builds new ones from safe buttons), **Sound** switches audio
   outputs by name and sets volume, **Find** pings the Mac or sends a short note,
   **System** shows CPU/memory/disk/uptime, **Clips** keeps short notes on the
-  Mac, **Stats** charts your most-used buttons, **History** shows recent runs,
-  and **?** opens the Guide. New phones open the Guide automatically; after that
-  Home is the landing page. Do not save passwords in Clips.
+  Mac, **Stats** charts your most-used buttons, **Backup** saves a private copy
+  after every change and can restore something you deleted, **History** shows
+  recent runs, and **?** opens the Guide. New phones open the Guide automatically;
+  after that Home is the landing page. Do not save passwords in Clips.
 
 ## 6. Stop or fix
 

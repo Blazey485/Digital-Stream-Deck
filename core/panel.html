@@ -889,6 +889,11 @@
   .edit-input { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; }
   .step-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 6px 8px 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 650; cursor: pointer; touch-action: manipulation; }
   .step-chip.on { border-color: var(--accent); color: var(--accent); background: var(--surface-hover); }
+  .hidden-file { display: none; }
+  .backup-line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-faint); font-size: 13px; }
+  .backup-line:last-child { border-bottom: 0; }
+  .backup-line span:last-child { color: var(--muted); font-weight: 700; }
+  .backup-line .btn { margin: 0; padding: 7px 11px; font-size: 12px; }
 
   /* Narrow portrait phones: reclaim horizontal space without shrinking
      touch targets below a comfortable size. */
@@ -1163,6 +1168,7 @@
     {id: '@system', label: 'System', icon: '\U0001f5a5\ufe0e'},
     {id: '@clipboard', label: 'Clips', icon: '\U0001f4cb'},
     {id: '@stats', label: 'Stats', icon: '\U0001f4ca'},
+    {id: '@backup', label: 'Backup', icon: '\U0001f4be'},
     {id: '@history', label: 'History', icon: '\U0001f552'},
     {id: '@guide', label: 'Guide', icon: '\u2753'}
   ];
@@ -2305,6 +2311,8 @@
       renderClipboardPage();
     } else if (id === '@stats') {
       renderStatsPage();
+    } else if (id === '@backup') {
+      renderBackupPage();
     } else if (id === '@history') {
       renderHistoryPage();
     } else if (id === '@guide') {
@@ -3139,6 +3147,178 @@
     }
   }
 
+  async function renderBackupPage() {
+    els.grid.appendChild(pageHero(
+      'Safe copy', 'Backup & restore',
+      'Your buttons, scenes, clips, and scripts are saved on this Mac every time they change.',
+      [pageButton('Refresh', 'ghost', function () { renderBackupPage(); })]
+    ));
+    var target = state.group;
+    try {
+      var data = await api('/backup');
+      if (state.group !== target) {
+        return;
+      }
+      var backup = data.backup || {};
+      var scripts = Array.isArray(backup.scripts) ? backup.scripts.length : 0;
+      var apps = backup.custom_apps && typeof backup.custom_apps === 'object'
+        ? Object.keys(backup.custom_apps).length : 0;
+      var scenes = Array.isArray(backup.custom_scenes) ? backup.custom_scenes.length : 0;
+      var clips = Array.isArray(backup.clips) ? backup.clips.length : 0;
+
+      var info = makeNode('div', 'page-card');
+      info.appendChild(makeNode('h3', '', 'Automatic backup on this Mac'));
+      var saved = data.auto_at
+        ? new Date(data.auto_at * 1000).toLocaleString() : 'Not saved yet';
+      info.appendChild(backupLine('Last saved', saved));
+      info.appendChild(backupLine('Saved buttons', scripts + ' scripts, ' + apps + ' apps'));
+      info.appendChild(backupLine('Saved extras', scenes + ' scenes, ' + clips + ' clips'));
+      var snaps = Array.isArray(data.snapshots) ? data.snapshots : [];
+      info.appendChild(backupLine(
+        'Older copies', snaps.length + ' saved' + (snaps.length === 1 ? '' : 's')
+      ));
+      info.appendChild(makeNode(
+        'div', 'bar-count',
+        'Stored privately in ~/.phoneside/. App updates never touch it.'
+      ));
+      els.grid.appendChild(info);
+
+      var tools = makeNode('div', 'page-card');
+      tools.appendChild(makeNode('h3', '', 'Keep a copy'));
+      var note = makeNode('div', 'bar-count');
+      note.textContent = 'Download a file you can keep somewhere safe.';
+      tools.appendChild(note);
+      var download = makeNode('div', 'clip-actions');
+      download.appendChild(pageButton('Download backup', 'primary', async function () {
+        try {
+          var fresh = await api('/backup');
+          var blob = new Blob([JSON.stringify(fresh.backup, null, 2)], {
+            type: 'application/json'
+          });
+          var url = URL.createObjectURL(blob);
+          var link = document.createElement('a');
+          link.href = url;
+          link.download = 'phoneside-backup-'
+            + new Date().toISOString().slice(0, 10) + '.json';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+          setStatus('ok', 'Backup downloaded.');
+        } catch (err) {
+          setStatus('err', err.message || 'Could not download backup.');
+        }
+      }));
+      tools.appendChild(download);
+      tools.appendChild(makeNode('h3', '', 'Bring it back'));
+      tools.appendChild(makeNode(
+        'div', 'bar-count',
+        'Restoring replaces these lists on the Mac. Your token, approved devices, and history are not changed.'
+      ));
+      var restore = makeNode('div', 'clip-actions');
+      if (state.role === 'admin') {
+        restore.appendChild(pageButton('Restore auto backup', 'ghost', async function () {
+          await restoreBackup({source: 'auto'}, 'Restore the automatic backup?');
+        }));
+        var fileInput = makeNode('input', 'hidden-file');
+        fileInput.type = 'file';
+        fileInput.accept = '.json,application/json';
+        fileInput.setAttribute('aria-label', 'Backup file to import');
+        fileInput.addEventListener('change', async function () {
+          var file = fileInput.files && fileInput.files[0];
+          if (!file) {
+            return;
+          }
+          try {
+            var text = await file.text();
+            var parsed = JSON.parse(text);
+            await restoreBackup(
+              {backup: parsed},
+              'Import "' + file.name + '" and replace your saved items?'
+            );
+          } catch (err) {
+            setStatus(
+              'err',
+              err.status ? (err.message || 'Could not import file.')
+                : 'That file is not valid JSON.'
+            );
+          } finally {
+            fileInput.value = '';
+          }
+        });
+        tools.appendChild(fileInput);
+        restore.appendChild(pageButton('Import file', 'primary', function () {
+          fileInput.click();
+        }));
+      } else {
+        restore.appendChild(makeNode(
+          'div', 'bar-count', 'Use the master-token device to restore.'
+        ));
+      }
+      tools.appendChild(restore);
+      els.grid.appendChild(tools);
+
+      if (state.role === 'admin' && snaps.length) {
+        var history = makeNode('div', 'page-card');
+        history.appendChild(makeNode('h3', '', 'Earlier copies'));
+        history.appendChild(makeNode(
+          'div', 'bar-count',
+          'Pick the moment just before you deleted something.'
+        ));
+        snaps.forEach(function (snap) {
+          var row = makeNode('div', 'backup-line');
+          row.appendChild(makeNode(
+            'span', '', new Date(snap.at * 1000).toLocaleString()
+          ));
+          row.appendChild(pageButton('Restore', 'ghost', function () {
+            restoreBackup(
+              {source: 'history', name: snap.name},
+              'Restore the copy from ' + new Date(snap.at * 1000).toLocaleString() + '?'
+            );
+          }));
+          history.appendChild(row);
+        });
+        els.grid.appendChild(history);
+      }
+    } catch (err) {
+      if (state.group === target) {
+        els.grid.appendChild(makeNode(
+          'div', 'page-card',
+          'Could not load backup info: ' + (err.message || 'unknown error')
+        ));
+      }
+    }
+  }
+
+  function backupLine(label, value) {
+    var line = makeNode('div', 'backup-line');
+    line.appendChild(makeNode('span', '', label));
+    line.appendChild(makeNode('span', '', value || '--'));
+    return line;
+  }
+
+  async function restoreBackup(payload, message) {
+    var yes = await openDialog({
+      title: 'Restore backup?',
+      message: message + '\n\nAny changes made since that backup will be replaced.',
+      ok: 'Restore',
+      danger: true
+    });
+    if (!yes) {
+      return;
+    }
+    try {
+      var data = await api('/backup/restore', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      setStatus('ok', data.message || 'Backup restored.');
+      await loadActions();
+    } catch (err) {
+      setStatus('err', err.message || 'Could not restore backup.');
+    }
+  }
+
   async function renderHistoryPage() {
     clear(els.grid);
     var buttons = [];
@@ -3258,7 +3438,7 @@
       'Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.',
       'Tap i on any tile for notes, favorites, and hiding.',
       'Use Arrange to pin up to 12 buttons to the quick bar.',
-      'Home shows the clock and quick buttons. Scenes can now be built on the phone; Stats shows your most-used buttons. Sound, Find, System, and Clips are one tap away.',
+      'Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.',
       'Add the page to the phone Home Screen for a full-screen app-like layout.'
     ].forEach(function (text) { tipList.appendChild(makeNode('li', '', text)); });
     tips.appendChild(tipList);

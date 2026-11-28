@@ -50,8 +50,14 @@ ACTIVITY_FILE = STATE_DIR / "activity.json"
 CLIPBOARD_FILE = STATE_DIR / "clipboard.json"
 CUSTOM_SCENES_FILE = STATE_DIR / "custom-scenes.json"
 # User-owned scripts live outside the app so updates never overwrite them.
-SCRIPT_DIR = Path.home() / ".phoneside" / "scripts"
+PHONESIDE_HOME = Path.home() / ".phoneside"
+SCRIPT_DIR = PHONESIDE_HOME / "scripts"
 SCRIPT_CONFIG = SCRIPT_DIR / "config.json"
+# Automatic snapshots live beside the scripts, also safe from app updates.
+BACKUP_FILE = PHONESIDE_HOME / "backup.json"
+BACKUP_HISTORY_DIR = PHONESIDE_HOME / "backups"
+BACKUP_FORMAT = "phoneside-backup-v1"
+BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
 DEFAULT_PINNED = [
@@ -81,12 +87,16 @@ MAX_CUSTOM_ICON_CHARS = 16
 DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 128 * 1024
+MAX_BACKUP_BODY_BYTES = 2 * 1024 * 1024
 MAX_TEXT_CHARS = 4000
 MAX_ACTIVITY_ENTRIES = 100
 MAX_CLIPS = 10
 MAX_CLIP_CHARS = 2000
 MAX_CUSTOM_SCENES = 12
 MAX_SCENE_STEPS = 8
+MAX_BACKUP_SCRIPTS = 30
+MAX_BACKUP_HISTORY = 9
+BACKUP_NAME_RE = re.compile(r"\d{20}\.json")
 # Phone-made scenes may only chain safe, no-input buttons.
 CUSTOM_SCENE_DENY = {"sleep", "restart", "shutdown", "empty_trash", "reload_scripts"}
 # Scripts are small on purpose; the HTTP body also has to fit MAX_BODY_BYTES
@@ -1572,6 +1582,187 @@ def all_scenes():
     return scenes
 
 
+def backup_payload():
+    """User-created content only. Never includes the token, approvals, or log."""
+    scripts = []
+    for item in list_scripts():
+        meta = {}
+        for key in BACKUP_META_KEYS:
+            if key in item:
+                meta[key] = item[key]
+        scripts.append(
+            {"filename": item["name"], "content": item["content"], "meta": meta}
+        )
+    return {
+        "format": BACKUP_FORMAT,
+        "saved_at": int(time.time()),
+        "layout": load_layout(),
+        "custom_apps": load_custom_apps(),
+        "custom_scenes": load_custom_scenes(),
+        "clips": load_clips(),
+        "scripts": scripts,
+    }
+
+
+def _write_private_json(path, payload):
+    PHONESIDE_HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(PHONESIDE_HOME, 0o700)
+    except OSError:
+        pass
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def prune_backup_history():
+    """Keep the newest few snapshots, oldest first by timestamp filename."""
+    try:
+        names = sorted(
+            path.name for path in BACKUP_HISTORY_DIR.iterdir()
+            if path.is_file() and BACKUP_NAME_RE.fullmatch(path.name)
+        )
+    except OSError:
+        return
+    for name in names[:-MAX_BACKUP_HISTORY]:
+        try:
+            (BACKUP_HISTORY_DIR / name).unlink()
+        except OSError:
+            pass
+
+
+def write_auto_backup():
+    """Snapshot content on every change, keeping a short restore history."""
+    payload = backup_payload()
+    try:
+        if BACKUP_FILE.exists():
+            raw = BACKUP_FILE.read_text(encoding="utf-8")
+            BACKUP_HISTORY_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                os.chmod(BACKUP_HISTORY_DIR, 0o700)
+            except OSError:
+                pass
+            path = BACKUP_HISTORY_DIR / ("%020d.json" % time.time_ns())
+            path.write_text(raw, encoding="utf-8")
+            os.chmod(path, 0o600)
+    except (OSError, ValueError, TypeError):
+        pass
+    _write_private_json(BACKUP_FILE, payload)
+    prune_backup_history()
+    return payload["saved_at"]
+
+
+def normalize_backup_payload(payload):
+    """Validate imported data strictly. Returns (clean, error)."""
+    if not isinstance(payload, dict) or payload.get("format") != BACKUP_FORMAT:
+        return None, "That file is not a PhoneSide backup."
+    required = ("layout", "custom_apps", "custom_scenes", "clips", "scripts")
+    if any(key not in payload for key in required):
+        return None, "That backup file is incomplete."
+    clean = {
+        "layout": {}, "custom_apps": {}, "custom_scenes": [], "clips": [], "scripts": []
+    }
+    layout = payload.get("layout")
+    if isinstance(layout, dict):
+        for key in ("order", "hidden", "pinned"):
+            values = layout.get(key)
+            if isinstance(values, list):
+                clean["layout"][key] = [
+                    value[:80] for value in values if isinstance(value, str)
+                ]
+    apps = payload.get("custom_apps")
+    if isinstance(apps, dict):
+        for app_id, entry in apps.items():
+            if not isinstance(app_id, str) or not app_id.startswith(CUSTOM_ID_PREFIX):
+                continue
+            normalized = normalize_custom_entry(entry, verify_app=False)
+            if normalized:
+                clean["custom_apps"][app_id] = normalized
+    scenes = payload.get("custom_scenes")
+    if isinstance(scenes, list):
+        clean["custom_scenes"] = [
+            entry for entry in scenes[:MAX_CUSTOM_SCENES] if isinstance(entry, dict)
+        ]
+    clips_data = payload.get("clips")
+    if isinstance(clips_data, list):
+        for item in clips_data[:MAX_CLIPS]:
+            if not isinstance(item, dict):
+                continue
+            text = clip(str(item.get("text") or ""), MAX_CLIP_CHARS).strip()
+            if not text:
+                continue
+            try:
+                at = int(item.get("at") or 0)
+            except (TypeError, ValueError):
+                at = 0
+            clean["clips"].append(
+                {
+                    "id": clip(str(item.get("id") or secrets.token_hex(6)), 40),
+                    "text": text,
+                    "at": at,
+                }
+            )
+    scripts = payload.get("scripts")
+    if isinstance(scripts, list):
+        seen = set()
+        for item in scripts[:MAX_BACKUP_SCRIPTS]:
+            if not isinstance(item, dict):
+                continue
+            filename, content = item.get("filename"), item.get("content")
+            if not valid_script_filename(filename) or filename in seen:
+                continue
+            if not isinstance(content, str):
+                continue
+            if len(content.encode("utf-8", "ignore")) > MAX_SCRIPT_BYTES:
+                continue
+            seen.add(filename)
+            clean["scripts"].append(
+                {
+                    "filename": filename,
+                    "content": content,
+                    "meta": item.get("meta") if isinstance(item.get("meta"), dict) else {},
+                }
+            )
+    return clean, None
+
+
+def read_auto_backup(name=None):
+    """Read and validate an on-Mac snapshot for restore."""
+    if name is not None:
+        if not isinstance(name, str) or not BACKUP_NAME_RE.fullmatch(name):
+            return None
+        path = BACKUP_HISTORY_DIR / name
+    else:
+        path = BACKUP_FILE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    clean, error = normalize_backup_payload(data)
+    return clean if not error else None
+
+
+def list_auto_backups():
+    """Available history snapshots, newest first, with Unix timestamps."""
+    result = []
+    try:
+        paths = [
+            path for path in BACKUP_HISTORY_DIR.iterdir()
+            if path.is_file() and BACKUP_NAME_RE.fullmatch(path.name)
+        ]
+    except OSError:
+        return result
+    for path in sorted(paths, key=lambda item: item.name, reverse=True):
+        result.append(
+            {"name": path.name, "at": int(path.name[:-5]) // 1000000000}
+        )
+    return result[:MAX_BACKUP_HISTORY]
+
+
 def sanitize_custom_scene(payload, actions):
     """Validate a phone-made scene. Returns (entry, error), never a shell path."""
     if not isinstance(payload, dict):
@@ -2241,11 +2432,17 @@ class PhoneSideServer(ThreadingHTTPServer):
         self._activity_lock = threading.Lock()
         self._clip_lock = threading.Lock()
         self._scene_lock = threading.Lock()
+        self._backup_lock = threading.Lock()
         self._script_sig = script_signature()
         self._failures = {}
         self._pair_requests = {}
         self._auth_nonces = {}
         ThreadingHTTPServer.__init__(self, address, PhoneSideHandler)
+        if not BACKUP_FILE.exists():
+            try:
+                write_auto_backup()
+            except (OSError, ValueError, TypeError):
+                pass
 
     def auth_nonce_ok(self, token, when, nonce):
         """Accept a token/nonce pair only once and only within the time window."""
@@ -2367,6 +2564,68 @@ class PhoneSideServer(ThreadingHTTPServer):
             save_custom_scenes(
                 [x for x in load_custom_scenes() if x["name"] != name]
             )
+
+    def snapshot_backup(self):
+        """Save a fresh private snapshot after user content changes."""
+        with self._backup_lock:
+            return write_auto_backup()
+
+    def restore_backup(self, clean):
+        """Replace user-created content with a validated backup."""
+        with self._backup_lock:
+            keep = {item["filename"] for item in clean["scripts"]}
+            try:
+                for path in SCRIPT_DIR.iterdir():
+                    if path.name not in keep and valid_script_filename(path.name):
+                        path.unlink()
+            except OSError:
+                pass
+            config = {}
+            for item in clean["scripts"]:
+                save_script_file(item["filename"], item["content"])
+                config[item["filename"]] = clean_script_meta(item["meta"])
+            save_script_config(config)
+
+            save_custom_apps(clean["custom_apps"])
+            self.custom_apps = dict(clean["custom_apps"])
+            with self._script_lock:
+                base = {
+                    name: spec
+                    for name, spec in self.base_actions.items()
+                    if not name.startswith("script_")
+                }
+                base.update(load_custom_scripts())
+                self.base_actions = base
+                self._script_sig = script_signature()
+                self.actions, self.groups = self.build_actions(self.custom_apps)
+
+            scenes = []
+            for entry in clean["custom_scenes"]:
+                scene, problem = sanitize_custom_scene(entry, self.actions)
+                if scene:
+                    scenes.append(scene)
+            save_custom_scenes(scenes)
+            save_clips(clean["clips"])
+
+            known = set(merge_custom_actions(self.base_actions, self.custom_apps))
+            layout = normalize_layout(clean["layout"], known)
+            with self._layout_lock:
+                self.layout = layout
+                new_actions, new_groups = self.build_actions(self.custom_apps)
+                save_layout(layout)
+                self.actions, self.groups = new_actions, new_groups
+
+            # Snapshot the restored state; the old state stays as "previous".
+            try:
+                write_auto_backup()
+            except (OSError, ValueError, TypeError):
+                pass
+            return {
+                "scripts": len(clean["scripts"]),
+                "apps": len(clean["custom_apps"]),
+                "scenes": len(scenes),
+                "clips": len(clean["clips"]),
+            }
 
     def pair_request(self, secret, name):
         """Add a pending request. Returns (status, created)."""
@@ -2805,6 +3064,25 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "clips": load_clips()})
             return
 
+        if path == "/backup":
+            if not self._require_auth():
+                return
+            try:
+                auto_at = int(BACKUP_FILE.stat().st_mtime)
+            except OSError:
+                auto_at = 0
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "backup": backup_payload(),
+                    "auto_at": auto_at,
+                    "snapshots": list_auto_backups(),
+                    "role": self._auth_level(),
+                },
+            )
+            return
+
         if path == "/pair/status":
             status = self.server.device_status(self._supplied_token())
             self._send_json(200, {"ok": True, "status": status})
@@ -2890,6 +3168,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         is_activity = path == "/activity/clear"
         is_clip = path in ("/clipboard", "/clipboard/delete")
         is_clip_clear = path == "/clipboard/clear"
+        is_backup = path == "/backup/restore"
         is_shot = path in (
             "/screenshot/copy",
             "/screenshot/save",
@@ -2905,6 +3184,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             and not is_activity
             and not is_clip
             and not is_clip_clear
+            and not is_backup
             and not is_shot
             and path != "/pair/request"
             and not is_pair_admin
@@ -2938,7 +3218,8 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             )
             return
 
-        if length < 0 or length > MAX_BODY_BYTES:
+        body_limit = MAX_BACKUP_BODY_BYTES if is_backup else MAX_BODY_BYTES
+        if length < 0 or length > body_limit:
             self._send_json(
                 413, {"ok": False, "message": "Request body too large."}, close=True
             )
@@ -2967,7 +3248,14 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             self.server.clear_clips()
+            self._snapshot_backup()
             self._send_json(200, {"ok": True, "message": "Clip list cleared."})
+            return
+
+        if is_backup:
+            if not self._require_admin():
+                return
+            self._handle_backup_post(raw)
             return
 
         if not self._require_auth():
@@ -3085,6 +3373,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"ok": False, "message": problem})
                     return
                 count = self.server.save_custom_scene(entry)
+                self._snapshot_backup()
                 self._send_json(
                     200,
                     {
@@ -3103,6 +3392,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                 )
                 return
             self.server.delete_custom_scene(name)
+            self._snapshot_backup()
             self._send_json(200, {"ok": True, "message": "Scene deleted."})
             return
 
@@ -3246,6 +3536,53 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             return None, "Body must be a JSON object."
         return payload, None
 
+    def _snapshot_backup(self):
+        """Auto-save after a change; a backup failure never fails the action."""
+        try:
+            self.server.snapshot_backup()
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def _handle_backup_post(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        source = payload.get("source")
+        if source in ("auto", "history", "previous"):
+            name = payload.get("name") if source == "history" else None
+            if source == "previous":
+                snapshots = list_auto_backups()
+                name = snapshots[0]["name"] if snapshots else None
+            data = read_auto_backup(name)
+            if data is None:
+                self._send_json(
+                    404, {"ok": False, "message": "No automatic backup found."}
+                )
+                return
+        else:
+            data, problem = normalize_backup_payload(payload.get("backup"))
+            if problem:
+                self._send_json(400, {"ok": False, "message": problem})
+                return
+        try:
+            restored = self.server.restore_backup(data)
+        except (OSError, ValueError, TypeError) as exc:
+            self._send_json(
+                500,
+                {"ok": False, "message": "Could not restore the backup: %s" % exc},
+            )
+            return
+        self._log("%s restored a backup" % self._client_ip())
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "message": "Backup restored.",
+                "restored": restored,
+            },
+        )
+
     def _handle_clipboard_post(self, path, raw):
         payload, error = self._parse_json_object(raw)
         if error:
@@ -3254,6 +3591,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         if path == "/clipboard/delete":
             clip_id = clip(str(payload.get("id") or ""), 40)
             clips = self.server.delete_clip(clip_id)
+            self._snapshot_backup()
             self._send_json(
                 200, {"ok": True, "clips": clips, "message": "Clip deleted."}
             )
@@ -3262,6 +3600,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         if clips is None:
             self._send_json(400, {"ok": False, "message": "Nothing to save."})
             return
+        self._snapshot_backup()
         self._send_json(
             200, {"ok": True, "clips": clips, "message": "Saved to the clip list."}
         )
@@ -3334,6 +3673,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             )
             return
 
+        self._snapshot_backup()
         self._log("%s saved script %s" % (self._client_ip(), filename))
         item = script_meta_for(filename, meta)
         item.update({"name": filename, "content": content})
@@ -3370,6 +3710,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             )
             return
 
+        self._snapshot_backup()
         self._log("%s removed script %s" % (self._client_ip(), filename))
         self._send_json(200, {"ok": True, "message": "Removed %s." % filename})
 
@@ -3417,6 +3758,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self.server.actions = new_actions
             self.server.groups = new_groups
 
+        self._snapshot_backup()
         self._log("%s added custom app %s" % (self._client_ip(), app_id))
         response = dict(app_id=app_id, **entry)
         response["ok"] = True
@@ -3452,6 +3794,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self.server.actions = new_actions
             self.server.groups = new_groups
 
+        self._snapshot_backup()
         self._log("%s removed custom app %s" % (self._client_ip(), app_id))
         self._send_json(200, {"ok": True, "message": "Removed the app."})
 
@@ -3468,6 +3811,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                 {"ok": False, "message": "Could not save the layout: %s" % exc},
             )
             return
+        self._snapshot_backup()
         self._log("%s saved the layout" % self._client_ip())
         self._send_json(
             200,
