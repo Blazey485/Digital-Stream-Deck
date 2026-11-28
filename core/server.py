@@ -398,11 +398,16 @@ ACTIONS = {
         "label": "Unlock Mac",
         "group": "System",
         "icon": "\U0001f513",
+        "note": (
+            "Only use Unlock on a secure, trusted Wi-Fi network. Only approve "
+            "phones and networks you trust."
+        ),
         "cmd": ["/bin/zsh", "{app}/scripts/unlock.sh"],
         "confirm": True,
         "confirm_text": (
-            "Type your Mac login password to unlock it. The password is sent "
-            "over this LAN connection and is never saved. It is refused if the "
+            "Type your Mac login password to unlock it. Only use this on a "
+            "secure, trusted Wi-Fi network. The password is encrypted, sent "
+            "over this LAN connection, and never saved. It is refused if the "
             "Mac is already unlocked."
         ),
         "confirm_ok": "Unlock",

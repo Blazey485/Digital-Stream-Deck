@@ -188,7 +188,8 @@ Details: **Send note** is a normal notification, so Focus/Do Not Disturb can hid
 it unless Script Editor is allowed. **Force note** uses a dialog instead: it shows
 even during Focus, briefly takes focus, and closes after 10 seconds. **Wake** does
 not bypass lock. **Unlock** one-time masked login password, encrypted,
-Accessibility, only if locked, never saved. **Screenshot** staged
+Accessibility, only if locked, never saved. **Use Unlock only on a secure,
+trusted Wi-Fi network.** **Screenshot** staged
 PNG, not Desktop; choose Mac clipboard, Downloads, phone, Delete; Screen
 Recording. **Wi-Fi** remote-safe ~45s restore if no wired fallback; **Quiet + lock**
 keeps Wi-Fi on. **Sleep** unreachable until wake; **Restart/Shut down** server not

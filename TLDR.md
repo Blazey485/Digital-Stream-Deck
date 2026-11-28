@@ -97,7 +97,8 @@ Approved phones stay approved until you **Revoke** them.
 - **Wake Mac** turns on the display without bypassing the lock screen.
   **Unlock Mac** asks for your login password once, encrypts it in the browser,
   and types it at the lock screen. It is never saved and is refused if already
-  unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password.
+  unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password. **Only use
+  Unlock on a secure, trusted Wi-Fi network.**
 - **Previous / Next space** and **Mission Control** are on the Spaces tab, and
   can be pinned to the quick bar from their **i** badges.
 - **Lock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar by default.
