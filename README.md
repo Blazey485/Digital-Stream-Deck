@@ -23,6 +23,7 @@ No phone app. No cloud service. No third-party Python packages.
 - [Requirements](#requirements)
   - [Install all dependencies](#install-all-dependencies)
 - [Quick start](#quick-start)
+- [Updating PhoneSide](#updating-phoneside)
 - [Phone setup](#phone-setup)
 - [Pairing devices](#pairing-devices)
 
@@ -223,6 +224,31 @@ written to `.state/panel-qr.png` when `qrencode` is available.
 
 > The URL, token, and QR code are secrets. Anyone who has them can run the
 > whitelisted actions on the Mac.
+
+---
+
+## Updating PhoneSide
+
+When `PhoneSide.app` or `start.command` starts the server, it first checks the
+Git remote and fast-forwards the checkout if new commits are available. The Rex
+tab shows a line like `PhoneSide updated: 1234567 Short description`.
+
+The check is deliberately conservative:
+
+- If you edited a tracked file (for example your own `ACTIONS` in `server.py`),
+  the update is skipped so your changes are never overwritten. Commit, stash,
+  or discard them first, then relaunch.
+- If GitHub is unreachable, the local copy starts as usual.
+- `.state/` holds the token, QR code, and device approvals. Git ignores it, so
+  updates never touch it.
+- A ZIP download has no `.git` folder, so automatic updates cannot work. Clone
+  the repository once to enable them.
+
+To update without restarting, double-click `update.command`, or run:
+
+```bash
+zsh scripts/update.sh
+```
 
 ---
 

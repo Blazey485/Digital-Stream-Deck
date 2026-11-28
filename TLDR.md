@@ -31,6 +31,11 @@ code. Approve any macOS permission popups that appear.
 If Rex shows a different session, use **Change Session…** and pick **PhoneSide**.
 The server and QR are already running in that tab.
 
+Each launch also fetches the newest version from GitHub and fast-forwards a
+clean checkout; local edits are never overwritten. To update manually,
+double-click **`update.command`** or run `zsh scripts/update.sh`. A ZIP download
+has no Git history, so clone once to enable updates.
+
 ## 3. Open it on the phone
 
 Connect the phone to the same Wi-Fi/LAN, then scan the QR code or open the
