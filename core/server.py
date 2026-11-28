@@ -333,7 +333,7 @@ ACTIONS = {
         "done": "Opened System Settings.",
     },
     "reload_scripts": {
-        "label": "Reload scripts",
+        "label": "Refresh scripts",
         "group": "System",
         "icon": "\U0001f504",
         "cmd": ["/usr/bin/true"],
@@ -349,7 +349,7 @@ ACTIONS = {
         "done": "Played a sound and showed a notification on the Mac.",
     },
     "notify_mac": {
-        "label": "Note to Mac",
+        "label": "Send note",
         "group": "System",
         "icon": "\U0001f4ac",
         "cmd": ["/bin/zsh", "{app}/scripts/notify-mac.sh"],
@@ -450,7 +450,7 @@ ACTIONS = {
         "done": "Went back to the previous track.",
     },
     "audio_output_next": {
-        "label": "Next audio output",
+        "label": "Next output",
         "group": "Media",
         "icon": "\U0001f3a7",
         "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "next"],
@@ -458,7 +458,7 @@ ACTIONS = {
         "done": "Switched audio output.",
     },
     "audio_output_current": {
-        "label": "Audio output",
+        "label": "Current output",
         "group": "Media",
         "icon": "\U0001f50a",
         "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "current"],
@@ -466,7 +466,7 @@ ACTIONS = {
         "done": "Read the current audio output.",
     },
     "audio_output_list": {
-        "label": "List audio outputs",
+        "label": "Output list",
         "group": "Media",
         "icon": "\U0001f4cb",
         "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "list"],
@@ -474,7 +474,7 @@ ACTIONS = {
         "done": "Listed the audio outputs.",
     },
     "audio_output_select": {
-        "label": "Switch to output",
+        "label": "Choose output",
         "group": "Media",
         "icon": "\U0001f5a3\ufe0f",
         "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "set"],
@@ -488,7 +488,7 @@ ACTIONS = {
 
     # ---------------------------------------------------------- Clipboard --
     "clipboard_get": {
-        "label": "Show clipboard",
+        "label": "Read clipboard",
         "group": "Clipboard",
         "icon": "\U0001f4cb",
         "cmd": ["/usr/bin/pbpaste"],
@@ -496,7 +496,7 @@ ACTIONS = {
         "done": "Read the Mac clipboard.",
     },
     "clipboard_set": {
-        "label": "Copy to Mac",
+        "label": "Send to clipboard",
         "group": "Clipboard",
         "icon": "\U0001f4e5",
         "cmd": ["/bin/zsh", "{app}/scripts/set-clipboard.sh"],
@@ -633,7 +633,7 @@ ACTIONS = {
         "done": "Lowered brightness.",
     },
     "battery_status": {
-        "label": "Battery status",
+        "label": "Battery",
         "group": "System",
         "icon": "\U0001f50b",
         "cmd": ["/usr/bin/pmset", "-g", "batt"],
@@ -641,7 +641,7 @@ ACTIONS = {
         "done": "Battery status.",
     },
     "lan_ip": {
-        "label": "My LAN IP",
+        "label": "LAN address",
         "group": "System",
         "icon": "\U0001f4cd",
         "cmd": ["/bin/zsh", "{app}/scripts/lan-ip.sh"],
@@ -694,7 +694,7 @@ ACTIONS = {
         "done": "Ejected removable disks.",
     },
     "privacy_mode": {
-        "label": "Privacy mode",
+        "label": "Quiet + lock",
         "group": "System",
         "icon": "\U0001f926",
         "cmd": ["/bin/zsh", "{app}/scripts/privacy-mode.sh"],
@@ -765,8 +765,8 @@ ACTION_NOTES = {
     "previous_track": "Goes back to the previous track in the running music app.",
     "audio_output_next": "Cycles to the next audio output: speakers, headphones, AirPlay, or virtual devices. Needs SwitchAudioSource.",
     "audio_output_current": "Shows the current audio output and every available output device.",
-    "audio_output_list": "Lists audio outputs by name. Use a name with Switch to output. Needs SwitchAudioSource.",
-    "audio_output_select": "Switches to the exact output name typed on the phone. Copy a name from the Sound page or Audio output list. Needs SwitchAudioSource.",
+    "audio_output_list": "Lists audio outputs by name. Use a name with Choose output. Needs SwitchAudioSource.",
+    "audio_output_select": "Switches to the exact output name typed on the phone. Copy a name from the Sound page or Output list. Needs SwitchAudioSource.",
     "clipboard_get": "Shows the current Mac clipboard text. Clipboards often hold passwords or codes; anyone with panel access can read this.",
     "clipboard_set": "Replaces the Mac clipboard with text from the phone. The previous clipboard contents are lost.",
     "volume_mute": "Toggles output mute on or off without changing the volume level.",

@@ -894,6 +894,9 @@
   .backup-line:last-child { border-bottom: 0; }
   .backup-line span:last-child { color: var(--muted); font-weight: 700; }
   .backup-line .btn { margin: 0; padding: 7px 11px; font-size: 12px; }
+  .menu-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .menu-list .btn { margin: 0; min-height: 48px; text-align: left; font-size: 13px; }
+  .menu-toggle { width: 100%; margin-top: 12px; }
 
   /* Narrow portrait phones: reclaim horizontal space without shrinking
      touch targets below a comfortable size. */
@@ -957,12 +960,7 @@
         <span id="conn" class="dot" title="Connection status"></span>
       </div>
       <div class="header-actions">
-        <button id="devicesBtn" class="icon-btn" type="button" title="Approve devices" aria-label="Approve devices" hidden>&#9881;</button>
-        <button id="layoutBtn" class="icon-btn" type="button" title="Arrange buttons" aria-label="Arrange buttons">&#9776;</button>
-        <button id="appsBtn" class="icon-btn" type="button" title="Add or remove apps" aria-label="Add or remove apps">&#10133;</button>
-        <button id="scriptsBtn" class="icon-btn" type="button" title="Add or edit scripts" aria-label="Add or edit scripts">&#8984;</button>
-        <button id="guideBtn" class="icon-btn" type="button" title="Setup guide" aria-label="Open setup guide">?</button>
-        <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
+        <button id="menuBtn" class="icon-btn" type="button" title="Open menu" aria-label="Open menu">&#8943;</button>
       </div>
     </header>
     <div id="quick" class="quick" aria-label="Quick controls"></div>
@@ -1139,6 +1137,30 @@
     </div>
   </div>
 
+  <div id="menuModal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+      <h2 id="menuTitle">Menu</h2>
+      <p class="apps-msg">Everything else, in one place. Rare buttons live here instead of cluttering the tabs.</p>
+      <h3>Pages</h3>
+      <div id="menuPages" class="menu-list"></div>
+      <h3>More actions</h3>
+      <div id="menuActions" class="menu-list"></div>
+      <h3>Manage</h3>
+      <div class="menu-list">
+        <button id="menuDevices" class="btn ghost" type="button" hidden>&#9881; Approve devices</button>
+        <button id="menuLayout" class="btn ghost" type="button">&#9776; Arrange buttons</button>
+        <button id="menuApps" class="btn ghost" type="button">&#10133; Add or remove apps</button>
+        <button id="menuScripts" class="btn ghost" type="button">&#8984; Manage scripts</button>
+        <button id="menuTheme" class="btn ghost" type="button">&#9680; Change theme</button>
+        <button id="menuFullscreen" class="btn ghost" type="button">&#9974; Fullscreen</button>
+      </div>
+      <button id="menuShowAll" class="btn ghost menu-toggle" type="button">Show all buttons</button>
+      <div class="sheet-actions">
+        <button id="menuClose" class="btn primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
 <script>
 (function () {
   'use strict';
@@ -1149,6 +1171,7 @@
   var DEVICE_NAME_KEY = 'phoneside.deviceName';
   var THEME_KEY = 'phoneside.theme';
   var SEEN_KEY = 'phoneside.seenGuide';
+  var SHOW_ALL_KEY = 'phoneside.showAll';
   var THEMES = ['standard', 'oled', 'contrast', 'ocean', 'sunset', 'forest'];
   var THEME_META = {
     standard: '#090d12', oled: '#000000', contrast: '#000000',
@@ -1160,8 +1183,8 @@
   };
   var PALETTE = ['#6ee7b7', '#7dd3fc', '#fcd34d', '#c4b5fd', '#fca5a5', '#f9a8d4'];
   var CUSTOM_SCENE_DENY = ['sleep', 'restart', 'shutdown', 'empty_trash', 'reload_scripts'];
-  var SPECIAL_PAGES = [
-    {id: '@home', label: 'Home', icon: '\U0001f3e0'},
+  var HOME_PAGE = {id: '@home', label: 'Home', icon: '\U0001f3e0'};
+  var MENU_PAGES = [
     {id: '@scenes', label: 'Scenes', icon: '\u2728'},
     {id: '@sound', label: 'Sound', icon: '\U0001f50a'},
     {id: '@find', label: 'Find', icon: '\U0001f514'},
@@ -1172,6 +1195,14 @@
     {id: '@history', label: 'History', icon: '\U0001f552'},
     {id: '@guide', label: 'Guide', icon: '\u2753'}
   ];
+  var SPECIAL_PAGES = [HOME_PAGE].concat(MENU_PAGES);
+  var MENU_ACTIONS = [
+    'reload_scripts', 'settings', 'notify_mac',
+    'audio_output_next', 'audio_output_current', 'audio_output_list',
+    'audio_output_select', 'clipboard_get', 'clipboard_set',
+    'battery_status', 'lan_ip', 'empty_trash', 'eject_disks',
+    'privacy_mode', 'restart', 'shutdown'
+  ];
   var DEFAULT_PINNED = ['lock', 'wifi_toggle', 'bluetooth_toggle', 'sleep'];
   var MAX_PINNED = 12;
   var QUICK_LABELS = {
@@ -1181,10 +1212,10 @@
     sleep: 'Sleep',
     volume_mute: 'Mute',
     play_pause: 'Play',
-    next_track: 'Next',
-    previous_track: 'Previous',
-    clipboard_get: 'Clipboard',
-    audio_output_next: 'Output',
+    next_track: 'Track ▶',
+    previous_track: '◀ Track',
+    clipboard_get: 'Read clip',
+    audio_output_next: 'Audio',
     space_prev: '◀ Space',
     space_next: 'Space ▶'
   };
@@ -1211,6 +1242,7 @@
     statusPoll: null,
     filter: '',
     theme: 'standard',
+    showAll: false,
     shotUrl: '',
     statusBusy: false,
     busy: false
@@ -1254,6 +1286,81 @@
   function cycleTheme() {
     var index = THEMES.indexOf(state.theme);
     applyTheme(THEMES[(index + 1) % THEMES.length]);
+  }
+
+  function isMenuAction(name) {
+    return MENU_ACTIONS.indexOf(name) >= 0;
+  }
+
+  function toggleShowAll() {
+    state.showAll = !state.showAll;
+    try {
+      localStorage.setItem(SHOW_ALL_KEY, state.showAll ? '1' : '0');
+    } catch (err) {}
+    renderTabs();
+    renderGrid();
+    renderMenu();
+  }
+
+  function fullscreenLabel() {
+    return document.fullscreenElement ? '\u2922 Exit fullscreen' : '\u26f6 Fullscreen';
+  }
+
+  function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        var exitResult = document.exitFullscreen();
+        if (exitResult && exitResult.catch) {
+          exitResult.catch(function () {});
+        }
+      } else {
+        var enterResult = document.documentElement.requestFullscreen();
+        if (enterResult && enterResult.catch) {
+          enterResult.catch(function () {});
+        }
+      }
+    } catch (err) {}
+  }
+
+  function renderMenu() {
+    clear(els.menuPages);
+    MENU_PAGES.forEach(function (page) {
+      var button = pageButton(page.icon + ' ' + page.label, 'ghost', function () {
+        closeMenu();
+        selectPage(page.id);
+      });
+      button.title = page.label;
+      els.menuPages.appendChild(button);
+    });
+
+    clear(els.menuActions);
+    state.actions.filter(function (action) {
+      return isMenuAction(action.name) && !isHidden(action.name);
+    })
+      .forEach(function (action) {
+        var button = pageButton(action.icon + ' ' + action.label, 'ghost', function () {
+          closeMenu();
+          runAction(action, button);
+        });
+        button.title = action.note || action.label;
+        els.menuActions.appendChild(button);
+      });
+
+    els.menuDevices.hidden = state.role !== 'admin';
+    els.menuFullscreen.hidden = !document.documentElement.requestFullscreen;
+    els.menuFullscreen.textContent = fullscreenLabel();
+    els.menuFullscreen.title = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    els.menuShowAll.textContent = state.showAll ? 'Hide extra buttons' : 'Show all buttons';
+    els.menuShowAll.setAttribute('aria-pressed', state.showAll ? 'true' : 'false');
+  }
+
+  function openMenu() {
+    renderMenu();
+    els.menuModal.hidden = false;
+  }
+
+  function closeMenu() {
+    els.menuModal.hidden = true;
   }
 
   function setStatusChip(chip, textNode, text, kind) {
@@ -1346,7 +1453,18 @@
     unlockBtn: $('#unlockBtn'),
     deviceName: $('#deviceName'),
     requestBtn: $('#requestBtn'),
-    devicesBtn: $('#devicesBtn'),
+    menuBtn: $('#menuBtn'),
+    menuModal: $('#menuModal'),
+    menuPages: $('#menuPages'),
+    menuActions: $('#menuActions'),
+    menuDevices: $('#menuDevices'),
+    menuLayout: $('#menuLayout'),
+    menuApps: $('#menuApps'),
+    menuScripts: $('#menuScripts'),
+    menuTheme: $('#menuTheme'),
+    menuFullscreen: $('#menuFullscreen'),
+    menuShowAll: $('#menuShowAll'),
+    menuClose: $('#menuClose'),
     devicesModal: $('#devicesModal'),
     devicesMsg: $('#devicesMsg'),
     pendingList: $('#pendingList'),
@@ -1379,14 +1497,10 @@
     shotBack: $('#shotBack'),
     shotDone: $('#shotDone'),
     shotClose: $('#shotClose'),
-    fsBtn: $('#fsBtn'),
-    guideBtn: $('#guideBtn'),
-    layoutBtn: $('#layoutBtn'),
     layoutModal: $('#layoutModal'),
     layoutList: $('#layoutList'),
     layoutReset: $('#layoutReset'),
     layoutClose: $('#layoutClose'),
-    appsBtn: $('#appsBtn'),
     appsModal: $('#appsModal'),
     appsMsg: $('#appsMsg'),
     appName: $('#appName'),
@@ -1398,7 +1512,6 @@
     appAddBtn: $('#appAddBtn'),
     appSaved: $('#appSaved'),
     appsClose: $('#appsClose'),
-    scriptsBtn: $('#scriptsBtn'),
     scriptsModal: $('#scriptsModal'),
     scriptsMsg: $('#scriptsMsg'),
     scriptName: $('#scriptName'),
@@ -1415,6 +1528,9 @@
     scriptsClose: $('#scriptsClose')
   };
 
+  try {
+    state.showAll = localStorage.getItem(SHOW_ALL_KEY) === '1';
+  } catch (err) {}
   applyTheme(currentTheme());
 
   function saveToken(value) {
@@ -1588,7 +1704,6 @@
     stopStatusPolling();
     els.app.hidden = true;
     els.lock.hidden = false;
-    els.devicesBtn.hidden = true;
     els.lockError.textContent = message || '';
     els.tokenInput.value = state.token || '';
     els.requestBtn.disabled = false;
@@ -1610,7 +1725,6 @@
     stopStatusPolling();
     els.app.hidden = true;
     els.lock.hidden = false;
-    els.devicesBtn.hidden = true;
     els.lockError.textContent = message || '';
     els.tokenInput.value = '';
     els.deviceName.value = '';
@@ -1650,7 +1764,6 @@
       var data = await api('/actions');
       state.role = data.role || 'device';
       state.crypto = data.crypto || null;
-      els.devicesBtn.hidden = state.role !== 'admin';
       state.actions = Array.isArray(data.actions) ? data.actions : [];
       state.scenes = Array.isArray(data.scenes) ? data.scenes : [];
       state.groups = Array.isArray(data.groups) ? data.groups.slice() : [];
@@ -3402,7 +3515,7 @@
       'Double-click PhoneSide.app. If macOS warns, control-click it and choose Open.',
       'A terminal opens with a web address and QR code. Keep this window open.',
       'On the phone, scan the QR code or open the printed address.',
-      'Type a device name, tap Request access, then approve it on the Mac with the gear button.'
+      'Type a device name, tap Request access, then approve it on the Mac with the ... menu.'
     ].forEach(function (text) { steps.appendChild(makeNode('li', '', text)); });
     card('First-time setup', steps);
 
@@ -3437,7 +3550,8 @@
     [
       'Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.',
       'Tap i on any tile for notes, favorites, and hiding.',
-      'Use Arrange to pin up to 12 buttons to the quick bar.',
+      'Open the ... menu for extra pages, rare actions, devices, apps, scripts, and themes.',
+      'Use ... > Arrange buttons to pin up to 12 buttons to the quick bar.',
       'Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.',
       'Add the page to the phone Home Screen for a full-screen app-like layout.'
     ].forEach(function (text) { tipList.appendChild(makeNode('li', '', text)); });
@@ -3484,7 +3598,10 @@
     clear(els.tabs);
     var visibleGroups = state.groups.filter(function (group) {
       return state.actions.some(function (action) {
-        return action.group === group && !isHidden(action.name) && !isPinned(action.name);
+        return action.group === group
+          && !isHidden(action.name)
+          && !isPinned(action.name)
+          && (state.showAll || !isMenuAction(action.name));
       });
     });
     if (visibleGroups.length && !isSpecialPage(state.group)
@@ -3502,7 +3619,7 @@
       tab.addEventListener('click', function () { selectPage(group); });
       els.tabs.appendChild(tab);
     });
-    SPECIAL_PAGES.forEach(function (page, index) {
+    [HOME_PAGE].forEach(function (page, index) {
       var tab = document.createElement('button');
       tab.type = 'button';
       tab.className = 'tab' + (page.id === state.group ? ' active' : '');
@@ -3572,7 +3689,10 @@
       els.filterClear.hidden = false;
     } else {
       actions = state.actions.filter(function (action) {
-        return action.group === state.group && !isHidden(action.name) && !isPinned(action.name);
+        return action.group === state.group
+          && !isHidden(action.name)
+          && !isPinned(action.name)
+          && (state.showAll || !isMenuAction(action.name));
       });
       els.filterCount.hidden = true;
       els.filterClear.hidden = true;
@@ -3585,7 +3705,7 @@
       empty.className = 'empty';
       empty.textContent = query
         ? 'No buttons match "' + state.filter.trim() + '".'
-        : 'No buttons here. Unhide one in Arrange, or add one in core/server.py.';
+        : 'No buttons here. Open Menu for more actions, or unhide one in Arrange.';
       els.grid.appendChild(empty);
       return;
     }
@@ -4184,10 +4304,31 @@
     }
   }
 
-  els.layoutBtn.addEventListener('click', function () {
+  els.menuBtn.addEventListener('click', openMenu);
+  els.menuClose.addEventListener('click', closeMenu);
+  els.menuModal.addEventListener('click', function (event) {
+    if (event.target === els.menuModal) {
+      closeMenu();
+    }
+  });
+  els.menuLayout.addEventListener('click', function () {
+    closeMenu();
     renderLayout();
     els.layoutModal.hidden = false;
   });
+  els.menuApps.addEventListener('click', function () {
+    closeMenu();
+    openAppsManager();
+  });
+  els.menuScripts.addEventListener('click', function () {
+    closeMenu();
+    openScriptsManager();
+  });
+  els.menuTheme.addEventListener('click', function () {
+    closeMenu();
+    cycleTheme();
+  });
+  els.menuShowAll.addEventListener('click', toggleShowAll);
   els.layoutClose.addEventListener('click', function () {
     els.layoutModal.hidden = true;
   });
@@ -4224,7 +4365,6 @@
     els.filterInput.focus();
   });
   els.themeBtn.addEventListener('click', cycleTheme);
-  els.guideBtn.addEventListener('click', function () { selectPage('@guide'); });
   els.mRange.addEventListener('input', function () {
     els.mRangeValue.textContent = els.mRange.value;
   });
@@ -4250,7 +4390,8 @@
     }
   });
 
-  els.devicesBtn.addEventListener('click', function () {
+  els.menuDevices.addEventListener('click', function () {
+    closeMenu();
     els.devicesModal.hidden = false;
     loadDevices();
   });
@@ -4264,7 +4405,6 @@
     }
   });
 
-  els.appsBtn.addEventListener('click', openAppsManager);
   els.appsClose.addEventListener('click', function () {
     els.appsModal.hidden = true;
   });
@@ -4288,7 +4428,6 @@
     }, 150);
   });
 
-  els.scriptsBtn.addEventListener('click', openScriptsManager);
   els.scriptsClose.addEventListener('click', function () {
     els.scriptsModal.hidden = true;
   });
@@ -4348,6 +4487,11 @@
     }
   });
   document.addEventListener('keydown', function (event) {
+    if (!els.menuModal.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      closeMenu();
+      return;
+    }
     if (!els.shotModal.hidden && event.key === 'Escape') {
       event.preventDefault();
       closeScreenshotOptions();
@@ -4387,29 +4531,14 @@
     }
   });
 
-  if (!document.documentElement.requestFullscreen) {
-    els.fsBtn.hidden = true;
-  }
-  els.fsBtn.addEventListener('click', function () {
-    try {
-      if (document.fullscreenElement) {
-        var exitResult = document.exitFullscreen();
-        if (exitResult && exitResult.catch) {
-          exitResult.catch(function () {});
-        }
-      } else {
-        var enterResult = document.documentElement.requestFullscreen();
-        if (enterResult && enterResult.catch) {
-          enterResult.catch(function () {});
-        }
-      }
-    } catch (err) {}
+  els.menuFullscreen.addEventListener('click', function () {
+    closeMenu();
+    toggleFullscreen();
   });
   document.addEventListener('fullscreenchange', function () {
-    var active = !!document.fullscreenElement;
-    els.fsBtn.textContent = active ? '\u2922' : '\u26f6';
-    els.fsBtn.title = active ? 'Exit fullscreen' : 'Fullscreen';
-    els.fsBtn.setAttribute('aria-label', els.fsBtn.title);
+    els.menuFullscreen.textContent = fullscreenLabel();
+    els.menuFullscreen.title = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    els.menuFullscreen.setAttribute('aria-label', els.menuFullscreen.title);
   });
 
   var wakeLock = null;

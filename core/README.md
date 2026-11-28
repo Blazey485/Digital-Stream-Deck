@@ -127,57 +127,61 @@ new IP/port needs new URL/QR. `scripts/launch.sh` passes args to `core/server.py
 2. Scan QR or open printed URL: `http://<MAC-LAN-IP>:47829/#t=<TOKEN>`.
 3. No QR? install `qrencode`; QR at `.state/panel-qr.png`; type URL/token.
    `#t=<TOKEN>` preferred; old `?t=<TOKEN>` accepted. Keep token/QR private.
-4. First time: enter device name, **Request access**, on Mac **⚙ → Approve**.
+4. First time: enter device name, **Request access**, on Mac **⋯ → Approve devices → Approve**.
 
 Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 `.state/`. `.state/` private generated files; never share token/QR/devices.
 
 ## Using the panel
 
-- Large portrait tiles, tabs, quick bar, fullscreen; six themes (Standard, OLED,
-  Contrast, Ocean, Sunset, Forest) saved per phone; filter across visible tab/label/name/group/note;
-  hidden excluded, pinned included.
-- **i** shows note, Run, favorite/unfavorite, hide. **☰** reorders, pins up to
-  12, hides/restores, reset default. Layout `.state/layout.json`, shared.
+- Large portrait tiles, **Home** plus action tabs, quick bar, and one **⋯ Menu**.
+  The menu holds the extra pages, setup tools, and rare buttons so the main tabs
+  stay short. **Show all buttons** in the menu puts rare buttons back in the tabs
+  (saved per phone).
+- Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
+  filter searches visible tab/label/name/group/note; hidden excluded, pinned included.
+- **i** shows note, Run, favorite/unfavorite, hide. **⋯ → Arrange buttons**
+  reorders, pins up to 12, hides/restores, reset default. Layout `.state/layout.json`, shared.
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
   2.5s server cache. Media tab adds a now-playing card for Spotify/Music.
   Browser screen wake lock requested when supported.
-- Extra pages: **Home**, **Scenes**, **Sound**, **Find**, **System**, **Clips**,
-  **Stats**, **Backup**, **History**, **Guide**. Returning phones open Home; new phones open
-  the Guide first; the `?` button reopens it. See [Extra pages](#extra-pages).
-- Confirm on Wi-Fi, Sleep, Empty trash, Privacy mode, Restart, Shut down;
-  custom scripts can opt in. **⚙** admin only for master token. **+** apps,
-  **⌘** scripts, **Reload scripts**.
+- **⋯ Menu → Pages:** Scenes, Sound, Find, System, Clips, Stats, Backup, History,
+  Guide. Returning phones open Home; new phones open the Guide first; the menu
+  reopens it. **Manage:** approve devices (master token), arrange, apps, scripts,
+  theme, fullscreen. See [Extra pages](#extra-pages).
+- Confirm on Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
+  custom scripts can opt in. **Refresh scripts** lives in the menu.
 
-Default pinned: **Lock, Wake, Unlock, Prev/Next space, Wi-Fi, Bluetooth,
-Sleep**.
+Default pinned: **Lock, Wi-Fi, Bluetooth, Sleep** (favorite more in **i** or Arrange).
 
 ### Built-in actions
 
-Shipped `ACTIONS`: **42 buttons, five action tabs**. Restart server after
-editing `core/server.py`; reload page. Internal names in `GET /actions`.
+Shipped `ACTIONS`: **42 buttons**. Restart server after editing `core/server.py`;
+reload page. Internal names in `GET /actions`. Buttons marked **(menu)** are
+available from **⋯ → More actions** and hidden from the tabs by default.
 
 - **Apps (5):** VSCodium, Spotify, Discord, Firefox, Terminal (first installed
   Rex/kitty/Ghostty/iTerm/Terminal; no new session).
-- **System (21):** System Settings, Reload scripts, Find my Mac, Note to Mac,
-  Lock, Wake, Unlock, Wi-Fi, Bluetooth, Dark/light, Brightness up/down,
-  Battery, My LAN IP, Screenshot, Sleep, Empty trash, Eject disks, Privacy
-  mode, Restart, Shut down.
+- **System (21):** System Settings (menu), Refresh scripts (menu), Find my Mac,
+  Send note (menu), Lock, Wake, Unlock, Wi-Fi, Bluetooth, Dark/light,
+  Brightness up/down, Battery (menu), LAN address (menu), Screenshot, Sleep,
+  Empty trash (menu), Eject disks (menu), Quiet + lock (menu), Restart (menu),
+  Shut down (menu).
 - **Spaces (3):** Previous, Next, Mission Control. Prev/next use built-in
   Move left/right a space (Ctrl+Left/Right default); enable in System Settings.
   No direct Desktop-N switching.
-- **Media (11):** Play/pause, Next, Previous, Next audio output, Audio output,
-  List outputs, Switch to output, Mute/unmute, Volume up/down, Set volume.
-  Spotify/Music/iTunes else media keys; audio output needs `switchaudio-osx`;
-  volume ±10% or exact 0–100 via slider.
-- **Clipboard (2):** Show clipboard; Copy to Mac. Clipboard may contain secrets;
-  Copy to Mac replaces it. No shell interpretation.
+- **Media (11):** Play/pause, Next, Previous, Next output (menu), Current output
+  (menu), Output list (menu), Choose output (menu), Mute/unmute, Volume up/down,
+  Set volume. Spotify/Music/iTunes else media keys; audio output needs
+  `switchaudio-osx`; volume ±10% or exact 0–100 via slider.
+- **Clipboard (2):** Read clipboard and Send to clipboard (both menu). Clipboard
+  may contain secrets; Send to clipboard replaces it. No shell interpretation.
 
 Details: **Wake** does not bypass lock. **Unlock** one-time masked login password,
 encrypted, Accessibility, only if locked, never saved. **Screenshot** staged
 PNG, not Desktop; choose Mac clipboard, Downloads, phone, Delete; Screen
-Recording. **Wi-Fi** remote-safe ~45s restore if no wired fallback; **Privacy**
-Wi-Fi on. **Sleep** unreachable until wake; **Restart/Shut down** server not
+Recording. **Wi-Fi** remote-safe ~45s restore if no wired fallback; **Quiet + lock**
+keeps Wi-Fi on. **Sleep** unreachable until wake; **Restart/Shut down** server not
 running afterward. **Empty trash** permanent. Actions run as your macOS user.
 
 ### Extra pages
@@ -229,14 +233,16 @@ Apple mobile web-app meta tags.
 
 ### Installed apps
 
-**+** scans standard app folders, verifies `/usr/bin/open -Ra`, partial matching,
-one exact auto-resolve; optional label/tab/icon; saved `.state/custom-apps.json`;
-fixed `open -a`; no shell; remove same screen; unknown/uninstalled apps fail.
+**⋯ → Add or remove apps** scans standard app folders, verifies `/usr/bin/open -Ra`,
+partial matching, one exact auto-resolve; optional label/tab/icon; saved
+`.state/custom-apps.json`; fixed `open -a`; no shell; remove same screen;
+unknown/uninstalled apps fail.
 
 ### Custom scripts
 
-**⌘** or `~/.phoneside/scripts/`. `.sh` and `.py`; valid files become `script_*`;
-reload on panel reload/`/actions`/`/action`, **Reload scripts**, save/delete;
+**⋯ → Manage scripts** or `~/.phoneside/scripts/`. `.sh` and `.py`; valid files
+become `script_*`; reload on panel reload/`/actions`/`/action`, **Refresh scripts**,
+save/delete;
 deleted not callable; no restart. Symlinks, non-files, invalid/unreadable names
 ignored; `config.json` not a script. `~/.phoneside` outside app; updates don't
 overwrite.

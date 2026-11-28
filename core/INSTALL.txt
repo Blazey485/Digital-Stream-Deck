@@ -12,8 +12,8 @@ PHONESIDE - EASY START (macOS)
    Scan the QR code, or type the http://... address shown on the Mac.
 
 4. Enter a device name and tap Request access.
-   On the Mac, open the gear icon, approve the request, then reload the phone
-   page if it does not open by itself.
+   On the Mac, open the ... menu, choose Approve devices, approve the request,
+   then reload the phone page if it does not open by itself.
 
 5. Keep the QR code, address, and token private.
    Anyone on the trusted LAN with that link can control the Mac.
@@ -28,5 +28,5 @@ Press Ctrl+C in the terminal window that PhoneSide opened, or close that
 window. The phone page will then show Offline.
 
 MORE HELP
-Open the Guide tab in the phone panel, or read core/README.md and
+Open ... > Guide in the phone panel, or read core/README.md and
 core/TLDR.md.
