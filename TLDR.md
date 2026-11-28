@@ -75,7 +75,9 @@ Approved phones stay approved until you **Revoke** them.
   unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password.
 - **Lock / Wake / Unlock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar
   by default.
-- **☰** reorders, pins, hides, or restores buttons. Layout is shared and saved.
+- Tap a button's **i** badge to run it, favorite/pin it to the top quick bar,
+  hide it, or cancel. **☰** reorders, pins, hides, or restores buttons too.
+  Layout is shared and saved.
 - **+** adds installed apps as buttons.
 - The filter field searches every tab. The **◐** button switches Standard / OLED
   / high-contrast theme.

@@ -651,6 +651,7 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn.danger { background: var(--err); border-color: var(--err); color: var(--on-accent); }
   .btn.ghost { background: transparent; color: var(--muted); }
+  .btn.fav-btn { background: transparent; color: var(--accent); border-color: var(--line-strong); }
   .btn.hide-btn { background: transparent; color: var(--err); border-color: var(--line-strong); }
   .shot-preview {
     display: block;
@@ -783,6 +784,7 @@
       <textarea id="mOutput" readonly hidden></textarea>
       <div class="sheet-actions">
         <button id="mCancel" class="btn ghost" type="button">Cancel</button>
+        <button id="mAlt2" class="btn fav-btn" type="button" hidden>Add to favorites</button>
         <button id="mAlt" class="btn hide-btn" type="button" hidden>Hide this button</button>
         <button id="mOk" class="btn primary" type="button">OK</button>
       </div>
@@ -1050,6 +1052,7 @@
     mInput: $('#mInput'),
     mSecret: $('#mSecret'),
     mOutput: $('#mOutput'),
+    mAlt2: $('#mAlt2'),
     mCancel: $('#mCancel'),
     mAlt: $('#mAlt'),
     mOk: $('#mOk'),
@@ -1849,6 +1852,8 @@
       els.mOutput.hidden = !options.output;
       els.mOutput.value = options.output || '';
       els.mCancel.hidden = options.cancel === false;
+      els.mAlt2.hidden = !options.alt2;
+      els.mAlt2.textContent = options.alt2 || 'Add to favorites';
       els.mAlt.hidden = !options.alt;
       els.mAlt.textContent = options.alt || 'Hide this button';
       els.mOk.textContent = options.ok || 'OK';
@@ -1906,6 +1911,24 @@
     await saveLayout(action.label + ' hidden. Restore it in Arrange.');
   }
 
+  async function favoriteAction(action) {
+    if (state.busy) {
+      return;
+    }
+    var index = state.layout.pinned.indexOf(action.name);
+    if (index >= 0) {
+      state.layout.pinned.splice(index, 1);
+      await saveLayout(action.label + ' removed from favorites.');
+      return;
+    }
+    if (state.layout.pinned.length >= MAX_PINNED) {
+      setStatus('err', 'Quick bar is full. Unpin one in Arrange first.');
+      return;
+    }
+    state.layout.pinned.push(action.name);
+    await saveLayout(action.label + ' added to favorites.');
+  }
+
   async function showActionInfo(action) {
     if (state.busy) {
       return;
@@ -1915,8 +1938,15 @@
       title: action.label,
       message: message + '\n\nRun it now?',
       ok: 'Run',
+      alt2: isPinned(action.name)
+        ? '\u2605 Remove from favorites'
+        : '\u2606 Add to favorites',
       alt: 'Hide this button'
     });
+    if (choice === 'alt2') {
+      await favoriteAction(action);
+      return;
+    }
     if (choice === 'alt') {
       await hideAction(action);
       return;
@@ -2430,6 +2460,9 @@
   els.mOk.addEventListener('click', submitDialog);
   els.mCancel.addEventListener('click', function () {
     closeDialog(null);
+  });
+  els.mAlt2.addEventListener('click', function () {
+    closeDialog('alt2');
   });
   els.mAlt.addEventListener('click', function () {
     closeDialog('alt');
