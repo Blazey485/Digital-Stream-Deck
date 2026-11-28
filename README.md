@@ -25,6 +25,8 @@ No phone app. No cloud service. No third-party Python packages.
 **Buttons**
 
 - [Default buttons](#default-buttons)
+- [Arrange buttons](#arrange-buttons)
+- [Button notes](#button-notes)
 - [Adding your own apps](#adding-your-own-apps)
 - [Configuration: buttons](#configuration-buttons)
   - [Open an app](#open-an-app)
@@ -58,6 +60,8 @@ No phone app. No cloud service. No third-party Python packages.
   - [Screenshot is blank](#screenshot-is-blank)
   - [Lock screen does nothing](#lock-screen-does-nothing)
   - [Bluetooth toggle fails](#bluetooth-toggle-fails)
+  - [Audio output switching fails](#audio-output-switching-fails)
+  - [Clipboard shows nothing](#clipboard-shows-nothing)
   - [Wi-Fi toggle disconnects the panel](#wi-fi-toggle-disconnects-the-panel)
   - [Port already in use](#port-already-in-use)
   - [QR code will not scan](#qr-code-will-not-scan)
@@ -90,6 +94,9 @@ No phone app. No cloud service. No third-party Python packages.
 - Whitelist-only execution; no shell and no arbitrary command input.
 - Large, responsive panel with tabs, pinned quick controls, and status feedback.
 - Portrait-first layout with safe-area support for notched phones.
+- Reorder, pin, and hide buttons from the phone; the layout is saved on the Mac.
+- Notes on every button explaining what it does before you tap Run.
+- Read and write the Mac clipboard, plus media and audio-output controls.
 - Optional QR code for easy phone setup.
 - Zero Python dependencies.
 - Fixed argv execution with `shell=False`.
@@ -112,6 +119,12 @@ No phone app. No cloud service. No third-party Python packages.
 
   ```bash
   brew install blueutil
+  ```
+
+- Optional: `SwitchAudioSource` for the audio-output buttons:
+
+  ```bash
+  brew install switchaudio-osx
   ```
 
 - Optional: macOS Shortcuts for Shortcut actions.
@@ -160,9 +173,9 @@ written to `.state/panel-qr.png` when `qrencode` is available.
 
 ## Default buttons
 
-The shipped `ACTIONS` block has 24 buttons in two tabs. Edit them to suit your
+The shipped `ACTIONS` block has 31 buttons in four tabs. Edit them to suit your
 setup. Buttons marked *confirm* ask once before running; everything else is a
-single tap.
+single tap. Tap the small **i** on a button to read what it does before running it.
 
 **Apps**
 
@@ -180,11 +193,9 @@ single tap.
 |---|---|
 | System Settings | Opens System Settings |
 | Lock Mac | Locks the screen; needs Accessibility permission |
-| Mute / unmute | Toggles output mute |
 | Wi-Fi toggle | Turns Wi-Fi on or off |
 | Bluetooth toggle | Turns Bluetooth on or off; needs `blueutil` |
 | Dark / light mode | Switches Apple appearance |
-| Volume up / down | Raises or lowers output volume by 10% and shows the level |
 | Brightness up / down | Sends the macOS brightness keys; needs Accessibility |
 | Battery status | Shows charge level and time remaining in a popup |
 | My LAN IP | Shows the Mac's current LAN address in a popup |
@@ -196,10 +207,31 @@ single tap.
 | Restart Mac | Restarts the Mac (*confirm*) |
 | Shut down | Shuts the Mac down (*confirm*) |
 
+**Media**
+
+| Button | Action |
+|---|---|
+| Play / pause | Toggles playback in the running music app |
+| Next / Previous track | Skips tracks in the running music app |
+| Volume up / down | Raises or lowers output volume by 10% and shows the level |
+| Mute / unmute | Toggles output mute |
+| Next audio output | Cycles through speakers, headphones, AirPlay, and virtual devices; needs `SwitchAudioSource` |
+| Audio output | Shows the current output and all available output devices |
+
+**Clipboard**
+
+| Button | Action |
+|---|---|
+| Show clipboard | Displays the Mac's current clipboard text in a popup |
+| Copy to Mac | Replaces the Mac clipboard with text typed on the phone |
+
+Music controls target Spotify, Music, or iTunes, whichever is running. If none
+of those are open, PhoneSide falls back to the macOS media keys.
+
 **Lock Mac, Wi-Fi, Bluetooth, and Sleep are pinned in a quick-control bar** at
-the top of the panel, so they stay reachable on every tab even when custom tabs
-push the System tab off-screen. Lock, Wi-Fi, and Bluetooth run on a single tap;
-Sleep asks once before running.
+the top of the panel by default, so they stay reachable on every tab. Lock,
+Wi-Fi, and Bluetooth run on a single tap; Sleep asks once before running. Use
+**Arrange buttons** to change which buttons are pinned.
 
 Sleep, restart, and shut down end the server session. After a restart or shut
 down you will need to start PhoneSide again before the phone can connect.
@@ -210,6 +242,31 @@ The Wi-Fi toggle is remote-safe. If another interface has an IP address, Wi-Fi
 stays off. If Wi-Fi is the only network path, it turns off briefly and restores
 itself after about 45 seconds so the phone panel is not locked out. For a
 permanent Wi-Fi-off state, connect over Ethernet first.
+
+---
+
+### Arrange buttons
+
+Tap the **☰** button in the header to open the arrangement sheet. For every
+button you can:
+
+- **↑ / ↓** — move it earlier or later. That changes its position within its tab.
+- **★ / ☆** — pin or unpin it in the quick bar at the top, up to 12 buttons.
+- **Hide / Show** — remove it from the tabs or bring it back. Hidden buttons are
+  still listed in the arrangement sheet so you can restore them.
+- **Reset to default** — restore the original order, pins, and visibility.
+
+Changes are saved to `.state/layout.json` on the Mac and shared by every
+approved device. They survive restarts. This does not change the whitelist
+itself; hidden buttons still exist on the server.
+
+### Button notes
+
+Every button carries a short note. Tap the small **i** badge on a tile or quick
+button to read it, then choose Run or Cancel. Buttons with *confirm* show the
+same note in their confirmation dialog, and text-input buttons show it while
+you type. This is meant to prevent surprises from Sleep, Empty trash, Privacy
+mode, Restart, Shut down, and Copy to Mac.
 
 ---
 
@@ -270,6 +327,7 @@ Remove it from the same manager screen.
 | `GET` | `/custom-apps` | Saved custom apps, authenticated |
 | `POST` | `/custom-apps` | Add or replace a custom app, authenticated |
 | `POST` | `/custom-apps/delete` | Remove a custom app, authenticated |
+| `POST` | `/layout` | Save button order, pins, and hidden buttons, authenticated |
 | `GET` | `/favicon.ico` | Empty favicon response |
 
 ---
@@ -491,8 +549,12 @@ Example:
 - Change `label`, `icon`, or `done` to rename a button.
 - Change `group` to move it to another tab.
 - Delete the whole block to remove a button.
+- Add or change `note` to update the explanation shown in the info popup.
+  Built-in notes live in the `ACTION_NOTES` table.
 - Tab order follows the first appearance of a group in `ACTIONS`.
-- Button order follows the order of blocks in `ACTIONS`.
+- Button order follows the order of blocks in `ACTIONS`, unless a layout saved
+  from the phone overrides it. See [Arrange buttons](#arrange-buttons).
+  Editing `ACTIONS` still requires a server restart.
 
 ### Validate the configuration
 
@@ -535,8 +597,9 @@ The server itself needs no special permission, but some actions do.
 | Sleep / Restart / Shut down | Automation for System Events |
 | Empty trash / Eject disks | Automation for Finder |
 | Bluetooth toggle / Privacy mode | Bluetooth permission for the terminal app running the server |
+| Audio output switcher | `SwitchAudioSource` (`brew install switchaudio-osx`) |
+| Media apps | Automation permission for Spotify, Music, or iTunes |
 | Shortcuts | Automation permission for Shortcuts |
-| Media apps | Automation permission for the target app |
 | Local network | Allow the macOS local-network prompt |
 | Firewall | Allow incoming connections for `python3` or Terminal |
 
@@ -617,6 +680,9 @@ PhoneSide/
     lan-ip.sh
     screenshot.sh
     privacy-mode.sh
+    media-control.sh
+    audio-output.sh
+    set-clipboard.sh
   PhoneSide.app    # optional launcher that opens the server in Rex
   start.command    # macOS double-click launcher
   README.md
@@ -627,6 +693,7 @@ PhoneSide/
     panel-qr.png
     custom-apps.json  # added from the phone panel
     devices.json      # pairing requests and approved devices
+    layout.json       # button order, pins, and hidden buttons
 ```
 
 ---
@@ -678,6 +745,21 @@ it still fails, remove that button or replace it with a Shortcut.
 Install `blueutil` with `brew install blueutil`. On recent macOS versions,
 grant Bluetooth permission to the terminal app running PhoneSide, then restart
 the server.
+
+### Audio output switching fails
+
+Install the helper with `brew install switchaudio-osx`, then restart PhoneSide.
+The button cycles through whatever output devices macOS currently exposes,
+which may include AirPlay and virtual devices such as Teams Audio. Some virtual
+devices revert automatically when their app is not using them; that is macOS
+behavior, not a PhoneSide setting.
+
+### Clipboard shows nothing
+
+The Mac clipboard may hold an image or another non-text format; PhoneSide only
+reads text. If you expected text, copy it again as plain text. Clipboard
+contents are not logged by the server, but any approved device can read them,
+so avoid copying passwords while the panel is open.
 
 ### Wi-Fi toggle disconnects the panel
 

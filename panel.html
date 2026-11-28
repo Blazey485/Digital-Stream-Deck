@@ -96,6 +96,8 @@
     margin: 0 auto;
   }
   .quick-btn {
+    position: relative;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -411,6 +413,58 @@
     touch-action: manipulation;
   }
   .saved-remove.add { color: var(--ok); }
+  #mMsg { white-space: pre-line; }
+
+  /* Small (i) badge on action tiles and quick buttons. */
+  .tile-info {
+    position: absolute;
+    top: 6px; right: 6px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 28px; height: 28px;
+    border: 1px solid rgba(143, 162, 184, .35);
+    border-radius: 50%;
+    background: rgba(9, 13, 18, .78);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .tile-info:active { transform: scale(.9); }
+  .quick-btn .tile-info { top: 3px; right: 3px; width: 22px; height: 22px; font-size: 11px; }
+
+  /* Button arrangement sheet. */
+  .layout-list {
+    max-height: 50vh;
+    max-height: 50dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .layout-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(34, 48, 66, .6); }
+  .layout-row:last-child { border-bottom: 0; }
+  .layout-info { flex: 1; min-width: 0; }
+  .layout-name { display: block; font-size: 14px; font-weight: 650; }
+  .layout-note { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+  .layout-actions { display: flex; flex: none; gap: 5px; }
+  .layout-btn {
+    min-width: 36px; min-height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #16202c;
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .layout-btn:disabled { opacity: .35; }
+  .layout-btn.pinned { color: var(--accent); border-color: rgba(110, 231, 183, .5); }
+  .layout-btn.is-hidden { color: var(--err); border-color: rgba(251, 113, 133, .5); }
+
   .sheet-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
   .sheet .sheet-actions .btn { width: 100%; margin: 0; }
   .btn {
@@ -454,6 +508,9 @@
     .saved-item { flex-wrap: wrap; }
     .saved-info { flex-basis: 100%; }
     .saved-remove { min-height: 40px; }
+    .layout-row { flex-wrap: wrap; }
+    .layout-actions { width: 100%; justify-content: flex-end; }
+    .layout-btn { min-width: 42px; min-height: 42px; }
     .lock-card { padding: 24px 18px; }
   }
   /* Short portrait screens: reduce fixed chrome so the grid gets more room. */
@@ -485,6 +542,7 @@
       </div>
       <div class="header-actions">
         <button id="devicesBtn" class="icon-btn" type="button" title="Approve devices" aria-label="Approve devices" hidden>&#9881;</button>
+        <button id="layoutBtn" class="icon-btn" type="button" title="Arrange buttons" aria-label="Arrange buttons">&#9776;</button>
         <button id="appsBtn" class="icon-btn" type="button" title="Add or remove apps" aria-label="Add or remove apps">&#10133;</button>
         <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
       </div>
@@ -569,6 +627,18 @@
     </div>
   </div>
 
+  <div id="layoutModal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="layoutTitle">
+      <h2 id="layoutTitle">Arrange buttons</h2>
+      <p id="layoutMsg" class="apps-msg">Use the arrows to reorder. Pin puts a button in the quick bar at the top; Hide removes it from the tabs.</p>
+      <div id="layoutList" class="layout-list"></div>
+      <div class="sheet-actions">
+        <button id="layoutReset" class="btn ghost" type="button">Reset to default</button>
+        <button id="layoutClose" class="btn primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
 <script>
 (function () {
   'use strict';
@@ -578,12 +648,19 @@
   var DEVICE_KEY = 'phoneside.deviceSecret';
   var DEVICE_NAME_KEY = 'phoneside.deviceName';
   var PALETTE = ['#6ee7b7', '#7dd3fc', '#fcd34d', '#c4b5fd', '#fca5a5', '#f9a8d4'];
-  var QUICK_ACTIONS = ['lock', 'wifi_toggle', 'bluetooth_toggle', 'sleep'];
+  var DEFAULT_PINNED = ['lock', 'wifi_toggle', 'bluetooth_toggle', 'sleep'];
+  var MAX_PINNED = 12;
   var QUICK_LABELS = {
     lock: 'Lock',
     wifi_toggle: 'Wi-Fi',
     bluetooth_toggle: 'Bluetooth',
-    sleep: 'Sleep'
+    sleep: 'Sleep',
+    volume_mute: 'Mute',
+    play_pause: 'Play',
+    next_track: 'Next',
+    previous_track: 'Previous',
+    clipboard_get: 'Clipboard',
+    audio_output_next: 'Output'
   };
 
   var state = {
@@ -593,6 +670,7 @@
     group: '',
     installedApps: [],
     role: '',
+    layout: {order: [], hidden: [], pinned: DEFAULT_PINNED.slice()},
     pairPoll: null,
     busy: false
   };
@@ -636,6 +714,11 @@
     mCancel: $('#mCancel'),
     mOk: $('#mOk'),
     fsBtn: $('#fsBtn'),
+    layoutBtn: $('#layoutBtn'),
+    layoutModal: $('#layoutModal'),
+    layoutList: $('#layoutList'),
+    layoutReset: $('#layoutReset'),
+    layoutClose: $('#layoutClose'),
     appsBtn: $('#appsBtn'),
     appsModal: $('#appsModal'),
     appsMsg: $('#appsMsg'),
@@ -815,6 +898,12 @@
       els.devicesBtn.hidden = state.role !== 'admin';
       state.actions = Array.isArray(data.actions) ? data.actions : [];
       state.groups = Array.isArray(data.groups) ? data.groups.slice() : [];
+      var incoming = data.layout || {};
+      state.layout = {
+        order: Array.isArray(incoming.order) ? incoming.order.slice() : [],
+        hidden: Array.isArray(incoming.hidden) ? incoming.hidden.slice() : [],
+        pinned: Array.isArray(incoming.pinned) ? incoming.pinned.slice() : DEFAULT_PINNED.slice()
+      };
       if (!state.groups.length) {
         var seen = {};
         state.actions.forEach(function (action) {
@@ -1159,12 +1248,44 @@
     return PALETTE[(index < 0 ? 0 : index) % PALETTE.length];
   }
 
+  function isHidden(name) {
+    return state.layout.hidden.indexOf(name) >= 0;
+  }
+
+  function isPinned(name) {
+    return state.layout.pinned.indexOf(name) >= 0;
+  }
+
+  function makeInfoBadge(action) {
+    var badge = document.createElement('span');
+    badge.className = 'tile-info';
+    badge.textContent = 'i';
+    badge.setAttribute('role', 'button');
+    badge.setAttribute('tabindex', '0');
+    badge.setAttribute('aria-label', 'About ' + action.label);
+    badge.title = action.note || action.label;
+    function open(event) {
+      if (event) {
+        event.stopPropagation();
+        event.preventDefault();
+      }
+      showActionInfo(action);
+    }
+    badge.addEventListener('click', open);
+    badge.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        open(event);
+      }
+    });
+    return badge;
+  }
+
   function renderQuick() {
     clear(els.quick);
     var items = [];
-    QUICK_ACTIONS.forEach(function (name) {
+    state.layout.pinned.forEach(function (name) {
       for (var i = 0; i < state.actions.length; i++) {
-        if (state.actions[i].name === name) {
+        if (state.actions[i].name === name && !isHidden(name)) {
           items.push(state.actions[i]);
           break;
         }
@@ -1186,6 +1307,7 @@
       label.textContent = QUICK_LABELS[action.name] || action.label;
       button.appendChild(icon);
       button.appendChild(label);
+      button.appendChild(makeInfoBadge(action));
       button.addEventListener('click', function () {
         runAction(action, button);
       });
@@ -1195,7 +1317,15 @@
 
   function renderTabs() {
     clear(els.tabs);
-    state.groups.forEach(function (group) {
+    var visibleGroups = state.groups.filter(function (group) {
+      return state.actions.some(function (action) {
+        return action.group === group && !isHidden(action.name) && !isPinned(action.name);
+      });
+    });
+    if (visibleGroups.length && visibleGroups.indexOf(state.group) < 0) {
+      state.group = visibleGroups[0];
+    }
+    visibleGroups.forEach(function (group) {
       var tab = document.createElement('button');
       tab.type = 'button';
       tab.className = 'tab' + (group === state.group ? ' active' : '');
@@ -1243,12 +1373,12 @@
   function renderGrid() {
     clear(els.grid);
     var actions = state.actions.filter(function (action) {
-      return action.group === state.group && QUICK_ACTIONS.indexOf(action.name) < 0;
+      return action.group === state.group && !isHidden(action.name) && !isPinned(action.name);
     });
     if (!actions.length) {
       var empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'No actions in this group yet. Add one in server.py, then restart.';
+      empty.textContent = 'No buttons here. Unhide one in Arrange, or add one in server.py.';
       els.grid.appendChild(empty);
       return;
     }
@@ -1270,6 +1400,7 @@
 
       button.appendChild(icon);
       button.appendChild(label);
+      button.appendChild(makeInfoBadge(action));
       button.addEventListener('click', function () {
         runAction(action, button);
       });
@@ -1347,6 +1478,24 @@
     closeDialog(value);
   }
 
+  async function showActionInfo(action) {
+    if (state.busy) {
+      return;
+    }
+    var message = action.note || 'Runs this button on your Mac.';
+    var run = await openDialog({
+      title: action.label,
+      message: message + '\n\nRun it now?',
+      ok: 'Run'
+    });
+    if (!run) {
+      return;
+    }
+    var button = els.grid.querySelector('[data-action="' + action.name + '"]')
+      || els.quick.querySelector('[data-action="' + action.name + '"]');
+    await runAction(action, button || document.createElement('button'));
+  }
+
   async function runAction(action, button) {
     if (state.busy) {
       return;
@@ -1355,7 +1504,7 @@
     if (action.confirm) {
       var confirmed = await openDialog({
         title: action.label,
-        message: 'Run this action on the Mac?',
+        message: (action.note ? action.note + '\n\n' : '') + 'Run this on the Mac?',
         ok: 'Run'
       });
       if (!confirmed) {
@@ -1367,7 +1516,8 @@
     if (action.input) {
       var value = await openDialog({
         title: action.label,
-        message: action.input.label || 'Enter text:',
+        message: (action.input.label || 'Enter text:')
+          + (action.note ? '\n\n' + action.note : ''),
         input: true,
         multiline: !!action.input.multiline,
         placeholder: action.input.placeholder || '',
@@ -1428,6 +1578,160 @@
       button.removeAttribute('aria-busy');
     }
   }
+
+  // ---- Button arrangement ------------------------------------------------
+  function layoutButton(text, title, disabled, activeClass, handler) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'layout-btn' + (activeClass ? ' ' + activeClass : '');
+    button.textContent = text;
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    if (disabled) {
+      button.disabled = true;
+    }
+    button.addEventListener('click', handler);
+    return button;
+  }
+
+  function renderLayout() {
+    clear(els.layoutList);
+    state.actions.forEach(function (action, index) {
+      var row = document.createElement('div');
+      row.className = 'layout-row';
+
+      var info = document.createElement('div');
+      info.className = 'layout-info';
+      var name = document.createElement('strong');
+      name.className = 'layout-name';
+      name.textContent = action.icon + '  ' + action.label;
+      var note = document.createElement('span');
+      note.className = 'layout-note';
+      note.textContent = action.group + (action.note ? ' \u2014 ' + action.note : '');
+      info.appendChild(name);
+      info.appendChild(note);
+
+      var controls = document.createElement('div');
+      controls.className = 'layout-actions';
+      controls.appendChild(layoutButton('\u2191', 'Move ' + action.label + ' up',
+        index === 0, '', function () { moveAction(action.name, -1); }));
+      controls.appendChild(layoutButton('\u2193', 'Move ' + action.label + ' down',
+        index === state.actions.length - 1, '', function () { moveAction(action.name, 1); }));
+      var pinned = isPinned(action.name);
+      controls.appendChild(layoutButton(pinned ? '\u2605' : '\u2606',
+        pinned ? 'Unpin ' + action.label : 'Pin ' + action.label,
+        !pinned && state.layout.pinned.length >= MAX_PINNED,
+        pinned ? 'pinned' : '', function () { togglePin(action.name); }));
+      var hidden = isHidden(action.name);
+      controls.appendChild(layoutButton(hidden ? 'Show' : 'Hide',
+        hidden ? 'Show ' + action.label : 'Hide ' + action.label,
+        false, hidden ? 'is-hidden' : '', function () { toggleHidden(action.name); }));
+
+      row.appendChild(info);
+      row.appendChild(controls);
+      els.layoutList.appendChild(row);
+    });
+  }
+
+  function moveAction(name, direction) {
+    var index = -1;
+    for (var i = 0; i < state.actions.length; i++) {
+      if (state.actions[i].name === name) {
+        index = i;
+        break;
+      }
+    }
+    var target = index + direction;
+    if (index < 0 || target < 0 || target >= state.actions.length) {
+      return;
+    }
+    var moved = state.actions.splice(index, 1)[0];
+    state.actions.splice(target, 0, moved);
+    saveLayout();
+  }
+
+  function togglePin(name) {
+    var index = state.layout.pinned.indexOf(name);
+    if (index >= 0) {
+      state.layout.pinned.splice(index, 1);
+    } else {
+      if (state.layout.pinned.length >= MAX_PINNED) {
+        setStatus('err', 'Quick bar is full. Unpin one first.');
+        return;
+      }
+      state.layout.pinned.push(name);
+    }
+    saveLayout();
+  }
+
+  function toggleHidden(name) {
+    var index = state.layout.hidden.indexOf(name);
+    if (index >= 0) {
+      state.layout.hidden.splice(index, 1);
+    } else {
+      state.layout.hidden.push(name);
+    }
+    saveLayout();
+  }
+
+  function applyLocalLayout() {
+    renderQuick();
+    renderTabs();
+    renderGrid();
+    renderLayout();
+  }
+
+  async function saveLayout() {
+    var payload = {
+      order: state.actions.map(function (action) { return action.name; }),
+      hidden: state.layout.hidden.slice(),
+      pinned: state.layout.pinned.slice()
+    };
+    applyLocalLayout();
+    try {
+      var data = await api('/layout', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (data.layout) {
+        state.layout = {
+          order: Array.isArray(data.layout.order) ? data.layout.order.slice() : [],
+          hidden: Array.isArray(data.layout.hidden) ? data.layout.hidden.slice() : [],
+          pinned: Array.isArray(data.layout.pinned) ? data.layout.pinned.slice() : []
+        };
+      }
+      setStatus('ok', 'Layout saved.');
+    } catch (err) {
+      setStatus('err', err.message || 'Could not save layout.');
+      loadActions().then(renderLayout);
+    }
+  }
+
+  els.layoutBtn.addEventListener('click', function () {
+    renderLayout();
+    els.layoutModal.hidden = false;
+  });
+  els.layoutClose.addEventListener('click', function () {
+    els.layoutModal.hidden = true;
+  });
+  els.layoutModal.addEventListener('click', function (event) {
+    if (event.target === els.layoutModal) {
+      els.layoutModal.hidden = true;
+    }
+  });
+  els.layoutReset.addEventListener('click', async function () {
+    try {
+      await api('/layout', {
+        method: 'POST',
+        body: JSON.stringify({order: [], hidden: [], pinned: DEFAULT_PINNED.slice()})
+      });
+      await loadActions();
+      renderLayout();
+      setStatus('ok', 'Layout reset to default.');
+    } catch (err) {
+      setStatus('err', err.message || 'Could not reset layout.');
+    }
+  });
 
   els.unlockBtn.addEventListener('click', unlock);
   els.tokenInput.addEventListener('keydown', function (event) {

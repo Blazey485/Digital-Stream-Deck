@@ -43,6 +43,9 @@ TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
 DEVICES_FILE = STATE_DIR / "devices.json"
+LAYOUT_FILE = STATE_DIR / "layout.json"
+DEFAULT_PINNED = ["lock", "wifi_toggle", "bluetooth_toggle", "sleep"]
+MAX_PINNED_ACTIONS = 12
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
 PAIR_LIMIT = 5
@@ -82,6 +85,7 @@ BLOCK_SECONDS = 60
 #       "icon":    "emoji",
 #       "cmd":     ["/absolute/path", "arg", ...],   # argv list, NEVER a shell string
 #       "confirm": True,           # optional: ask before running
+#       "note":    "What it does",  # optional; built-ins use ACTION_NOTES
 #       "timeout": 60,             # optional: seconds, default 20
 #       "done":    "Message shown in the panel after success",
 #       "show_output": True,       # optional: return stdout to the panel
@@ -156,9 +160,71 @@ ACTIONS = {
         "timeout": 10,
         "done": "Locked the Mac (if Accessibility permission is granted).",
     },
+    # -------------------------------------------------------------- Media --
+    "play_pause": {
+        "label": "Play / pause",
+        "group": "Media",
+        "icon": "\u25b6\ufe0f",
+        "cmd": ["/bin/zsh", "{app}/scripts/media-control.sh", "play_pause"],
+        "done": "Toggled playback.",
+    },
+    "next_track": {
+        "label": "Next track",
+        "group": "Media",
+        "icon": "\u23ed\ufe0f",
+        "cmd": ["/bin/zsh", "{app}/scripts/media-control.sh", "next"],
+        "done": "Skipped to the next track.",
+    },
+    "previous_track": {
+        "label": "Previous track",
+        "group": "Media",
+        "icon": "\u23ee\ufe0f",
+        "cmd": ["/bin/zsh", "{app}/scripts/media-control.sh", "previous"],
+        "done": "Went back to the previous track.",
+    },
+    "audio_output_next": {
+        "label": "Next audio output",
+        "group": "Media",
+        "icon": "\U0001f3a7",
+        "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "next"],
+        "show_output": True,
+        "done": "Switched audio output.",
+    },
+    "audio_output_current": {
+        "label": "Audio output",
+        "group": "Media",
+        "icon": "\U0001f50a",
+        "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "current"],
+        "show_output": True,
+        "done": "Read the current audio output.",
+    },
+
+    # ---------------------------------------------------------- Clipboard --
+    "clipboard_get": {
+        "label": "Show clipboard",
+        "group": "Clipboard",
+        "icon": "\U0001f4cb",
+        "cmd": ["/usr/bin/pbpaste"],
+        "show_output": True,
+        "done": "Read the Mac clipboard.",
+    },
+    "clipboard_set": {
+        "label": "Copy to Mac",
+        "group": "Clipboard",
+        "icon": "\U0001f4e5",
+        "cmd": ["/bin/zsh", "{app}/scripts/set-clipboard.sh"],
+        "input": {
+            "label": "Text to copy to the Mac",
+            "placeholder": "Paste or type the text here",
+            "target": "stdin",
+            "multiline": True,
+        },
+        "done": "Copied text to the Mac clipboard.",
+    },
+
     "volume_mute": {
         "label": "Mute / unmute",
-        "group": "System",
+        "group": "Media",
         "icon": "\U0001f507",
         "cmd": [
             "/usr/bin/osascript",
@@ -197,7 +263,7 @@ ACTIONS = {
     },
     "volume_up": {
         "label": "Volume up",
-        "group": "System",
+        "group": "Media",
         "icon": "\U0001f50a",
         "cmd": [
             "/usr/bin/osascript",
@@ -215,7 +281,7 @@ ACTIONS = {
     },
     "volume_down": {
         "label": "Volume down",
-        "group": "System",
+        "group": "Media",
         "icon": "\U0001f509",
         "cmd": [
             "/usr/bin/osascript",
@@ -337,6 +403,42 @@ ACTIONS = {
         "timeout": 10,
         "done": "Shutting down the Mac.",
     },
+}
+
+# Short explanations shown in the info popup and confirmation dialog.
+# Custom apps get their own note in custom_app_action().
+ACTION_NOTES = {
+    "vscodium": "Opens VSCodium on the Mac.",
+    "spotify": "Opens Spotify on the Mac.",
+    "discord": "Opens Discord on the Mac.",
+    "firefox": "Opens Firefox on the Mac.",
+    "terminal": "Activates an already-open terminal window: Rex, kitty, Ghostty, iTerm, then Terminal.app.",
+    "settings": "Opens System Settings. It does not change any setting by itself.",
+    "lock": "Locks the Mac screen immediately. Needs Accessibility permission for System Events.",
+    "wifi_toggle": "Turns Wi-Fi on or off. If Wi-Fi is the only network path, it restores itself after about 45 seconds.",
+    "bluetooth_toggle": "Turns Bluetooth on or off using blueutil. Bluetooth permission may be needed.",
+    "appearance_toggle": "Switches between Dark Mode and Light Mode.",
+    "brightness_up": "Sends the macOS brightness-up key. Needs Accessibility permission.",
+    "brightness_down": "Sends the macOS brightness-down key. Needs Accessibility permission.",
+    "battery_status": "Shows charge percentage, power source, and estimated time remaining.",
+    "lan_ip": "Shows the Mac's current private LAN IPv4 address.",
+    "screenshot": "Saves a PNG screenshot to the Desktop and shows its path. Needs Screen Recording permission.",
+    "sleep": "Puts the Mac to sleep. The server is unreachable until the Mac wakes.",
+    "empty_trash": "Permanently empties the Finder Trash. This cannot be undone.",
+    "eject_disks": "Ejects all ejectable disks and volumes.",
+    "privacy_mode": "Mutes audio, turns Bluetooth off, and locks the screen. Wi-Fi stays on so the panel stays reachable.",
+    "restart": "Restarts the Mac. PhoneSide must be started again after the restart.",
+    "shutdown": "Shuts the Mac down. PhoneSide must be started again after the next boot.",
+    "play_pause": "Toggles play/pause in the running music app: Spotify, Music, or iTunes.",
+    "next_track": "Skips to the next track in the running music app.",
+    "previous_track": "Goes back to the previous track in the running music app.",
+    "audio_output_next": "Cycles to the next audio output: speakers, headphones, AirPlay, or virtual devices. Needs SwitchAudioSource.",
+    "audio_output_current": "Shows the current audio output and every available output device.",
+    "clipboard_get": "Shows the current Mac clipboard text. Clipboards often hold passwords or codes; anyone with panel access can read this.",
+    "clipboard_set": "Replaces the Mac clipboard with text from the phone. The previous clipboard contents are lost.",
+    "volume_mute": "Toggles output mute on or off without changing the volume level.",
+    "volume_up": "Raises the output volume by 10% and shows the new level.",
+    "volume_down": "Lowers the output volume by 10% and shows the new level.",
 }
 
 # =============================================================================
@@ -796,6 +898,61 @@ def save_custom_apps(data):
     os.replace(tmp, CUSTOM_APPS_FILE)
 
 
+def default_layout():
+    """Fresh layout: default quick bar, nothing hidden, no custom order."""
+    return {"order": [], "hidden": [], "pinned": list(DEFAULT_PINNED)}
+
+
+def load_layout():
+    """Load the saved phone-editable layout. Bad files fall back to defaults."""
+    data = default_layout()
+    if not LAYOUT_FILE.exists():
+        return data
+    try:
+        saved = json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return data
+    if not isinstance(saved, dict):
+        return data
+    for key in ("order", "hidden", "pinned"):
+        values = saved.get(key)
+        if isinstance(values, list):
+            data[key] = [value for value in values if isinstance(value, str)]
+    return data
+
+
+def save_layout(data):
+    """Atomically write the layout with private permissions."""
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(STATE_DIR, 0o700)
+    except OSError:
+        pass
+    tmp = LAYOUT_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, LAYOUT_FILE)
+
+
+def normalize_layout(data, known_names):
+    """Drop unknown and duplicate names, and cap the pinned quick bar."""
+    result = {"order": [], "hidden": [], "pinned": []}
+    if not isinstance(data, dict):
+        data = {}
+    for key in ("order", "hidden", "pinned"):
+        values = data.get(key)
+        if not isinstance(values, list):
+            continue
+        seen = set()
+        for value in values:
+            if not isinstance(value, str) or value not in known_names or value in seen:
+                continue
+            seen.add(value)
+            result[key].append(value)
+    result["pinned"] = result["pinned"][:MAX_PINNED_ACTIONS]
+    return result
+
+
 def load_devices():
     """Load paired devices. Bad entries are skipped, never fatal."""
     data = {"pending": {}, "approved": {}}
@@ -855,6 +1012,7 @@ def custom_app_action(entry):
         "icon": entry["icon"],
         "cmd": ["/usr/bin/open", "-a", entry["app"]],
         "done": "Opened %s." % entry["label"],
+        "note": "Opens the installed app %s on the Mac." % entry["app"],
     }
 
 
@@ -881,6 +1039,7 @@ def public_action(name, spec):
         "group": spec["group"],
         "icon": spec.get("icon", "\u2022"),
         "confirm": bool(spec.get("confirm", False)),
+        "note": spec.get("note") or ACTION_NOTES.get(name, ""),
         "input": public_input,
     }
 
@@ -898,16 +1057,22 @@ class PhoneSideServer(ThreadingHTTPServer):
         devices=None,
         allowed_ips=None,
         admin_url="",
+        layout=None,
     ):
         self.token = token
         self.base_actions = base_actions
         self.custom_apps = dict(custom_apps)
+        known_names = set(merge_custom_actions(self.base_actions, self.custom_apps))
+        self.layout = normalize_layout(
+            load_layout() if layout is None else layout, known_names
+        )
         self.actions, self.groups = self.build_actions(self.custom_apps)
         self.devices = devices or {"pending": {}, "approved": {}}
         self.admin_url = admin_url
         self.allowed_ips = set(allowed_ips or ())
         self._fail_lock = threading.Lock()
         self._custom_lock = threading.Lock()
+        self._layout_lock = threading.Lock()
         self._devices_lock = threading.Lock()
         self._pair_lock = threading.Lock()
         self._failures = {}
@@ -1020,7 +1185,26 @@ class PhoneSideServer(ThreadingHTTPServer):
 
     def build_actions(self, custom_apps):
         actions = merge_custom_actions(self.base_actions, custom_apps)
-        return actions, validate_actions(actions)
+        ordered = {}
+        for name in self.layout.get("order", []):
+            if name in actions:
+                ordered[name] = actions[name]
+        for name, spec in actions.items():
+            if name not in ordered:
+                ordered[name] = spec
+        return ordered, validate_actions(ordered)
+
+    def apply_layout(self, payload):
+        """Validate, persist, and apply a layout sent from the phone."""
+        with self._layout_lock, self._custom_lock:
+            clean = normalize_layout(payload, set(self.actions))
+            # build_actions() reads self.layout, so swap it in before rebuilding.
+            self.layout = clean
+            new_actions, new_groups = self.build_actions(self.custom_apps)
+            save_layout(clean)
+            self.actions = new_actions
+            self.groups = new_groups
+        return clean
 
     def client_allowed(self, ip):
         return not self.allowed_ips or ip in self.allowed_ips
@@ -1276,6 +1460,11 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                         public_action(name, spec)
                         for name, spec in self.server.actions.items()
                     ],
+                    "layout": {
+                        "hidden": list(self.server.layout["hidden"]),
+                        "pinned": list(self.server.layout["pinned"]),
+                        "order": list(self.server.layout["order"]),
+                    },
                 },
             )
             return
@@ -1313,8 +1502,15 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         is_action = path.startswith("/action/")
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
+        is_layout = path == "/layout"
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
-        if not is_action and not is_custom and path != "/pair/request" and not is_pair_admin:
+        if (
+            not is_action
+            and not is_custom
+            and not is_layout
+            and path != "/pair/request"
+            and not is_pair_admin
+        ):
             self._send_json(
                 404, {"ok": False, "message": "Not found."}, close=True
             )
@@ -1367,6 +1563,10 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
 
         if is_custom:
             self._handle_custom_post(path, raw)
+            return
+
+        if is_layout:
+            self._handle_layout_post(raw)
             return
 
         name = unquote(path[len("/action/"):])
@@ -1588,6 +1788,30 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         self._log("%s removed custom app %s" % (self._client_ip(), app_id))
         self._send_json(200, {"ok": True, "message": "Removed the app."})
 
+    def _handle_layout_post(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        try:
+            layout = self.server.apply_layout(payload)
+        except (OSError, ValueError) as exc:
+            self._send_json(
+                500,
+                {"ok": False, "message": "Could not save the layout: %s" % exc},
+            )
+            return
+        self._log("%s saved the layout" % self._client_ip())
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "message": "Layout saved.",
+                "layout": layout,
+                "groups": self.server.groups,
+            },
+        )
+
     def do_OPTIONS(self):
         # Same-origin fetch does not need CORS. Refusing preflight means a
         # random website cannot POST actions to this server.
@@ -1683,6 +1907,7 @@ def main():
 
     custom_apps = load_custom_apps()
     devices = load_devices()
+    layout = load_layout()
     token = load_token(force_new=args.new_token, override=args.token)
     if args.print_token:
         print(token)
@@ -1733,6 +1958,7 @@ def main():
             devices=devices,
             allowed_ips=allowed_ips,
             admin_url=url,
+            layout=layout,
         )
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
