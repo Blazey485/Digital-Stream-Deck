@@ -11,6 +11,62 @@ No phone app. No cloud service. No third-party Python packages.
 
 ---
 
+## Contents
+
+**Start here**
+
+- [Why PhoneSide?](#why-phoneside)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Phone setup](#phone-setup)
+- [Pairing devices](#pairing-devices)
+
+**Buttons**
+
+- [Default buttons](#default-buttons)
+- [Adding your own apps](#adding-your-own-apps)
+- [Configuration: buttons](#configuration-buttons)
+  - [Open an app](#open-an-app)
+  - [Open a URL](#open-a-url)
+  - [Run a Shortcut](#run-a-shortcut)
+  - [Ask for text](#ask-for-text)
+  - [Run a script](#run-a-script)
+  - [Placeholders](#placeholders)
+  - [Change, move, or remove buttons](#change-move-or-remove-buttons)
+  - [Validate the configuration](#validate-the-configuration)
+
+**Security and access**
+
+- [Security model](#security-model)
+- [Optional IP allowlist](#optional-ip-allowlist)
+- [macOS permissions](#macos-permissions)
+  - [Permission popups on launch](#permission-popups-on-launch)
+  - [Firewall](#firewall)
+
+**Reference**
+
+- [How it works](#how-it-works)
+  - [HTTP endpoints](#http-endpoints)
+- [CLI reference](#cli-reference)
+  - [Find the Mac's LAN IP](#find-the-macs-lan-ip)
+  - [QR code](#qr-code)
+- [Project structure](#project-structure)
+- [Troubleshooting](#troubleshooting)
+  - [Phone cannot reach the Mac](#phone-cannot-reach-the-mac)
+  - [HTTP status codes](#http-status-codes)
+  - [Screenshot is blank](#screenshot-is-blank)
+  - [Lock screen does nothing](#lock-screen-does-nothing)
+  - [Bluetooth toggle fails](#bluetooth-toggle-fails)
+  - [Wi-Fi toggle disconnects the panel](#wi-fi-toggle-disconnects-the-panel)
+  - [Port already in use](#port-already-in-use)
+  - [QR code will not scan](#qr-code-will-not-scan)
+- [Limitations](#limitations)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
+
 ## Why PhoneSide?
 
 - Useful as a dedicated control panel for a phone, including devices with limited
@@ -101,8 +157,9 @@ written to `.state/panel-qr.png` when `qrencode` is available.
 
 ## Default buttons
 
-The shipped `ACTIONS` block has ten buttons in two tabs. Edit them to suit your
-setup.
+The shipped `ACTIONS` block has 24 buttons in two tabs. Edit them to suit your
+setup. Buttons marked *confirm* ask once before running; everything else is a
+single tap.
 
 **Apps**
 
@@ -123,10 +180,27 @@ setup.
 | Mute / unmute | Toggles output mute |
 | Wi-Fi toggle | Turns Wi-Fi on or off |
 | Bluetooth toggle | Turns Bluetooth on or off; needs `blueutil` |
+| Dark / light mode | Switches Apple appearance |
+| Volume up / down | Raises or lowers output volume by 10% and shows the level |
+| Brightness up / down | Sends the macOS brightness keys; needs Accessibility |
+| Battery status | Shows charge level and time remaining in a popup |
+| My LAN IP | Shows the Mac's current LAN address in a popup |
+| Screenshot | Saves a PNG to the Desktop and shows its path; needs Screen Recording |
+| Sleep Mac | Puts the Mac to sleep (*confirm*) |
+| Empty trash | Empties the Finder trash (*confirm*) |
+| Eject disks | Ejects all removable disks |
+| Privacy mode | Mutes audio, turns Bluetooth off, and locks the screen (*confirm*) |
+| Restart Mac | Restarts the Mac (*confirm*) |
+| Shut down | Shuts the Mac down (*confirm*) |
 
 **Lock Mac, Wi-Fi, and Bluetooth are also pinned in a quick-control bar** at the
 top of the panel, so they stay reachable on every tab even when custom tabs push
 the System tab off-screen. They run on a single tap with no confirmation dialog.
+
+Sleep, restart, and shut down end the server session. After a restart or shut
+down you will need to start PhoneSide again before the phone can connect.
+Privacy mode deliberately leaves Wi-Fi on so the panel stays reachable after
+unlocking.
 
 The Wi-Fi toggle is remote-safe. If another interface has an IP address, Wi-Fi
 stays off. If Wi-Fi is the only network path, it turns off briefly and restores
@@ -449,7 +523,11 @@ The server itself needs no special permission, but some actions do.
 |---|---|
 | Screenshot | Screen Recording for Terminal or `python3` |
 | Lock screen | Accessibility and Automation for System Events |
-| Bluetooth toggle | Bluetooth permission for the terminal app running the server |
+| Dark / light mode | Automation for System Events |
+| Brightness up / down | Accessibility for System Events (sends key codes) |
+| Sleep / Restart / Shut down | Automation for System Events |
+| Empty trash / Eject disks | Automation for Finder |
+| Bluetooth toggle / Privacy mode | Bluetooth permission for the terminal app running the server |
 | Shortcuts | Automation permission for Shortcuts |
 | Media apps | Automation permission for the target app |
 | Local network | Allow the macOS local-network prompt |
@@ -529,6 +607,9 @@ PhoneSide/
     open-terminal.sh
     toggle-wifi.sh
     toggle-bluetooth.sh
+    lan-ip.sh
+    screenshot.sh
+    privacy-mode.sh
   PhoneSide.app    # optional launcher that opens the server in Rex
   start.command    # macOS double-click launcher
   README.md
