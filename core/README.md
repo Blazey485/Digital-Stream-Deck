@@ -207,9 +207,13 @@ Ten pages sit after the action tabs:
   the activity log. Refresh button included.
 - **Backup:** every change to layout, apps, scenes, clips, or scripts writes a
   private snapshot to `~/.phoneside/backup.json` and keeps the last 9 older
-  copies in `~/.phoneside/backups/`. Download a JSON file, import one, or restore
-  any earlier copy from the phone. The master token is required to restore.
-  Tokens, approved devices, and activity history are never backed up or changed.
+  copies in `~/.phoneside/backups/`. To recover something, open **Backup** and
+  tap **Restore auto backup** for the latest copy, or choose an **Earlier copy**
+  dated just before the mistaken delete. **Download backup** keeps a JSON file
+  off the Mac; **Import file** brings one back. Restoring replaces the current
+  lists, so download a copy first if unsure. The master token is required to
+  restore. Tokens, approved devices, and activity history are never backed up
+  or changed.
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 - **Guide:** plain-language setup, no-Rex behavior, connection checklist, and

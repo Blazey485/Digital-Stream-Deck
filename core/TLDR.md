@@ -113,9 +113,14 @@ Approved phones stay approved until you **Revoke** them.
   outputs by name and sets volume, **Find** pings the Mac or sends a short note,
   **System** shows CPU/memory/disk/uptime, **Clips** keeps short notes on the
   Mac, **Stats** charts your most-used buttons, **Backup** saves a private copy
-  after every change and can restore something you deleted, **History** shows
-  recent runs, and **?** opens the Guide. New phones open the Guide automatically;
-  after that Home is the landing page. Do not save passwords in Clips.
+  after every change, **History** shows recent runs, and **?** opens the Guide.
+  New phones open the Guide automatically; after that Home is the landing page.
+  Do not save passwords in Clips.
+- If you delete something by mistake, open **Backup** and tap **Restore auto
+  backup**, or pick an **Earlier copy** dated just before the delete. Restoring
+  replaces the current lists, so **Download backup** first if unsure. You can
+  also **Import file** to bring back a JSON copy you saved earlier. Restoring
+  needs the master token.
 
 ## 6. Stop or fix
 
