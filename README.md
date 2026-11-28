@@ -67,7 +67,8 @@ curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/downlo
 Release ZIP keeps the phone-facing parts and docs at the top level
 (`MacSide.app`, `scripts/`, `start.command`, `update.command`, `README.md`,
 `TLDR.md`, `INSTALL.txt`) and puts runtime files in one `core/` folder
-(`server.py`, `panel.html`, `panel.css`, `panel.js`, `Brewfile`, `LICENSE`).
+(`server.py`, `panel.html`, `panel.css`, `panel.js`, `Logo.png`, `Brewfile`,
+`LICENSE`).
 No Git history, no `.state/`.
 Non-technical users can open `INSTALL.txt` and double-click `MacSide.app`.
 `curl` avoids macOS quarantine; browser-downloaded ZIPs may be quarantined
@@ -472,6 +473,7 @@ MacSide/
     ├── panel.html        # phone UI markup
     ├── panel.css         # phone UI styles
     ├── panel.js          # phone UI behavior
+    ├── Logo.png          # brand mark served to the phone panel
     ├── launcher/         # MacSideLauncher.m source (build-time only)
     ├── Brewfile
     └── LICENSE

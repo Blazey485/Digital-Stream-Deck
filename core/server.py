@@ -43,7 +43,8 @@ APP_DIR = CORE_DIR.parent
 PANEL_FILE = CORE_DIR / "panel.html"
 PANEL_CSS = CORE_DIR / "panel.css"
 PANEL_JS = CORE_DIR / "panel.js"
-PANEL_FILES = (PANEL_FILE, PANEL_CSS, PANEL_JS)
+PANEL_LOGO = CORE_DIR / "Logo.png"
+PANEL_FILES = (PANEL_FILE, PANEL_CSS, PANEL_JS, PANEL_LOGO)
 STATE_DIR = APP_DIR / ".state"
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
@@ -3048,6 +3049,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
             self._serve_asset(
                 PANEL_JS, "text/javascript; charset=utf-8", "panel.js"
             )
+            return
+
+        if path in ("/logo.png", "/Logo.png"):
+            self._serve_asset(PANEL_LOGO, "image/png", "Logo.png")
             return
 
         if path == "/favicon.ico":
