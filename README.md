@@ -11,12 +11,24 @@ No phone app. No cloud service. No third-party Python packages.
 
 **New here?** Start with the [TL;DR quickstart](TLDR.md).
 
+## One-line download (macOS)
+
+```bash
+curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/download/v1.0.2/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
+```
+
+`curl` does not mark the download with macOS's quarantine flag, so this avoids
+the "might be malware" Gatekeeper warning. A browser download can still be
+quarantined; see [macOS security warning](#macos-security-warning) for the
+one-time override.
+
 ---
 
 ## Contents
 
 **Start here**
 
+- [One-line download](#one-line-download-macos)
 - [TL;DR quickstart](TLDR.md)
 - [Why PhoneSide?](#why-phoneside)
 - [Features](#features)
@@ -190,10 +202,12 @@ attaches it to that GitHub Release.
 
 ## macOS security warning
 
-A downloaded ZIP is quarantined by macOS. Until a release is Developer ID
-signed and notarized, Finder may say the app "can't be opened because it might
-be malware." There is no file you can add to make that warning go away; only
-Apple's notarization service can.
+A browser-downloaded ZIP is quarantined by macOS. Until a release is Developer
+ID signed and notarized, Finder may say the app "can't be opened because it
+might be malware." The [one-line curl download](#one-line-download-macos) at the
+top of this README avoids the quarantine flag. There is no file you can add to
+make the warning go away for browser downloads; only Apple's notarization
+service can.
 
 **Open it now (no Apple Developer account needed):**
 
