@@ -112,7 +112,7 @@ setup.
 | Spotify | Opens Spotify |
 | Discord | Opens Discord |
 | Firefox | Opens Firefox |
-| Terminal | Opens the first available of Rex, kitty, Ghostty, iTerm, then Terminal.app |
+| Terminal | Activates the first available terminal window: Rex, kitty, Ghostty, iTerm, then Terminal.app |
 
 **System**
 
