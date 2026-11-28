@@ -1,12 +1,13 @@
 #!/bin/zsh
-# Read or cycle the Mac's audio output without opening System Settings.
-# Usage: audio-output.sh current | next
+# Read, list, or switch the Mac's audio output without opening System Settings.
+# Usage: audio-output.sh current | current-name | next | list | set <exact-name>
 set -eu
 
 mode="${1:-}"
 case "$mode" in
-    current|next) ;;
-    *) echo "Usage: audio-output.sh current|next" >&2; exit 2 ;;
+    current|current-name|next|list) ;;
+    set) [ "$#" -ge 2 ] || { echo "Usage: audio-output.sh set <exact-name>" >&2; exit 2; } ;;
+    *) echo "Usage: audio-output.sh current|current-name|next|list|set" >&2; exit 2 ;;
 esac
 
 SAS="$(command -v SwitchAudioSource 2>/dev/null || true)"
@@ -16,8 +17,28 @@ if [ ! -x "$SAS" ]; then
     exit 1
 fi
 
-if [ "$mode" = "next" ]; then
+if [ "$mode" = list ]; then
+    "$SAS" -a -t output 2>&1
+    exit 0
+fi
+
+if [ "$mode" = current-name ]; then
+    "$SAS" -c -t output 2>/dev/null || "$SAS" -c 2>/dev/null
+    exit 0
+fi
+
+if [ "$mode" = next ]; then
     "$SAS" -t output -n 2>&1
+    exit 0
+fi
+
+if [ "$mode" = set ]; then
+    target="$2"
+    if ! "$SAS" -a -t output 2>/dev/null | /usr/bin/grep -Fx -- "$target" >/dev/null; then
+        echo "Unknown output: $target" >&2
+        exit 2
+    fi
+    "$SAS" -t output -s "$target" 2>&1
     exit 0
 fi
 

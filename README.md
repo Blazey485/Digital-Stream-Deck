@@ -21,6 +21,7 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
   - [Connect phone](#connect-phone)
 - [Using the panel](#using-the-panel)
   - [Built-in actions](#built-in-actions)
+  - [Extra pages](#extra-pages)
 - [Add your own buttons](#add-your-own-buttons)
   - [Installed apps](#installed-apps)
   - [Custom scripts](#custom-scripts)
@@ -61,9 +62,10 @@ curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/downlo
 
 Release ZIP has runtime files (`server.py`, `panel.html`, `scripts/`,
 `PhoneSide.app`, `start.command`, `update.command`, `Brewfile`, `README.md`,
-`TLDR.md`, `LICENSE`), no Git history, no `.state/`. `curl` avoids macOS
-quarantine; browser-downloaded ZIPs may be quarantined until opened once or
-`xattr -dr com.apple.quarantine /path/to/PhoneSide`.
+`TLDR.md`, `INSTALL.txt`, `LICENSE`), no Git history, no `.state/`. Non-technical
+users can just open `INSTALL.txt` and double-click `PhoneSide.app`. `curl` avoids
+macOS quarantine; browser-downloaded ZIPs may be quarantined until opened once
+or `xattr -dr com.apple.quarantine /path/to/PhoneSide`.
 
 ### Start
 
@@ -136,7 +138,10 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 - **i** shows note, Run, favorite/unfavorite, hide. **☰** reorders, pins up to
   12, hides/restores, reset default. Layout `.state/layout.json`, shared.
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
-  2.5s server cache. Browser screen wake lock requested when supported.
+  2.5s server cache. Media tab adds a now-playing card for Spotify/Music.
+  Browser screen wake lock requested when supported.
+- Extra pages: **Scenes**, **Sound**, **History**, **Guide**. New phones open
+  the Guide first; the `?` button reopens it. See [Extra pages](#extra-pages).
 - Confirm on Wi-Fi, Sleep, Empty trash, Privacy mode, Restart, Shut down;
   custom scripts can opt in. **⚙** admin only for master token. **+** apps,
   **⌘** scripts, **Reload scripts**.
@@ -146,8 +151,8 @@ Sleep**.
 
 ### Built-in actions
 
-Shipped `ACTIONS`: **37 buttons, five tabs**. Restart server after editing
-`server.py`; reload page. Internal names in `GET /actions`.
+Shipped `ACTIONS`: **40 buttons, five action tabs**. Restart server after
+editing `server.py`; reload page. Internal names in `GET /actions`.
 
 - **Apps (5):** VSCodium, Spotify, Discord, Firefox, Terminal (first installed
   Rex/kitty/Ghostty/iTerm/Terminal; no new session).
@@ -157,9 +162,10 @@ Shipped `ACTIONS`: **37 buttons, five tabs**. Restart server after editing
 - **Spaces (3):** Previous, Next, Mission Control. Prev/next use built-in
   Move left/right a space (Ctrl+Left/Right default); enable in System Settings.
   No direct Desktop-N switching.
-- **Media (8):** Play/pause, Next, Previous, Next audio output, Audio output,
-  Mute/unmute, Volume up/down. Spotify/Music/iTunes else media keys; audio
-  output needs `switchaudio-osx`; volume ±10%.
+- **Media (11):** Play/pause, Next, Previous, Next audio output, Audio output,
+  List outputs, Switch to output, Mute/unmute, Volume up/down, Set volume.
+  Spotify/Music/iTunes else media keys; audio output needs `switchaudio-osx`;
+  volume ±10% or exact 0–100 via slider.
 - **Clipboard (2):** Show clipboard; Copy to Mac. Clipboard may contain secrets;
   Copy to Mac replaces it. No shell interpretation.
 
@@ -169,6 +175,25 @@ PNG, not Desktop; choose Mac clipboard, Downloads, phone, Delete; Screen
 Recording. **Wi-Fi** remote-safe ~45s restore if no wired fallback; **Privacy**
 Wi-Fi on. **Sleep** unreachable until wake; **Restart/Shut down** server not
 running afterward. **Empty trash** permanent. Actions run as your macOS user.
+
+### Extra pages
+
+Four pages sit after the action tabs:
+
+- **Scenes:** whitelisted mini-routines defined in `server.py`. A scene may only
+  call existing actions and never accepts commands from the phone. Built in:
+  Movie time, Focus mode, Presenting, Leave desk. Scenes stop at the first
+  failed step; password/input steps are not allowed.
+- **Sound:** volume slider, next output, and a tap-to-switch list of exact audio
+  output names. Needs `switchaudio-osx` (`brew install switchaudio-osx`).
+- **History:** last 100 button/scene runs with device name, time, and success.
+  Text you typed is never stored. Master token can clear it.
+- **Guide:** plain-language setup, no-Rex behavior, connection checklist, and
+  everyday tips. Opens automatically on a phone that has never used PhoneSide.
+
+`GET /actions` includes `scenes`. `GET /now-playing` powers the Media card;
+`GET /audio-outputs` powers the Sound page. New phones get a fullscreen-ish
+Home Screen layout via the existing Apple mobile web-app meta tags.
 
 ## Add your own buttons
 
@@ -263,7 +288,8 @@ scripts private. Firewall/local-network allow server.
 ### Runtime state
 
 `.state/`: `token`, `devices.json`, `custom-apps.json`, `layout.json`,
-`panel-qr.png`, `screenshot.png`, `release-etag`; private. `.gitignore` also
+`activity.json`, `panel-qr.png`, `screenshot.png`, `release-etag`; private.
+`.gitignore` also
 `.DS_Store`, `__pycache__`, `*.py[cod]`, `*.pyo`, `*.log`, `*.bak`,
 `PhoneSide.zip`. `screenshot.png` can be sensitive; delete. Scripts in
 `~/.phoneside/scripts`, not `.state`, not app update area.
@@ -279,8 +305,13 @@ malformed 400; large 413; `OPTIONS` 405. Handled action results HTTP200 with
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/status` | online, volume, muted, battery, charging |
-| `GET` | `/actions` | role, crypto, groups, actions, layout; reload scripts |
+| `GET` | `/now-playing` | Spotify/Music track card (best effort) |
+| `GET` | `/audio-outputs` | current output + exact output names |
+| `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
 | `POST` | `/action/<name>` | `{text?}`; secret `enc`; run whitelisted |
+| `POST` | `/scene/<name>` | run a whitelisted scene; stops on first failure |
+| `GET` | `/activity` | last 100 runs (no typed text) |
+| `POST` | `/activity/clear` | **admin** clear history |
 | `GET` | `/installed-apps` | installed apps |
 | `GET/POST` | `/custom-apps` | list / add verified app |
 | `POST` | `/custom-apps/delete` | remove `custom_*` |
@@ -293,7 +324,8 @@ malformed 400; large 413; `OPTIONS` 405. Handled action results HTTP200 with
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | screenshot choices |
 
 `/pair/status` unknown/pending/approved; `/pair/request` `{secret,name}`;
-admin endpoints `POST`; screenshot copy/save/delete `POST` `{}`.
+admin endpoints `POST`; scene, screenshot copy/save/delete, and activity clear
+use `POST` `{}`.
 
 ## Permissions
 
@@ -359,7 +391,8 @@ Helpers in `scripts/`: `audio-output.sh`, `lan-ip.sh`, `media-control.sh`,
 universal launcher; `launcher/PhoneSideLauncher.m`; `start.command`,
 `update.command`; `scripts/`; `Brewfile`; `.github/workflows/release.yml`;
 `.gitignore`; generated `.state/`; `~/.phoneside/scripts/`; `TLDR.md`;
-`LICENSE`. Runtime helpers use macOS tools; no third-party Python.
+`INSTALL.txt`; `LICENSE`. Runtime helpers use macOS tools; no third-party
+Python.
 
 ## Limitations
 

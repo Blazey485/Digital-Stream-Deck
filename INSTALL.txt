@@ -1,0 +1,31 @@
+PHONESIDE - EASY START (macOS)
+
+1. Download PhoneSide.zip and open it.
+   If macOS says the app is from an unknown developer, control-click
+   PhoneSide.app, choose Open, then choose Open again.
+
+2. Double-click PhoneSide.app.
+   Leave the window that opens running. That window prints the phone address
+   and QR code.
+
+3. On the phone, join the same Wi-Fi network as the Mac.
+   Scan the QR code, or type the http://... address shown on the Mac.
+
+4. Enter a device name and tap Request access.
+   On the Mac, open the gear icon, approve the request, then reload the phone
+   page if it does not open by itself.
+
+5. Keep the QR code, address, and token private.
+   Anyone on the trusted LAN with that link can control the Mac.
+
+NO REX NEEDED
+PhoneSide prefers Superlogical Rex when it is installed. If Rex is missing,
+PhoneSide.app automatically opens the first available terminal: Ghostty,
+kitty, iTerm, then Terminal.app. You do not need to install or uninstall Rex.
+
+STOPPING PHONESIDE
+Press Ctrl+C in the terminal window that PhoneSide opened, or close that
+window. The phone page will then show Offline.
+
+MORE HELP
+Open the Guide tab in the phone panel, or read README.md / TLDR.md.

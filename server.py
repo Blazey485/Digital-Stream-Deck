@@ -45,6 +45,7 @@ TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
 SHOT_FILE = STATE_DIR / "screenshot.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
+ACTIVITY_FILE = STATE_DIR / "activity.json"
 # User-owned scripts live outside the app so updates never overwrite them.
 SCRIPT_DIR = Path.home() / ".phoneside" / "scripts"
 SCRIPT_CONFIG = SCRIPT_DIR / "config.json"
@@ -78,6 +79,7 @@ DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 128 * 1024
 MAX_TEXT_CHARS = 4000
+MAX_ACTIVITY_ENTRIES = 100
 # Scripts are small on purpose; the HTTP body also has to fit MAX_BODY_BYTES
 # after JSON escaping, which can expand each character up to six times.
 MAX_SCRIPT_BYTES = 16 * 1024
@@ -423,6 +425,26 @@ ACTIONS = {
         "show_output": True,
         "done": "Read the current audio output.",
     },
+    "audio_output_list": {
+        "label": "List audio outputs",
+        "group": "Media",
+        "icon": "\U0001f4cb",
+        "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "list"],
+        "show_output": True,
+        "done": "Listed the audio outputs.",
+    },
+    "audio_output_select": {
+        "label": "Switch to output",
+        "group": "Media",
+        "icon": "\U0001f5a3\ufe0f",
+        "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "set"],
+        "input": {
+            "label": "Exact output name",
+            "placeholder": "Copy from the Sound page or Audio output list",
+            "target": "arg",
+        },
+        "done": "Switched audio output.",
+    },
 
     # ---------------------------------------------------------- Clipboard --
     "clipboard_get": {
@@ -524,6 +546,29 @@ ACTIONS = {
         ],
         "show_output": True,
         "done": "Lowered the volume.",
+    },
+    "volume_set": {
+        "label": "Set volume",
+        "group": "Media",
+        "icon": "\U0001f39a\ufe0f",
+        "cmd": [
+            "/usr/bin/osascript",
+            "-e",
+            "on run argv",
+            "-e",
+            "set volume output volume (item 1 of argv as integer)",
+            "-e",
+            "end run",
+        ],
+        "input": {
+            "label": "Volume (0 to 100)",
+            "placeholder": "50",
+            "target": "arg",
+            "kind": "number",
+            "range": {"min": 0, "max": 100, "value": 50},
+        },
+        "timeout": 10,
+        "done": "Set the volume.",
     },
     "brightness_up": {
         "label": "Brightness up",
@@ -678,11 +723,62 @@ ACTION_NOTES = {
     "previous_track": "Goes back to the previous track in the running music app.",
     "audio_output_next": "Cycles to the next audio output: speakers, headphones, AirPlay, or virtual devices. Needs SwitchAudioSource.",
     "audio_output_current": "Shows the current audio output and every available output device.",
+    "audio_output_list": "Lists audio outputs by name. Use a name with Switch to output. Needs SwitchAudioSource.",
+    "audio_output_select": "Switches to the exact output name typed on the phone. Copy a name from the Sound page or Audio output list. Needs SwitchAudioSource.",
     "clipboard_get": "Shows the current Mac clipboard text. Clipboards often hold passwords or codes; anyone with panel access can read this.",
     "clipboard_set": "Replaces the Mac clipboard with text from the phone. The previous clipboard contents are lost.",
     "volume_mute": "Toggles output mute on or off without changing the volume level.",
     "volume_up": "Raises the output volume by 10% and shows the new level.",
     "volume_down": "Lowers the output volume by 10% and shows the new level.",
+    "volume_set": "Sets the Mac output volume to a number from 0 to 100.",
+}
+
+# Whitelisted mini-routines. A scene may only call existing actions; it never
+# accepts commands from the phone. Steps with text input are intentionally not
+# allowed here, so a scene cannot request a password or arbitrary text.
+SCENES = {
+    "movie_time": {
+        "label": "Movie time",
+        "group": "Scenes",
+        "icon": "\U0001f3ac",
+        "note": "Opens Spotify, dims the display, and lowers the volume.",
+        "steps": ["spotify", "brightness_down", "volume_down"],
+        "confirm": True,
+        "confirm_text": "Start Movie time? Opens Spotify and dims the Mac.",
+        "confirm_ok": "Start movie",
+        "done": "Movie time is ready.",
+    },
+    "focus_mode": {
+        "label": "Focus mode",
+        "group": "Scenes",
+        "icon": "\U0001f3af",
+        "note": "Turns Bluetooth off, dims the display, and lowers the volume.",
+        "steps": ["bluetooth_toggle", "brightness_down", "volume_down"],
+        "confirm": True,
+        "confirm_text": "Start Focus mode? Bluetooth will be toggled and the display dimmed.",
+        "confirm_ok": "Start focus",
+        "done": "Focus mode is on.",
+    },
+    "presenting": {
+        "label": "Presenting",
+        "group": "Scenes",
+        "icon": "\U0001f4fa",
+        "note": "Opens Mission Control and raises the display brightness.",
+        "steps": ["mission_control", "brightness_up"],
+        "confirm": False,
+        "done": "Presentation mode is ready.",
+    },
+    "leave_desk": {
+        "label": "Leave desk",
+        "group": "Scenes",
+        "icon": "\U0001f9f3",
+        "note": "Ejects removable disks and locks the Mac.",
+        "steps": ["eject_disks", "lock"],
+        "confirm": True,
+        "confirm_text": "Eject disks and lock the Mac? Unlock with Touch ID, Apple Watch, or your password.",
+        "confirm_ok": "Leave desk",
+        "done": "Disks ejected and Mac locked.",
+    },
 }
 
 # =============================================================================
@@ -918,6 +1014,29 @@ def execute_action(spec, text):
                 "duration_ms": 0,
             }
         text = text[:MAX_TEXT_CHARS]
+        if input_spec.get("kind") == "number":
+            bounds = input_spec.get("range") or {}
+            low = bounds.get("min", 0)
+            high = bounds.get("max", 100)
+            try:
+                value = int(text.strip())
+            except (TypeError, ValueError):
+                return {
+                    "ok": False,
+                    "message": "Enter a whole number from %s to %s." % (low, high),
+                    "output": None,
+                    "duration_ms": 0,
+                }
+            if not isinstance(low, int) or not isinstance(high, int) or low > high:
+                low, high = 0, 100
+            if value < low or value > high:
+                return {
+                    "ok": False,
+                    "message": "Choose a value from %d to %d." % (low, high),
+                    "output": None,
+                    "duration_ms": 0,
+                }
+            text = str(value)
         if input_spec.get("target") == "stdin":
             stdin_data = text
         else:
@@ -1261,6 +1380,50 @@ def save_layout(data):
     os.replace(tmp, LAYOUT_FILE)
 
 
+def load_activity():
+    """Return recent, sanitized activity entries. Never include input text."""
+    if not ACTIVITY_FILE.exists():
+        return []
+    try:
+        loaded = json.loads(ACTIVITY_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(loaded, list):
+        return []
+    result = []
+    for item in loaded[-MAX_ACTIVITY_ENTRIES:]:
+        if not isinstance(item, dict):
+            continue
+        result.append(
+            {
+                "at": int(item.get("at") or 0),
+                "device": clip(str(item.get("device") or "Unknown"), 60),
+                "name": clip(str(item.get("name") or "Action"), 80),
+                "kind": "scene" if item.get("kind") == "scene" else "action",
+                "ok": bool(item.get("ok", True)),
+                "duration_ms": int(item.get("duration_ms") or 0),
+            }
+        )
+    return result
+
+
+def save_activity(entries):
+    """Atomically write the capped activity log with private permissions."""
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(STATE_DIR, 0o700)
+    except OSError:
+        pass
+    cleaned = entries[-MAX_ACTIVITY_ENTRIES:]
+    tmp = ACTIVITY_FILE.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(cleaned, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, ACTIVITY_FILE)
+
+
 def normalize_layout(data, known_names):
     """Drop unknown and duplicate names, and cap the pinned quick bar."""
     result = {"order": [], "hidden": [], "pinned": []}
@@ -1599,6 +1762,101 @@ def system_status():
     return dict(data)
 
 
+_NOW_TTL = 5.0
+_now_cache = {"at": 0.0, "data": None}
+_now_lock = threading.Lock()
+
+
+def now_playing():
+    """Best-effort track card. Reads running players; never launches an app."""
+    now = time.monotonic()
+    with _now_lock:
+        cached = _now_cache["data"]
+        if cached is not None and now - _now_cache["at"] < _NOW_TTL:
+            return dict(cached)
+
+    data = {
+        "ok": True,
+        "playing": False,
+        "source": "",
+        "state": "",
+        "title": "",
+        "artist": "",
+        "album": "",
+        "position": 0,
+        "duration": 0,
+    }
+    sep = "(ASCII character 31)"
+    tail = (
+        "& " + sep + " & s & " + sep + " & n & " + sep + " & a & "
+        + sep + " & al & " + sep + " & p & " + sep + " & d"
+    )
+    script = ["/usr/bin/osascript", "-e", "try"]
+    for app, source in (("Spotify", "spotify"), ("Music", "music")):
+        if source == "music":
+            script.extend(["-e", 'else if application "Music" is running then'])
+        else:
+            script.extend(["-e", 'if application "Spotify" is running then'])
+        script.extend(
+            [
+                "-e", 'tell application "%s"' % app,
+                "-e", "set s to (player state as text)",
+                "-e", "set n to name of current track",
+                "-e", "set a to artist of current track",
+                "-e", "set al to album of current track",
+                "-e", "set p to (position as integer)",
+                "-e", "set d to (duration of current track as integer)",
+                "-e", 'return "%s" %s' % (source, tail),
+                "-e", "end tell",
+            ]
+        )
+    script.extend(
+        [
+            "-e", "end if",
+            "-e", "on error",
+            "-e", 'return "none"',
+            "-e", "end try",
+        ]
+    )
+
+    raw = short_output(script, timeout=3)
+    if raw:
+        parts = raw.strip("\n").split("\x1f")
+        if len(parts) >= 7:
+            source, state, title, artist, album, pos, dur = parts[:7]
+            data.update(
+                {
+                    "playing": state.lower() == "playing",
+                    "source": source,
+                    "state": state,
+                    "title": clip(title, 120),
+                    "artist": clip(artist, 120),
+                    "album": clip(album, 120),
+                    "position": int(pos) if pos.isdigit() else 0,
+                    "duration": int(dur) if dur.isdigit() else 0,
+                }
+            )
+
+    with _now_lock:
+        _now_cache["at"] = now
+        _now_cache["data"] = data
+    return dict(data)
+
+
+def audio_output_names():
+    script = str(APP_DIR / "scripts" / "audio-output.sh")
+    raw = short_output(["/bin/zsh", script, "list"], timeout=3)
+    if raw is None:
+        return []
+    return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
+def audio_output_current_name():
+    script = str(APP_DIR / "scripts" / "audio-output.sh")
+    raw = short_output(["/bin/zsh", script, "current-name"], timeout=3)
+    return raw.strip() if raw else ""
+
+
 def public_action(name, spec):
     input_spec = spec.get("input")
     public_input = None
@@ -1608,6 +1866,8 @@ def public_action(name, spec):
             "placeholder": input_spec.get("placeholder", ""),
             "multiline": bool(input_spec.get("multiline", False)),
             "secret": bool(input_spec.get("secret", False)),
+            "kind": input_spec.get("kind", "text"),
+            "range": input_spec.get("range") or None,
         }
     return {
         "name": name,
@@ -1619,6 +1879,25 @@ def public_action(name, spec):
         "confirm_ok": spec.get("confirm_ok") or "Run",
         "note": spec.get("note") or ACTION_NOTES.get(name, ""),
         "input": public_input,
+    }
+
+
+def public_scene(name, spec, actions):
+    """Describe a scene for the phone without exposing any command details."""
+    step_labels = []
+    for step in spec.get("steps", []):
+        action = actions.get(step)
+        step_labels.append(action["label"] if action else step)
+    return {
+        "name": name,
+        "label": spec["label"],
+        "group": spec.get("group", "Scenes"),
+        "icon": spec.get("icon", "\u2728"),
+        "note": spec.get("note") or "",
+        "steps": step_labels,
+        "confirm": bool(spec.get("confirm", False)),
+        "confirm_text": spec.get("confirm_text") or "",
+        "confirm_ok": spec.get("confirm_ok") or "Run",
     }
 
 
@@ -1657,6 +1936,7 @@ class PhoneSideServer(ThreadingHTTPServer):
         self._pair_lock = threading.Lock()
         self._auth_lock = threading.Lock()
         self._script_lock = threading.Lock()
+        self._activity_lock = threading.Lock()
         self._script_sig = script_signature()
         self._failures = {}
         self._pair_requests = {}
@@ -1721,6 +2001,24 @@ class PhoneSideServer(ThreadingHTTPServer):
         with self._devices_lock:
             entry = self.devices["approved"].get(secret)
             return entry.get("name", "This device") if entry else "This device"
+
+    def record_activity(self, device, name, ok, duration_ms, kind="action"):
+        entry = {
+            "at": int(time.time()),
+            "device": clip(str(device or "Unknown"), 60),
+            "name": clip(str(name or "Action"), 80),
+            "kind": "scene" if kind == "scene" else "action",
+            "ok": bool(ok),
+            "duration_ms": int(duration_ms or 0),
+        }
+        with self._activity_lock:
+            entries = load_activity()
+            entries.append(entry)
+            save_activity(entries)
+
+    def clear_activity(self):
+        with self._activity_lock:
+            save_activity([])
 
     def pair_request(self, secret, name):
         """Add a pending request. Returns (status, created)."""
@@ -1991,6 +2289,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             )
             return None
 
+        self._actor = "Phone"
         supplied = self._supplied_token()
         if not supplied:
             self.server.note_failure(ip)
@@ -2014,11 +2313,13 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
 
         if is_admin:
             self.server.clear_failures(ip)
+            self._actor = "Mac admin"
             return "admin"
 
         status = self.server.device_status(supplied)
         if status == "approved":
             self.server.clear_failures(ip)
+            self._actor = self.server.device_name(supplied)
             return "device"
         if status == "pending":
             self._send_json(
@@ -2119,6 +2420,31 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, system_status())
             return
 
+        if path == "/now-playing":
+            if not self._require_auth():
+                return
+            self._send_json(200, now_playing())
+            return
+
+        if path == "/audio-outputs":
+            if not self._require_auth():
+                return
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "current": audio_output_current_name(),
+                    "outputs": audio_output_names(),
+                },
+            )
+            return
+
+        if path == "/activity":
+            if not self._require_auth():
+                return
+            self._send_json(200, {"ok": True, "activity": load_activity()})
+            return
+
         if path == "/pair/status":
             status = self.server.device_status(self._supplied_token())
             self._send_json(200, {"ok": True, "status": status})
@@ -2148,6 +2474,10 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                     "actions": [
                         public_action(name, spec)
                         for name, spec in self.server.actions.items()
+                    ],
+                    "scenes": [
+                        public_scene(name, spec, self.server.actions)
+                        for name, spec in SCENES.items()
                     ],
                     "layout": {
                         "hidden": list(self.server.layout["hidden"]),
@@ -2196,9 +2526,11 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
 
         path = urlparse(self.path).path
         is_action = path.startswith("/action/")
+        is_scene = path.startswith("/scene/")
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
         is_scripts = path in ("/scripts", "/scripts/delete")
         is_layout = path == "/layout"
+        is_activity = path == "/activity/clear"
         is_shot = path in (
             "/screenshot/copy",
             "/screenshot/save",
@@ -2207,9 +2539,11 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
         if (
             not is_action
+            and not is_scene
             and not is_custom
             and not is_scripts
             and not is_layout
+            and not is_activity
             and not is_shot
             and path != "/pair/request"
             and not is_pair_admin
@@ -2261,7 +2595,18 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._pair_admin(path, raw)
             return
 
+        if is_activity:
+            if not self._require_admin():
+                return
+            self.server.clear_activity()
+            self._send_json(200, {"ok": True, "message": "Activity history cleared."})
+            return
+
         if not self._require_auth():
+            return
+
+        if is_scene:
+            self._handle_scene_post(path, raw)
             return
 
         if is_custom:
@@ -2351,7 +2696,70 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         }
         if result.get("output") is not None:
             response["output"] = result["output"]
+        self.server.record_activity(
+            self._actor, name, result["ok"], result["duration_ms"], "action"
+        )
         self._send_json(200, response)
+
+    def _handle_scene_post(self, path, raw):
+        name = unquote(path[len("/scene/"):])
+        scene = SCENES.get(name)
+        if not scene:
+            self._send_json(404, {"ok": False, "message": "Unknown scene."})
+            return
+        if raw:
+            payload, error = self._parse_json_object(raw)
+            if error:
+                self._send_json(400, {"ok": False, "message": error})
+                return
+
+        results = []
+        started = time.monotonic()
+        ok = True
+        for step in scene.get("steps", []):
+            spec = self.server.actions.get(step)
+            if not spec or spec.get("input"):
+                results.append(
+                    {
+                        "name": step,
+                        "label": step,
+                        "ok": False,
+                        "message": "This scene step is unavailable.",
+                    }
+                )
+                ok = False
+                break
+            result = execute_action(spec, None)
+            results.append(
+                {
+                    "name": step,
+                    "label": spec["label"],
+                    "ok": result["ok"],
+                    "message": result["message"],
+                }
+            )
+            if not result["ok"]:
+                ok = False
+                break
+        elapsed = int((time.monotonic() - started) * 1000)
+        label = "Scene: " + scene["label"]
+        self._log(
+            "%s POST scene/%s -> %s (%d ms)"
+            % (self._client_ip(), name, "ok" if ok else "fail", elapsed)
+        )
+        self.server.record_activity(
+            self._actor, label, ok, elapsed, "scene"
+        )
+        self._send_json(
+            200,
+            {
+                "ok": ok,
+                "scene": name,
+                "label": label,
+                "message": (scene.get("done") or "Scene finished.") if ok else "Scene stopped.",
+                "results": results,
+            },
+        )
 
     def _pair_request(self, raw):
         ip = self._client_ip()

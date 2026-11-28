@@ -2,6 +2,9 @@
 
 A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
 
+**Easiest path:** open `INSTALL.txt` from the ZIP, double-click `PhoneSide.app`,
+then scan the QR code on the phone. No Rex required.
+
 ## 1. Get it and install helpers
 
 Download **`PhoneSide.zip`** from the
@@ -40,7 +43,7 @@ rescan the new QR. No Rex setup or uninstall needed.
 If macOS says the app "might be malware", control-click `PhoneSide.app`, choose
 **Open**, then **Open** again. Or clear the quarantine on the extracted folder:
 `xattr -dr com.apple.quarantine /path/to/PhoneSide`. Notarized releases open
-normally; see [macOS security warning](README.md#macos-security-warning).
+normally; see the security notes in [README.md](README.md#security).
 
 Or run manually:
 
@@ -105,6 +108,9 @@ Approved phones stay approved until you **Revoke** them.
 - The filter field searches every tab. The **◐** button switches Standard / OLED
   / high-contrast theme.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
+- Extra pages: **Scenes** runs one-tap routines, **Sound** switches audio outputs
+  by name and sets volume, **History** shows recent runs, and **?** opens the
+  Guide. New phones open the Guide automatically.
 
 ## 6. Stop or fix
 

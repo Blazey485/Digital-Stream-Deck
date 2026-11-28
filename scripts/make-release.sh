@@ -23,7 +23,7 @@ STAGE="$TMP/PhoneSide"
 /bin/mkdir -p "$STAGE/scripts"
 
 for name in server.py panel.html Brewfile README.md TLDR.md LICENSE \
-    start.command update.command; do
+    INSTALL.txt start.command update.command; do
     /bin/cp "$APP_DIR/$name" "$STAGE/$name"
 done
 
