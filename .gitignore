@@ -12,3 +12,6 @@ __pycache__/
 # Logs and backups
 *.log
 *.bak
+
+# Built release archive
+PhoneSide.zip

@@ -2,7 +2,11 @@
 
 A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
 
-## 1. Install once (optional but recommended)
+## 1. Get it and install helpers
+
+Download **`PhoneSide.zip`** from the
+[latest release](https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/PhoneSide.zip)
+and unzip it, or clone the repo. Then, on macOS:
 
 ```bash
 cd PhoneSide
@@ -31,10 +35,10 @@ code. Approve any macOS permission popups that appear.
 If Rex shows a different session, use **Change Session…** and pick **PhoneSide**.
 The server and QR are already running in that tab.
 
-Each launch also fetches the newest version from GitHub and fast-forwards a
-clean checkout; local edits are never overwritten. To update manually,
-double-click **`update.command`** or run `zsh scripts/update.sh`. A ZIP download
-has no Git history, so clone once to enable updates.
+Each launch also updates from GitHub: a clone fast-forwards if clean, and a ZIP
+download pulls the newest release ZIP. Local edits and `.state/` are never
+overwritten. To update manually, double-click **`update.command`** or run
+`zsh scripts/update.sh`.
 
 ## 3. Open it on the phone
 

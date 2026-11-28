@@ -22,6 +22,7 @@ No phone app. No cloud service. No third-party Python packages.
 - [Features](#features)
 - [Requirements](#requirements)
   - [Install all dependencies](#install-all-dependencies)
+- [Quick download](#quick-download)
 - [Quick start](#quick-start)
 - [Updating PhoneSide](#updating-phoneside)
 - [Phone setup](#phone-setup)
@@ -163,6 +164,29 @@ To add or remove a helper later, edit `Brewfile` and run `brew bundle` again.
 
 ---
 
+## Quick download
+
+If you only want to use PhoneSide, download **`PhoneSide.zip`** from the
+[latest release](https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/PhoneSide.zip)
+and unzip it. It contains just the runtime files: `server.py`, `panel.html`,
+`scripts/`, `PhoneSide.app`, `start.command`, `update.command`, `Brewfile`,
+`LICENSE`, and these docs. There is no Git history and no `.state/` secrets.
+
+Then, on macOS:
+
+```bash
+cd PhoneSide
+brew bundle --file Brewfile   # optional: install every helper in one shot
+```
+
+Double-click `PhoneSide.app` (or `start.command`). Release downloads update
+themselves from the newest ZIP; see [Updating PhoneSide](#updating-phoneside).
+
+Maintainers: push a `v*` tag and the release workflow builds a fresh ZIP and
+attaches it to that GitHub Release.
+
+---
+
 ## Quick start
 
 ```bash
@@ -241,8 +265,9 @@ The check is deliberately conservative:
 - If GitHub is unreachable, the local copy starts as usual.
 - `.state/` holds the token, QR code, and device approvals. Git ignores it, so
   updates never touch it.
-- A ZIP download has no `.git` folder, so automatic updates cannot work. Clone
-  the repository once to enable them.
+- A ZIP download has no Git history, so the updater checks the latest release
+  ZIP instead. It replaces only the runtime files and leaves `.state/` alone.
+  Forks can point it at their own archive with `PHONESIDE_RELEASE_URL`.
 
 To update without restarting, double-click `update.command`, or run:
 

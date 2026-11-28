@@ -1,0 +1,32 @@
+#!/bin/zsh
+# Build PhoneSide.zip with only the files needed to run the app.
+set -eu
+
+APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${1:-$APP_DIR/PhoneSide.zip}"
+case "$OUT" in
+    /*) ;;
+    *) OUT="$APP_DIR/$OUT" ;;
+esac
+
+TMP="$(/usr/bin/mktemp -d /tmp/phoneside-release.XXXXXX)"
+trap '/bin/rm -rf "$TMP"' EXIT
+STAGE="$TMP/PhoneSide"
+/bin/mkdir -p "$STAGE/scripts"
+
+for name in server.py panel.html Brewfile README.md TLDR.md LICENSE \
+    start.command update.command; do
+    /bin/cp "$APP_DIR/$name" "$STAGE/$name"
+done
+
+/bin/cp -R "$APP_DIR/PhoneSide.app" "$STAGE/PhoneSide.app"
+/bin/cp "$APP_DIR"/scripts/*.sh "$STAGE/scripts/"
+
+# This builder is not needed by people who download the release.
+/bin/rm -f "$STAGE/scripts/make-release.sh"
+/usr/bin/find "$STAGE" -name '__pycache__' -type d -exec /bin/rm -rf {} + 2>/dev/null || true
+/usr/bin/find "$STAGE" -name '.DS_Store' -type f -exec /bin/rm -f {} + 2>/dev/null || true
+
+cd "$TMP"
+/usr/bin/zip -q -r -X "$OUT" PhoneSide
+echo "$OUT"
