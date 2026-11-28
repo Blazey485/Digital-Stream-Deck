@@ -73,6 +73,10 @@ python3 server.py
 On macOS, double-click `PhoneSide.app` to launch the server in a Rex tab.
 `start.command` prefers that app and falls back to Terminal if it is missing.
 
+macOS always opens `.command` files in Terminal first. `start.command` hands
+off to `PhoneSide.app`, activates Rex, and closes its own Terminal window. For
+zero Terminal flashes, double-click `PhoneSide.app` directly.
+
 The server prints something like:
 
 ```text

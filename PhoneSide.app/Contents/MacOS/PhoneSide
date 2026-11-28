@@ -15,8 +15,11 @@ if [ -z "$REX_BIN" ] || [ ! -x "$REX_BIN" ]; then
     exit 1
 fi
 
-exec "$REX_BIN" new PhoneSide \
+"$REX_BIN" new PhoneSide \
     -c "$APP_DIR" \
     --window PhoneSide \
     --keep-open \
     -- /bin/zsh "$APP_DIR/scripts/launch.sh"
+
+# Bring Rex forward so the QR code is visible immediately.
+/usr/bin/open -a Rex
