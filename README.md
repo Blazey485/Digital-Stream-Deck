@@ -492,3 +492,8 @@ boundary.
 ## License
 
 MIT. See [LICENSE](core/LICENSE).
+
+---
+
+© 2026 PhoneSide · Created by [@Blazey485](https://github.com/Blazey485) · Discord: `blaz3y__`<br>
+MIT License · No cloud, no tracking, no phone app · Runs only on your trusted LAN.
