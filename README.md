@@ -264,6 +264,12 @@ If you do not use Homebrew, skip it; the core panel needs no extra packages.
 On macOS, double-click `PhoneSide.app` to launch the server in a Rex tab. That is
 the normal path; `start.command` is only a fallback.
 
+PhoneSide is developed and tested mainly with **Superlogical Rex** as the
+terminal, but it is **not Rex-only**. `server.py` is a plain Python process and
+runs the same way in iTerm, kitty, Ghostty, Terminal.app, or any other terminal.
+Rex just gives the bundled launcher a convenient place to show the URL and QR
+code. See [Use a different terminal](#use-a-different-terminal) below.
+
 ### What the launcher does
 
 `PhoneSide.app` is a small compiled launcher, not the server. It has no window
@@ -287,10 +293,14 @@ directly in Terminal: no Rex session, no automatic session selection, and the
 window has to stay open. Prefer `PhoneSide.app`; with the app installed,
 clicking `start.command` only adds a brief Terminal flash.
 
-**One-time Rex setup:** in Rex, open **Settings > General > Remote Control** and
-turn it on. That allows the launcher to switch Rex to the PhoneSide session
-automatically. Without it, the server still starts, but you must select the
-`PhoneSide` session yourself.
+**Optional, one-time Rex setup:** in Rex, open **Settings > General > Remote
+Control** and turn it on. This only changes what you see on the Mac: it lets the
+launcher switch the Rex window to the new `PhoneSide` session, so the freshly
+printed URL and QR code are right there. Remote Control is off by default in
+Rex, and PhoneSide does **not** need it — the server, the phone connection, and
+authentication all work without it. If you leave it off, use **Change Session…**
+in Rex and pick **PhoneSide**, or simply run `python3 server.py` in any terminal
+and read the URL there.
 
 Each launch replaces the old PhoneSide session, so the QR code is printed fresh
 and the port is never bound twice.
@@ -299,6 +309,40 @@ Rex sometimes opens the server in a new session instead of switching the one you
 are looking at. If the QR is not on screen, use **Change Session…** in Rex and
 pick **PhoneSide**. The server is still running; only the visible tab needs
 switching.
+
+### Use a different terminal
+
+Nothing in the server depends on Rex. In any terminal, run:
+
+```bash
+cd /path/to/PhoneSide
+zsh scripts/launch.sh   # update check, permission prompts, then server.py
+# or just: python3 server.py
+```
+
+To open it straight into a specific terminal on macOS:
+
+```bash
+# iTerm2
+osascript -e 'tell application "iTerm" to create window with default profile command "cd /path/to/PhoneSide && /bin/zsh scripts/launch.sh"'
+
+# kitty
+kitty -d /path/to/PhoneSide /bin/zsh -c 'zsh scripts/launch.sh; exec zsh'
+
+# Ghostty
+open -na /Applications/Ghostty.app --args --working-directory=/path/to/PhoneSide -e /bin/zsh -c 'zsh scripts/launch.sh; exec zsh'
+```
+
+Only one server can bind port `47829`, so stop the running one first (Ctrl+C in
+its tab) or use another port:
+
+```bash
+python3 server.py --port 47830
+```
+
+A different port prints a different URL/QR — rescan it on the phone. You do not
+need to uninstall Rex, disable it, or change any PhoneSide setting to use
+another terminal.
 
 The server prints something like:
 
@@ -338,8 +382,9 @@ written to `.state/panel-qr.png` when `qrencode` is available.
 ## Updating PhoneSide
 
 When `PhoneSide.app` or `start.command` starts the server, it first checks the
-Git remote and fast-forwards the checkout if new commits are available. The Rex
-tab shows a line like `PhoneSide updated: 1234567 Short description`.
+Git remote and fast-forwards the checkout if new commits are available. The
+terminal shows a line like `PhoneSide updated: 1234567 Short description` (in
+the Rex tab when launched with `PhoneSide.app`).
 
 The check is deliberately conservative:
 
@@ -991,7 +1036,9 @@ server.
 starts. It performs a tiny screen capture, queries System Events, and reads the
 Bluetooth power state. macOS shows its normal permission popups for anything
 that has not been approved yet. Approve them for whichever terminal is running
-the server (Rex or Terminal.app).
+the server (Rex, iTerm, kitty, Ghostty, Terminal.app, and so on). macOS grants
+these permissions per app, so a terminal you have not used before may prompt
+again.
 
 macOS cannot grant permissions from a script, and a permission that was
 previously denied will not prompt again. In that case, enable it manually in
@@ -1067,7 +1114,7 @@ PhoneSide/
     build-launcher.sh
     make-release.sh  # builds PhoneSide.zip
     sign-and-notarize.sh  # optional release signing
-  PhoneSide.app    # optional launcher that opens the server in Rex
+  PhoneSide.app    # optional launcher; targets Rex, the primary test terminal
     Contents/MacOS/PhoneSide       # universal compiled launcher
     Contents/Resources/PhoneSideLauncher.sh
   launcher/        # source for the compiled launcher

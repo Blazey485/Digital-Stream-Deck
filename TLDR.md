@@ -18,9 +18,11 @@ and QR codes. Skip it if you do not use Homebrew; the rest still works.
 
 ## 2. Start the server
 
-Double-click **`PhoneSide.app`** — that's the normal launcher. In Rex, turn on
-**Settings > General > Remote Control** once; that lets the launcher show the
-PhoneSide session and its QR code automatically.
+Double-click **`PhoneSide.app`** — that's the normal launcher. PhoneSide is
+mainly tested with **Superlogical Rex**, but it is **not Rex-only**: `server.py`
+runs in any terminal. In Rex, turn on **Settings > General > Remote Control**
+once if you want the launcher to show the PhoneSide session and its QR code
+automatically.
 
 `PhoneSide.app` is just a tiny launcher: it opens Rex, replaces any old
 PhoneSide session, checks port 47829, and runs `scripts/launch.sh` (update check,
@@ -28,6 +30,11 @@ permission prompts, then `python3 server.py`). **`start.command`** is only a
 fallback — with the app present it just opens it and hides the Terminal window
 macOS briefly shows; without the app it runs the server in Terminal with no Rex
 session. Prefer the app.
+
+**Other terminals:** in iTerm, kitty, Ghostty, Terminal.app, or any shell, run
+`cd /path/to/PhoneSide && zsh scripts/launch.sh` (or `python3 server.py`). Stop
+the server on port 47829 first, or use `python3 server.py --port 47830` and
+rescan the new QR. No Rex setup or uninstall needed.
 
 If macOS says the app "might be malware", control-click `PhoneSide.app`, choose
 **Open**, then **Open** again. Or clear the quarantine on the extracted folder:
@@ -43,8 +50,9 @@ python3 server.py
 The terminal prints a URL like `http://192.168.x.x:47829/#t=<TOKEN>` and a QR
 code. Approve any macOS permission popups that appear.
 
-If Rex shows a different session, use **Change Session…** and pick **PhoneSide**.
-The server and QR are already running in that tab.
+If Rex shows a different session, use **Change Session…** and pick **PhoneSide**
+(the server and QR are already running in that tab). In another terminal, just
+scroll to its printed URL and QR.
 
 Each launch also updates from GitHub: a clone fast-forwards if clean, and a ZIP
 download pulls the newest release ZIP. Local edits and `.state/` are never
