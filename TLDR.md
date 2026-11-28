@@ -84,6 +84,9 @@ Approved phones stay approved until you **Revoke** them.
   Layout is shared and saved.
 - **+** adds installed apps as buttons. Drop `.sh` or `.py` files into
   `~/.phoneside/scripts` for your own script buttons; reload to pick them up.
+- **⌘** opens the script manager: write, edit, and delete `.sh`/`.py` scripts
+  right on the phone, with optional label, tab, icon, note, timeout, and confirm.
+  Any approved device can do this, so only approve phones you trust.
 - The filter field searches every tab. The **◐** button switches Standard / OLED
   / high-contrast theme.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.

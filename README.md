@@ -14,7 +14,7 @@ No phone app. No cloud service. No third-party Python packages.
 ## One-line download (macOS)
 
 ```bash
-curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/download/v1.0.6/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
+curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/download/v1.0.7/PhoneSide.zip -o PhoneSide.zip && unzip -q PhoneSide.zip && cd PhoneSide && open PhoneSide.app
 ```
 
 `curl` does not mark the download with macOS's quarantine flag, so this avoids
@@ -126,7 +126,8 @@ one-time override.
 - Standard, OLED true-black, and high-contrast themes for the phone panel.
 - Notes on every button explaining what it does before you tap Run.
 - Switch macOS Spaces (previous / next / Mission Control) from the phone.
-- Add your own script buttons by dropping files into `~/.phoneside/scripts`.
+- Add your own script buttons by dropping files into `~/.phoneside/scripts`, or
+  write and edit them directly on the phone with the **⌘** button.
 - Read and write the Mac clipboard, plus media and audio-output controls.
 - Screenshot capture with copy, save, send-to-phone, and delete choices.
 - Optional QR code for easy phone setup.
@@ -586,6 +587,9 @@ Remove it from the same manager screen.
 | `GET` | `/custom-apps` | Saved custom apps, authenticated |
 | `POST` | `/custom-apps` | Add or replace a custom app, authenticated |
 | `POST` | `/custom-apps/delete` | Remove a custom app, authenticated |
+| `GET` | `/scripts` | Scripts and their contents, authenticated |
+| `POST` | `/scripts` | Create or replace a script, authenticated |
+| `POST` | `/scripts/delete` | Remove a script, authenticated |
 | `POST` | `/layout` | Save button order, pins, and hidden buttons, authenticated |
 | `GET` | `/screenshot/image` | Current staged PNG for the phone, authenticated |
 | `POST` | `/screenshot/copy` | Copy staged PNG to the Mac clipboard, authenticated |
@@ -615,8 +619,12 @@ PhoneSide is a trusted-LAN tool, not an internet service.
 - **Whitelist only.** `ACTIONS`, custom apps, and files you place in
   `~/.phoneside/scripts` are the complete list of capabilities.
 - **No shell from the phone.** `cmd` is an argv list. Pipes, redirects, `&&`,
-  and shell expansion are not supported. Your own scripts in the folder run as
-  written, so only put scripts there that every approved device may trigger.
+  and shell expansion are not supported. Script text you write on the phone is
+  saved as a file and run as written, so treat the script editor like remote
+  code execution: only approve devices you trust.
+- **Approved devices can write scripts.** The ⌘ manager does not require the
+  master token — any approved phone can add, edit, or remove scripts. Use
+  **Revoke** in the admin (⚙) panel to remove a device's access.
 - **Runs as your user.** Every action has your macOS user's privileges.
 - **Unusual port.** The default is `47829`, which avoids common port collisions
   and casual scanning. This is not the security boundary; the token and device
@@ -804,7 +812,8 @@ Only add scripts you trust. The script runs with your macOS user's privileges.
 
 ### Custom script folder
 
-If you would rather not edit `server.py`, put `.sh` or `.py` files in:
+If you would rather not edit `server.py`, put `.sh` or `.py` files in (or use
+the phone editor described below):
 
 ```text
 ~/.phoneside/scripts/
@@ -848,6 +857,33 @@ New and edited files are picked up automatically when the panel reloads; deleted
 files disappear from the whitelist. Keep the folder private (`chmod 700
 ~/.phoneside/scripts`) and remember that **any approved device can run every
 script in it** with your user privileges.
+
+### Write scripts on the phone
+
+Tap **⌘** in the panel header to open the script manager. It lists every script
+with its contents and lets you:
+
+- **Add** a `.sh` or `.py` script by typing a filename and pasting the body.
+- **Edit** an existing script — tap **Edit**, change the text or the button
+  settings, then **Save script**. The filename is locked while editing; tap
+  **New script** to start a different one.
+- **Delete** a script — tap **Delete**, then **Confirm?** to disarm the
+  two-tap confirm.
+
+The optional fields map to `config.json`: label, tab/group, icon, info note,
+timeout (1–300 seconds), and a confirmation prompt. Scripts run immediately
+after saving; no server restart is needed. `.sh` files run with `/bin/zsh`,
+`.py` files with `/usr/bin/python3`, and an initial `chmod +x` is not required.
+
+Filenames are strictly validated: 1–64 characters, letters/numbers/spaces/dots/
+dashes/underscores only, no `..`, and a mandatory `.sh` or `.py` ending. The
+phone cannot send a path or choose an interpreter; the server builds a fixed
+argv from the local file. Scripts are capped at 16 KB, are written atomically
+with private permissions, and symlinks are refused.
+
+This editor is deliberately powerful: **any approved device can rewrite a
+script and thereby run arbitrary code as your macOS user.** Only approve
+phones you trust, and revoke access from the ⚙ panel if one is lost.
 
 ### Placeholders
 

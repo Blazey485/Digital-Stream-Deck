@@ -76,8 +76,11 @@ MAX_CUSTOM_ICON_CHARS = 16
 # Unusual fixed port: fewer collisions and no casual port scanning.
 DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
-MAX_BODY_BYTES = 64 * 1024
+MAX_BODY_BYTES = 128 * 1024
 MAX_TEXT_CHARS = 4000
+# Scripts are small on purpose; the HTTP body also has to fit MAX_BODY_BYTES
+# after JSON escaping, which can expand each character up to six times.
+MAX_SCRIPT_BYTES = 16 * 1024
 
 # Application-layer encryption for sensitive input (currently the unlock
 # password). HTTPS is still the real answer, but a passive sniffer on the LAN
@@ -782,6 +785,15 @@ def detect_lan_ip():
     return None, sorted(candidates)
 
 
+def _private_dir(path):
+    """Create a directory that only this user can read."""
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+
+
 def generate_token():
     # 16 URL-safe characters, about 96 bits. The panel stores it after the
     # first QR scan, so it does not need to be short enough to type often.
@@ -1339,7 +1351,125 @@ def merge_custom_actions(base_actions, custom_apps):
     return result
 
 
-SCRIPT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$")
+# Phone-supplied filenames go straight through this regex. No path separator,
+# no leading dot, and a mandatory .sh/.py suffix mean there is no traversal.
+SCRIPT_FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}\.(?:sh|py)$")
+
+
+def valid_script_filename(name):
+    return (
+        isinstance(name, str)
+        and bool(SCRIPT_FILE_RE.fullmatch(name))
+        and ".." not in name
+    )
+
+
+def clean_script_meta(entry):
+    """Sanitize phone-supplied button metadata for a script."""
+    entry = entry if isinstance(entry, dict) else {}
+
+    def text(key, default, limit, collapse=False):
+        value = entry.get(key)
+        if not isinstance(value, str):
+            return default
+        value = " ".join(value.split()) if collapse else value.strip()
+        return value[:limit] or default
+
+    timeout = entry.get("timeout")
+    if isinstance(timeout, str) and timeout.strip().isdigit():
+        # HTML number inputs submit text.
+        timeout = int(timeout.strip())
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not 1 <= timeout <= 300
+    ):
+        timeout = 60
+    return {
+        "label": text("label", "", MAX_CUSTOM_LABEL_CHARS, True),
+        "group": text("group", "Scripts", MAX_CUSTOM_GROUP_CHARS, True),
+        "icon": text("icon", "\u26a1\ufe0f", MAX_CUSTOM_ICON_CHARS, True),
+        "note": text("note", "", 300),
+        "timeout": int(timeout),
+        "confirm": bool(entry.get("confirm", False)),
+    }
+
+
+def script_meta_for(filename, entry):
+    """Effective button metadata, filling in friendly defaults."""
+    meta = clean_script_meta(entry)
+    if not meta["label"]:
+        stem = Path(filename).stem.replace("_", " ").replace("-", " ")
+        meta["label"] = (stem[:1].upper() + stem[1:])[:MAX_CUSTOM_LABEL_CHARS]
+    if not meta["note"]:
+        meta["note"] = "Runs your script %s from ~/.phoneside/scripts." % filename
+    return meta
+
+
+def load_script_config():
+    try:
+        loaded = json.loads(SCRIPT_CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def save_script_config(config):
+    _private_dir(SCRIPT_DIR)
+    tmp = SCRIPT_CONFIG.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, SCRIPT_CONFIG)
+
+
+def save_script_file(filename, content):
+    """Write one script atomically; never follow an existing symlink."""
+    _private_dir(SCRIPT_DIR)
+    path = SCRIPT_DIR / filename
+    if path.is_symlink():
+        raise ValueError("Refusing to overwrite a symbolic link.")
+    tmp = SCRIPT_DIR / (filename + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def script_action_name(filename, used):
+    slug = re.sub(r"[^a-z0-9]+", "_", Path(filename).stem.lower()).strip("_")
+    name = "script_" + (slug or "script")
+    if name in used or name in ACTIONS:
+        name = name + "_" + hashlib.sha1(filename.encode("utf-8")).hexdigest()[:6]
+    return name
+
+
+def list_scripts():
+    """Scripts the phone may read and edit, with their current contents."""
+    config = load_script_config()
+    try:
+        paths = sorted(SCRIPT_DIR.iterdir())
+    except OSError:
+        return []
+    result = []
+    used = set()
+    for path in paths:
+        if (
+            not path.is_file()
+            or path.is_symlink()
+            or not valid_script_filename(path.name)
+        ):
+            continue
+        try:
+            content = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        name = script_action_name(path.name, used)
+        used.add(name)
+        item = script_meta_for(path.name, config.get(path.name))
+        item.update({"name": path.name, "action": name, "content": content})
+        result.append(item)
+    return result
 
 
 def script_signature():
@@ -1361,65 +1491,34 @@ def load_custom_scripts():
     """
     actions = {}
     try:
-        SCRIPT_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _private_dir(SCRIPT_DIR)
         paths = sorted(
             path for path in SCRIPT_DIR.iterdir()
             if path.is_file() and not path.is_symlink()
-            and path.suffix.lower() in (".sh", ".py")
-            and SCRIPT_NAME_RE.fullmatch(path.name)
+            and valid_script_filename(path.name)
         )
     except OSError:
         return actions
 
-    config = {}
-    try:
-        loaded = json.loads(SCRIPT_CONFIG.read_text(encoding="utf-8"))
-        if isinstance(loaded, dict):
-            config = loaded
-    except (OSError, ValueError):
-        pass
-
+    config = load_script_config()
     used = set()
     for path in paths:
-        slug = re.sub(r"[^a-z0-9]+", "_", path.stem.lower()).strip("_") or "script"
-        name = "script_" + slug
-        if name in used or name in ACTIONS:
-            name = name + "_" + hashlib.sha1(path.name.encode("utf-8")).hexdigest()[:6]
+        name = script_action_name(path.name, used)
         used.add(name)
-
-        entry = config.get(path.name)
-        entry = entry if isinstance(entry, dict) else {}
-        label = entry.get("label")
-        if not isinstance(label, str) or not label.strip():
-            label = path.stem.replace("_", " ").replace("-", " ")
-            label = label[:1].upper() + label[1:]
-        group = entry.get("group")
-        if not isinstance(group, str) or not group.strip():
-            group = "Scripts"
-        icon = entry.get("icon")
-        if not isinstance(icon, str) or not icon.strip():
-            icon = "\u26a1\ufe0f"
-        note = entry.get("note")
-        if not isinstance(note, str) or not note.strip():
-            note = "Runs your script %s from ~/.phoneside/scripts." % path.name
-        timeout = entry.get("timeout")
-        if not isinstance(timeout, (int, float)) or not 1 <= timeout <= 300:
-            timeout = 60
-        confirm = bool(entry.get("confirm", False))
-
+        meta = script_meta_for(path.name, config.get(path.name))
         if path.suffix.lower() == ".py":
             cmd = ["/usr/bin/python3", str(path)]
         else:
             cmd = ["/bin/zsh", str(path)]
         actions[name] = {
-            "label": label.strip()[:60],
-            "group": group.strip()[:40],
-            "icon": icon.strip()[:16],
+            "label": meta["label"],
+            "group": meta["group"],
+            "icon": meta["icon"],
             "cmd": cmd,
-            "confirm": confirm,
-            "note": note.strip()[:300],
-            "timeout": int(timeout),
-            "done": "Ran %s." % label.strip()[:60],
+            "confirm": meta["confirm"],
+            "note": meta["note"],
+            "timeout": meta["timeout"],
+            "done": "Ran %s." % meta["label"],
         }
     return actions
 
@@ -2059,6 +2158,12 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/scripts":
+            if not self._require_auth():
+                return
+            self._send_json(200, {"ok": True, "scripts": list_scripts()})
+            return
+
         if path == "/installed-apps":
             if not self._require_auth():
                 return
@@ -2092,6 +2197,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         is_action = path.startswith("/action/")
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
+        is_scripts = path in ("/scripts", "/scripts/delete")
         is_layout = path == "/layout"
         is_shot = path in (
             "/screenshot/copy",
@@ -2102,6 +2208,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         if (
             not is_action
             and not is_custom
+            and not is_scripts
             and not is_layout
             and not is_shot
             and path != "/pair/request"
@@ -2159,6 +2266,10 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
 
         if is_custom:
             self._handle_custom_post(path, raw)
+            return
+
+        if is_scripts:
+            self._handle_scripts_post(path, raw)
             return
 
         if is_layout:
@@ -2332,6 +2443,103 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._custom_add(payload)
         else:
             self._custom_delete(payload)
+
+    def _handle_scripts_post(self, path, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        if path == "/scripts/delete":
+            self._script_delete(payload)
+        else:
+            self._script_save(payload)
+
+    def _script_save(self, payload):
+        filename = payload.get("filename")
+        if not valid_script_filename(filename):
+            self._send_json(
+                400,
+                {
+                    "ok": False,
+                    "message": (
+                        "Use a filename like backup.sh or backup.py with "
+                        "letters, numbers, spaces, dots, dashes, or underscores."
+                    ),
+                },
+            )
+            return
+        content = payload.get("content")
+        if not isinstance(content, str):
+            self._send_json(
+                400, {"ok": False, "message": '"content" must be script text.'}
+            )
+            return
+        try:
+            size = len(content.encode("utf-8"))
+        except UnicodeError:
+            size = MAX_SCRIPT_BYTES + 1
+        if size > MAX_SCRIPT_BYTES:
+            self._send_json(
+                413,
+                {
+                    "ok": False,
+                    "message": "Script is too large (limit 16 KB).",
+                },
+            )
+            return
+
+        meta = clean_script_meta(payload)
+        try:
+            save_script_file(filename, content)
+            config = load_script_config()
+            config[filename] = meta
+            save_script_config(config)
+            self.server.reload_scripts()
+        except (OSError, ValueError) as exc:
+            self._send_json(
+                500,
+                {"ok": False, "message": "Could not save the script: %s" % exc},
+            )
+            return
+
+        self._log("%s saved script %s" % (self._client_ip(), filename))
+        item = script_meta_for(filename, meta)
+        item.update({"name": filename, "content": content})
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "message": "Saved %s. The button is ready." % filename,
+                "script": item,
+            },
+        )
+
+    def _script_delete(self, payload):
+        filename = payload.get("filename")
+        if not valid_script_filename(filename):
+            self._send_json(400, {"ok": False, "message": "Invalid script name."})
+            return
+        path = SCRIPT_DIR / filename
+        try:
+            if not (path.is_file() or path.is_symlink()):
+                self._send_json(
+                    404, {"ok": False, "message": "Script not found."}
+                )
+                return
+            path.unlink()
+            config = load_script_config()
+            config.pop(filename, None)
+            save_script_config(config)
+            self.server.reload_scripts()
+        except OSError as exc:
+            self._send_json(
+                500,
+                {"ok": False, "message": "Could not remove the script: %s" % exc},
+            )
+            return
+
+        self._log("%s removed script %s" % (self._client_ip(), filename))
+        self._send_json(200, {"ok": True, "message": "Removed %s." % filename})
 
     def _custom_add(self, payload):
         name = payload.get("app")

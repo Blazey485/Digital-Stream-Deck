@@ -135,6 +135,7 @@
     font-size: 17px;
     min-width: 0;
   }
+  .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .logo { color: var(--accent); font-size: 20px; line-height: 1; margin-right: 10px; }
   .dot {
     width: 9px; height: 9px; border-radius: 50%;
@@ -519,11 +520,27 @@
     outline: none;
   }
   .sheet textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
-  .sheet textarea[readonly] {
+  .sheet textarea[readonly], .sheet textarea.code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 13px;
     line-height: 1.5;
     min-height: 160px;
+  }
+  .sheet textarea.code { min-height: 200px; tab-size: 2; }
+  .check-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 14px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .check-field input {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    margin: 0;
+    accent-color: var(--accent);
   }
   .sheet input {
     width: 100%;
@@ -537,6 +554,7 @@
     outline: none;
   }
   .sheet input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+  .sheet input[readonly] { color: var(--muted); }
   .suggestions {
     margin: -8px 0 12px;
     max-height: 190px;
@@ -583,6 +601,8 @@
     touch-action: manipulation;
   }
   .saved-remove.add { color: var(--ok); }
+  .saved-remove.edit { color: var(--accent); }
+  .saved-actions { display: flex; gap: 6px; flex: none; }
   #mMsg { white-space: pre-line; }
 
   /* Small (i) badge on action tiles and quick buttons. */
@@ -727,13 +747,14 @@
     <header class="top">
       <div class="brand">
         <span class="logo" aria-hidden="true">&#9635;</span>
-        <span>PhoneSide</span>
+        <span class="brand-name">PhoneSide</span>
         <span id="conn" class="dot" title="Connection status"></span>
       </div>
       <div class="header-actions">
         <button id="devicesBtn" class="icon-btn" type="button" title="Approve devices" aria-label="Approve devices" hidden>&#9881;</button>
         <button id="layoutBtn" class="icon-btn" type="button" title="Arrange buttons" aria-label="Arrange buttons">&#9776;</button>
         <button id="appsBtn" class="icon-btn" type="button" title="Add or remove apps" aria-label="Add or remove apps">&#10133;</button>
+        <button id="scriptsBtn" class="icon-btn" type="button" title="Add or edit scripts" aria-label="Add or edit scripts">&#8984;</button>
         <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
       </div>
     </header>
@@ -856,6 +877,45 @@
     </div>
   </div>
 
+  <div id="scriptsModal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="scriptsTitle">
+      <h2 id="scriptsTitle">Manage scripts</h2>
+      <p id="scriptsMsg" class="apps-msg">Scripts run with your Mac user's privileges. Any approved device can add, edit, or remove them.</p>
+      <label class="field"><span>Filename</span>
+        <input id="scriptName" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="backup.sh or backup.py">
+      </label>
+      <label class="field"><span>Script contents</span>
+        <textarea id="scriptContent" class="code" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="#!/bin/zsh&#10;echo hello"></textarea>
+      </label>
+      <label class="field"><span>Button label (optional)</span>
+        <input id="scriptLabel" autocomplete="off" placeholder="Defaults to the filename">
+      </label>
+      <label class="field"><span>Tab / group (optional)</span>
+        <input id="scriptGroup" autocomplete="off" placeholder="Scripts">
+      </label>
+      <label class="field"><span>Icon (optional)</span>
+        <input id="scriptIcon" autocomplete="off" maxlength="16" placeholder="⚡">
+      </label>
+      <label class="field"><span>Info note (optional)</span>
+        <input id="scriptNote" autocomplete="off" placeholder="What this script does">
+      </label>
+      <label class="field"><span>Timeout in seconds (optional)</span>
+        <input id="scriptTimeout" type="number" min="1" max="300" inputmode="numeric" placeholder="60">
+      </label>
+      <label class="check-field">
+        <input id="scriptConfirm" type="checkbox">
+        <span>Ask for confirmation before running</span>
+      </label>
+      <button id="scriptSaveBtn" class="btn primary" type="button">Save script</button>
+      <h3>Saved scripts</h3>
+      <div id="scriptSaved" class="saved-list"></div>
+      <div class="sheet-actions">
+        <button id="scriptNewBtn" class="btn ghost" type="button">New script</button>
+        <button id="scriptsClose" class="btn ghost" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="layoutModal" class="modal" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="layoutTitle">
       <h2 id="layoutTitle">Arrange buttons</h2>
@@ -904,6 +964,7 @@
     groups: [],
     group: '',
     installedApps: [],
+    scripts: [],
     role: '',
     crypto: null,
     layout: {order: [], hidden: [], pinned: DEFAULT_PINNED.slice()},
@@ -1088,7 +1149,22 @@
     appSuggestions: $('#appSuggestions'),
     appAddBtn: $('#appAddBtn'),
     appSaved: $('#appSaved'),
-    appsClose: $('#appsClose')
+    appsClose: $('#appsClose'),
+    scriptsBtn: $('#scriptsBtn'),
+    scriptsModal: $('#scriptsModal'),
+    scriptsMsg: $('#scriptsMsg'),
+    scriptName: $('#scriptName'),
+    scriptContent: $('#scriptContent'),
+    scriptLabel: $('#scriptLabel'),
+    scriptGroup: $('#scriptGroup'),
+    scriptIcon: $('#scriptIcon'),
+    scriptNote: $('#scriptNote'),
+    scriptTimeout: $('#scriptTimeout'),
+    scriptConfirm: $('#scriptConfirm'),
+    scriptSaveBtn: $('#scriptSaveBtn'),
+    scriptSaved: $('#scriptSaved'),
+    scriptNewBtn: $('#scriptNewBtn'),
+    scriptsClose: $('#scriptsClose')
   };
 
   applyTheme(currentTheme());
@@ -1532,6 +1608,185 @@
       await refreshAppsManager();
     } catch (err) {
       setAppsMessage(err.message || 'Could not remove the app.', 'err');
+    }
+  }
+
+  function setScriptsMessage(message, kind) {
+    els.scriptsMsg.textContent = message || '';
+    els.scriptsMsg.className = 'apps-msg' + (kind ? ' ' + kind : '');
+  }
+
+  function resetScriptForm() {
+    els.scriptName.readOnly = false;
+    els.scriptName.value = '';
+    els.scriptContent.value = '';
+    els.scriptLabel.value = '';
+    els.scriptGroup.value = '';
+    els.scriptIcon.value = '';
+    els.scriptNote.value = '';
+    els.scriptTimeout.value = '';
+    els.scriptConfirm.checked = false;
+  }
+
+  function renderSavedScripts(items) {
+    clear(els.scriptSaved);
+    if (!items.length) {
+      var empty = document.createElement('p');
+      empty.className = 'apps-msg';
+      empty.textContent = 'No scripts yet. Add one above to get a button.';
+      els.scriptSaved.appendChild(empty);
+      return;
+    }
+    items.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'saved-item';
+      var icon = document.createElement('div');
+      icon.className = 'saved-icon';
+      icon.textContent = item.icon || '\u2022';
+      var info = document.createElement('div');
+      info.className = 'saved-info';
+      var name = document.createElement('div');
+      name.className = 'saved-name';
+      name.textContent = item.label || item.name;
+      var meta = document.createElement('div');
+      meta.className = 'saved-meta';
+      meta.textContent = item.name + ' \u00b7 ' + item.group
+        + (item.confirm ? ' \u00b7 confirm' : '');
+      info.appendChild(name);
+      info.appendChild(meta);
+      var actions = document.createElement('div');
+      actions.className = 'saved-actions';
+      var edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'saved-remove edit';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', function () { editScript(item.name); });
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'saved-remove';
+      remove.textContent = 'Delete';
+      remove.addEventListener('click', function () {
+        if (remove.dataset.armed !== '1') {
+          remove.dataset.armed = '1';
+          remove.textContent = 'Confirm?';
+          setTimeout(function () {
+            if (remove.dataset.armed === '1') {
+              remove.dataset.armed = '';
+              remove.textContent = 'Delete';
+            }
+          }, 5000);
+          return;
+        }
+        deleteScript(item.name);
+      });
+      actions.appendChild(edit);
+      actions.appendChild(remove);
+      row.appendChild(icon);
+      row.appendChild(info);
+      row.appendChild(actions);
+      els.scriptSaved.appendChild(row);
+    });
+  }
+
+  async function refreshScriptsManager() {
+    var data = await api('/scripts');
+    state.scripts = Array.isArray(data.scripts) ? data.scripts.slice() : [];
+    renderSavedScripts(state.scripts);
+    await loadActions();
+  }
+
+  async function openScriptsManager() {
+    els.scriptsModal.hidden = false;
+    resetScriptForm();
+    setScriptsMessage(
+      'Scripts run with your Mac user privileges. Any approved device can edit them.',
+      ''
+    );
+    try {
+      await refreshScriptsManager();
+    } catch (err) {
+      setScriptsMessage(err.message || 'Could not load scripts.', 'err');
+    }
+  }
+
+  function editScript(filename) {
+    var item = null;
+    state.scripts.forEach(function (candidate) {
+      if (candidate.name === filename) {
+        item = candidate;
+      }
+    });
+    if (!item) {
+      setScriptsMessage('That script is no longer on the Mac.', 'err');
+      return;
+    }
+    els.scriptName.readOnly = true;
+    els.scriptName.value = item.name || '';
+    els.scriptContent.value = item.content || '';
+    els.scriptLabel.value = item.label || '';
+    els.scriptGroup.value = item.group === 'Scripts' ? '' : (item.group || '');
+    els.scriptIcon.value = item.icon === '\u26a1\ufe0f' ? '' : (item.icon || '');
+    els.scriptNote.value = (item.note || '').startsWith('Runs your script ')
+      ? '' : (item.note || '');
+    els.scriptTimeout.value = item.timeout && item.timeout !== 60
+      ? String(item.timeout) : '';
+    els.scriptConfirm.checked = !!item.confirm;
+    setScriptsMessage('Editing ' + item.name + '. Save to update it.', '');
+    els.scriptName.scrollIntoView({block: 'start', behavior: 'smooth'});
+    els.scriptContent.focus();
+  }
+
+  async function saveScript() {
+    var filename = els.scriptName.value.trim();
+    var content = els.scriptContent.value;
+    if (!filename) {
+      setScriptsMessage('Enter a filename ending in .sh or .py.', 'err');
+      els.scriptName.focus();
+      return;
+    }
+    if (!content.trim()) {
+      setScriptsMessage('Paste the script contents first.', 'err');
+      els.scriptContent.focus();
+      return;
+    }
+    els.scriptSaveBtn.disabled = true;
+    setScriptsMessage('Saving...', '');
+    try {
+      await api('/scripts', {
+        method: 'POST',
+        body: JSON.stringify({
+          filename: filename,
+          content: content,
+          label: els.scriptLabel.value.trim(),
+          group: els.scriptGroup.value.trim(),
+          icon: els.scriptIcon.value.trim(),
+          note: els.scriptNote.value.trim(),
+          timeout: els.scriptTimeout.value,
+          confirm: els.scriptConfirm.checked
+        })
+      });
+      resetScriptForm();
+      setScriptsMessage('Saved. The button is ready.', 'ok');
+      await refreshScriptsManager();
+    } catch (err) {
+      setScriptsMessage(err.message || 'Could not save the script.', 'err');
+    } finally {
+      els.scriptSaveBtn.disabled = false;
+    }
+  }
+
+  async function deleteScript(filename) {
+    setScriptsMessage('Removing...', '');
+    try {
+      await api('/scripts/delete', {
+        method: 'POST',
+        body: JSON.stringify({filename: filename})
+      });
+      resetScriptForm();
+      setScriptsMessage('Removed ' + filename + '.', 'ok');
+      await refreshScriptsManager();
+    } catch (err) {
+      setScriptsMessage(err.message || 'Could not remove the script.', 'err');
     }
   }
 
@@ -2528,6 +2783,28 @@
     }, 150);
   });
 
+  els.scriptsBtn.addEventListener('click', openScriptsManager);
+  els.scriptsClose.addEventListener('click', function () {
+    els.scriptsModal.hidden = true;
+  });
+  els.scriptsModal.addEventListener('click', function (event) {
+    if (event.target === els.scriptsModal) {
+      els.scriptsModal.hidden = true;
+    }
+  });
+  els.scriptSaveBtn.addEventListener('click', saveScript);
+  els.scriptNewBtn.addEventListener('click', function () {
+    resetScriptForm();
+    setScriptsMessage('Ready for a new script.', '');
+    els.scriptName.focus();
+  });
+  els.scriptName.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      els.scriptContent.focus();
+    }
+  });
+
   els.mOk.addEventListener('click', submitDialog);
   els.mCancel.addEventListener('click', function () {
     closeDialog(null);
@@ -2579,6 +2856,11 @@
     if (!els.appsModal.hidden && event.key === 'Escape') {
       event.preventDefault();
       els.appsModal.hidden = true;
+      return;
+    }
+    if (!els.scriptsModal.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      els.scriptsModal.hidden = true;
       return;
     }
     if (els.modal.hidden) {
