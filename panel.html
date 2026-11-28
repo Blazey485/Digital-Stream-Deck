@@ -250,6 +250,20 @@
   .lock .btn { width: 100%; margin-top: 12px; }
   .lock .error { color: #fecdd3; min-height: 1.4em; margin: 12px 0 0; font-size: 13px; }
   .lock .hint { color: #61758c; font-size: 12px; margin: 14px 0 0; }
+  .lock-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 20px 0 14px;
+    color: #61758c;
+    font-size: 12px;
+  }
+  .lock-divider::before, .lock-divider::after {
+    content: '';
+    height: 1px;
+    flex: 1;
+    background: var(--line);
+  }
 
   .modal {
     position: fixed;
@@ -272,6 +286,7 @@
     box-shadow: 0 30px 80px -20px #000;
   }
   .sheet h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.2px; }
+  .sheet h3 { margin: 18px 0 0; font-size: 12px; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; }
   .sheet p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; font-size: 14px; }
   .sheet textarea {
     width: 100%;
@@ -349,6 +364,7 @@
     font-size: 13px;
     touch-action: manipulation;
   }
+  .saved-remove.add { color: var(--ok); }
   .sheet-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
   .btn {
     border: 1px solid #2a3a4d;
@@ -386,6 +402,7 @@
         <span id="conn" class="dot" title="Connection status"></span>
       </div>
       <div class="header-actions">
+        <button id="devicesBtn" class="icon-btn" type="button" title="Approve devices" aria-label="Approve devices" hidden>&#9881;</button>
         <button id="appsBtn" class="icon-btn" type="button" title="Add or remove apps" aria-label="Add or remove apps">&#10133;</button>
         <button id="fsBtn" class="icon-btn" type="button" title="Fullscreen" aria-label="Toggle fullscreen">&#9974;</button>
       </div>
@@ -407,6 +424,9 @@
       <p>Enter the token printed in the Terminal on your Mac.</p>
       <input id="tokenInput" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Token" aria-label="Access token">
       <button id="unlockBtn" class="btn primary" type="button">Unlock</button>
+      <div class="lock-divider"><span>new device</span></div>
+      <input id="deviceName" type="text" autocomplete="off" autocapitalize="words" placeholder="Device name (e.g. John's iPhone)" aria-label="Device name">
+      <button id="requestBtn" class="btn ghost" type="button">Request access</button>
       <p id="lockError" class="error" role="alert"></p>
       <p class="hint">Or open the URL from the QR code &mdash; it unlocks automatically.</p>
     </div>
@@ -421,6 +441,21 @@
       <div class="sheet-actions">
         <button id="mCancel" class="btn ghost" type="button">Cancel</button>
         <button id="mOk" class="btn primary" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="devicesModal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="devicesTitle">
+      <h2 id="devicesTitle">Approve devices</h2>
+      <p id="devicesMsg" class="apps-msg">Only devices you approve can connect to this Mac.</p>
+      <h3>Pending requests</h3>
+      <div id="pendingList" class="saved-list"></div>
+      <h3>Approved devices</h3>
+      <div id="approvedList" class="saved-list"></div>
+      <div class="sheet-actions">
+        <button id="devicesRefresh" class="btn ghost" type="button">Refresh</button>
+        <button id="devicesClose" class="btn primary" type="button">Done</button>
       </div>
     </div>
   </div>
@@ -457,6 +492,8 @@
 
   var TOKEN_KEY = 'phoneside.token';
   var GROUP_KEY = 'phoneside.group';
+  var DEVICE_KEY = 'phoneside.deviceSecret';
+  var DEVICE_NAME_KEY = 'phoneside.deviceName';
   var PALETTE = ['#6ee7b7', '#7dd3fc', '#fcd34d', '#c4b5fd', '#fca5a5', '#f9a8d4'];
 
   var state = {
@@ -465,6 +502,8 @@
     groups: [],
     group: '',
     installedApps: [],
+    role: '',
+    pairPoll: null,
     busy: false
   };
 
@@ -489,6 +528,15 @@
     lockError: $('#lockError'),
     tokenInput: $('#tokenInput'),
     unlockBtn: $('#unlockBtn'),
+    deviceName: $('#deviceName'),
+    requestBtn: $('#requestBtn'),
+    devicesBtn: $('#devicesBtn'),
+    devicesModal: $('#devicesModal'),
+    devicesMsg: $('#devicesMsg'),
+    pendingList: $('#pendingList'),
+    approvedList: $('#approvedList'),
+    devicesRefresh: $('#devicesRefresh'),
+    devicesClose: $('#devicesClose'),
     modal: $('#modal'),
     mTitle: $('#mTitle'),
     mMsg: $('#mMsg'),
@@ -522,6 +570,40 @@
     state.token = '';
     try {
       localStorage.removeItem(TOKEN_KEY);
+    } catch (err) {}
+  }
+
+  function makeDeviceSecret() {
+    var bytes = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (var i = 0; i < bytes.length; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    return Array.prototype.map.call(bytes, function (byte) {
+      return ('0' + byte.toString(16)).slice(-2);
+    }).join('');
+  }
+
+  function getDeviceSecret() {
+    try {
+      var saved = localStorage.getItem(DEVICE_KEY) || '';
+      if (/^[0-9a-f]{32,64}$/.test(saved)) {
+        return saved;
+      }
+    } catch (err) {}
+    var created = makeDeviceSecret();
+    try {
+      localStorage.setItem(DEVICE_KEY, created);
+    } catch (err) {}
+    return created;
+  }
+
+  function saveDeviceName(name) {
+    try {
+      localStorage.setItem(DEVICE_NAME_KEY, name);
     } catch (err) {}
   }
 
@@ -563,6 +645,7 @@
         if (!response.ok) {
           var httpError = new Error((data && data.message) || ('HTTP ' + response.status));
           httpError.status = response.status;
+          httpError.data = data;
           throw httpError;
         }
         return data || {};
@@ -575,10 +658,19 @@
   }
 
   function showLock(message) {
+    stopPairPolling();
     els.app.hidden = true;
     els.lock.hidden = false;
+    els.devicesBtn.hidden = true;
     els.lockError.textContent = message || '';
     els.tokenInput.value = state.token || '';
+    els.requestBtn.disabled = false;
+    els.requestBtn.textContent = 'Request access';
+    try {
+      els.deviceName.value = state.token ? '' : (localStorage.getItem(DEVICE_NAME_KEY) || '');
+    } catch (err) {
+      els.deviceName.value = '';
+    }
     if (!state.token) {
       setTimeout(function () {
         els.tokenInput.focus();
@@ -586,9 +678,50 @@
     }
   }
 
+  function showWaiting(message) {
+    stopPairPolling();
+    els.app.hidden = true;
+    els.lock.hidden = false;
+    els.devicesBtn.hidden = true;
+    els.lockError.textContent = message || '';
+    els.tokenInput.value = '';
+    els.deviceName.value = '';
+    els.requestBtn.disabled = false;
+    els.requestBtn.textContent = 'Request again';
+  }
+
+  function stopPairPolling() {
+    if (state.pairPoll) {
+      clearInterval(state.pairPoll);
+      state.pairPoll = null;
+    }
+  }
+
+  function startPairPolling() {
+    stopPairPolling();
+    state.pairPoll = setInterval(async function () {
+      try {
+        var data = await api('/pair/status');
+        if (data.status === 'approved') {
+          stopPairPolling();
+          els.lockError.textContent = 'Approved. Connecting...';
+          await loadActions();
+        } else if (data.status === 'unknown') {
+          stopPairPolling();
+          forgetToken();
+          showWaiting('Access was denied or revoked. Request again if you still need it.');
+        }
+      } catch (err) {
+        // Keep waiting: offline or rate-limited is not a denial.
+      }
+    }, 3000);
+  }
+
   async function loadActions() {
     try {
       var data = await api('/actions');
+      state.role = data.role || 'device';
+      els.devicesBtn.hidden = state.role !== 'admin';
       state.actions = Array.isArray(data.actions) ? data.actions : [];
       state.groups = Array.isArray(data.groups) ? data.groups.slice() : [];
       if (!state.groups.length) {
@@ -612,10 +745,17 @@
       setStatus('ok', 'Connected to ' + window.location.host);
       return true;
     } catch (err) {
-      if (err.status === 401) {
+      if (err.status === 403 && err.data && err.data.status === 'pending') {
+        showWaiting('Request sent. Approve it on your Mac and this page will open by itself.');
+        startPairPolling();
+      } else if (err.status === 401) {
+        var hadDevice = /^[0-9a-f]{32,64}$/.test(state.token);
         forgetToken();
-        els.tokenInput.value = '';
-        showLock('That token was not accepted. Check the Terminal on your Mac.');
+        showLock(
+          hadDevice
+            ? 'That device is not approved (or its access was revoked).'
+            : 'That token was not accepted. Check the Terminal on your Mac.'
+        );
       } else {
         showLock(err.message || 'Cannot reach the Mac.');
       }
@@ -779,6 +919,111 @@
       await refreshAppsManager();
     } catch (err) {
       setAppsMessage(err.message || 'Could not remove the app.', 'err');
+    }
+  }
+
+  async function requestAccess() {
+    var name = els.deviceName.value.trim();
+    if (!name) {
+      els.lockError.textContent = 'Enter a name for this device.';
+      els.deviceName.focus();
+      return;
+    }
+    var secret = getDeviceSecret();
+    saveDeviceName(name);
+    els.requestBtn.disabled = true;
+    els.lockError.textContent = 'Sending request...';
+    try {
+      var data = await api('/pair/request', {
+        method: 'POST',
+        body: JSON.stringify({ secret: secret, name: name })
+      });
+      saveToken(secret);
+      if (data.status === 'approved') {
+        els.lockError.textContent = 'Connecting...';
+        await loadActions();
+        return;
+      }
+      showWaiting('Request sent. Approve it on your Mac and this page will open by itself.');
+      startPairPolling();
+    } catch (err) {
+      els.requestBtn.disabled = false;
+      els.lockError.textContent = err.message || 'Could not send the request.';
+    }
+  }
+
+  function renderDeviceRows(node, items, actions) {
+    clear(node);
+    if (!items.length) {
+      var empty = document.createElement('p');
+      empty.className = 'apps-msg';
+      empty.textContent = 'None.';
+      node.appendChild(empty);
+      return;
+    }
+    items.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'saved-item';
+      var info = document.createElement('div');
+      info.className = 'saved-info';
+      var name = document.createElement('div');
+      name.className = 'saved-name';
+      name.textContent = item.name || 'Unnamed device';
+      var meta = document.createElement('div');
+      meta.className = 'saved-meta';
+      var when = item.at ? new Date(item.at * 1000).toLocaleDateString() : '';
+      meta.textContent = item.masked + (when ? ' · ' + when : '');
+      info.appendChild(name);
+      info.appendChild(meta);
+      row.appendChild(info);
+      actions.forEach(function (action) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'saved-remove' + (action.kind === 'approve' ? ' add' : '');
+        button.textContent = action.label;
+        button.addEventListener('click', function () {
+          deviceAction(action.kind, item.secret);
+        });
+        row.appendChild(button);
+      });
+      node.appendChild(row);
+    });
+  }
+
+  async function loadDevices() {
+    els.devicesMsg.textContent = 'Loading...';
+    els.devicesMsg.className = 'apps-msg';
+    try {
+      var data = await api('/devices');
+      renderDeviceRows(els.pendingList, data.pending || [], [
+        { kind: 'approve', label: 'Approve' },
+        { kind: 'deny', label: 'Deny' }
+      ]);
+      renderDeviceRows(els.approvedList, data.approved || [], [
+        { kind: 'revoke', label: 'Revoke' }
+      ]);
+      els.devicesMsg.textContent = 'Only approved devices can connect to this Mac.';
+      els.devicesMsg.className = 'apps-msg';
+    } catch (err) {
+      els.devicesMsg.textContent = err.message || 'Could not load devices.';
+      els.devicesMsg.className = 'apps-msg err';
+    }
+  }
+
+  async function deviceAction(kind, secret) {
+    els.devicesMsg.textContent = 'Working...';
+    els.devicesMsg.className = 'apps-msg';
+    try {
+      var data = await api('/pair/' + kind, {
+        method: 'POST',
+        body: JSON.stringify({ secret: secret })
+      });
+      els.devicesMsg.textContent = 'Done: ' + (data.status || kind) + '.';
+      els.devicesMsg.className = 'apps-msg ok';
+      await loadDevices();
+    } catch (err) {
+      els.devicesMsg.textContent = err.message || 'Could not update the device.';
+      els.devicesMsg.className = 'apps-msg err';
     }
   }
 
@@ -1047,6 +1292,27 @@
       unlock();
     }
   });
+  els.requestBtn.addEventListener('click', requestAccess);
+  els.deviceName.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      requestAccess();
+    }
+  });
+
+  els.devicesBtn.addEventListener('click', function () {
+    els.devicesModal.hidden = false;
+    loadDevices();
+  });
+  els.devicesClose.addEventListener('click', function () {
+    els.devicesModal.hidden = true;
+  });
+  els.devicesRefresh.addEventListener('click', loadDevices);
+  els.devicesModal.addEventListener('click', function (event) {
+    if (event.target === els.devicesModal) {
+      els.devicesModal.hidden = true;
+    }
+  });
 
   els.appsBtn.addEventListener('click', openAppsManager);
   els.appsClose.addEventListener('click', function () {
@@ -1082,6 +1348,11 @@
     }
   });
   document.addEventListener('keydown', function (event) {
+    if (!els.devicesModal.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      els.devicesModal.hidden = true;
+      return;
+    }
     if (!els.appsModal.hidden && event.key === 'Escape') {
       event.preventDefault();
       els.appsModal.hidden = true;

@@ -163,7 +163,8 @@ Remove it from the same manager screen.
 - `server.py` contains the HTTP server and the `ACTIONS` whitelist.
 - `panel.html` is a self-contained UI. It fetches `/actions` and builds the tabs
   and buttons from the server response.
-- The phone authenticates with `Authorization: Bearer <token>`.
+- The phone authenticates with `Authorization: Bearer <token>`. The QR-code
+  token is the admin token; devices you approve get their own secret.
 - Actions run as fixed argv lists with `shell=False`.
 - Phone input is sent to stdin or appended as one argv item. It is never
   interpolated into a shell command or AppleScript source.
@@ -177,6 +178,16 @@ Remove it from the same manager screen.
 | `GET` | `/health` | Health check |
 | `GET` | `/actions` | Action list, authenticated |
 | `POST` | `/action/<name>` | Run one whitelisted action, authenticated |
+| `GET` | `/pair/status` | Pairing status for a device secret |
+| `POST` | `/pair/request` | Ask for approval (no master token needed) |
+| `GET` | `/devices` | Pending and approved devices, master token only |
+| `POST` | `/pair/approve` | Approve a request, master token only |
+| `POST` | `/pair/deny` | Deny a request, master token only |
+| `POST` | `/pair/revoke` | Remove an approved device, master token only |
+| `GET` | `/installed-apps` | Installed app names, authenticated |
+| `GET` | `/custom-apps` | Saved custom apps, authenticated |
+| `POST` | `/custom-apps` | Add or replace a custom app, authenticated |
+| `POST` | `/custom-apps/delete` | Remove a custom app, authenticated |
 | `GET` | `/favicon.ico` | Empty favicon response |
 
 ---
@@ -186,6 +197,8 @@ Remove it from the same manager screen.
 PhoneSide is a trusted-LAN tool, not an internet service.
 
 - **Token = control.** Keep the terminal output, token, and QR code private.
+- **Device approval.** A new phone must request access; nothing works until you
+  approve it from the admin panel. Approved devices stay approved until revoked.
 - **No HTTPS.** The token crosses the LAN in cleartext. Use WPA2/WPA3 Wi-Fi that
   you control.
 - **Whitelist only.** `ACTIONS` is the complete list of capabilities.
@@ -206,7 +219,37 @@ If the token leaks or the phone is lost, rotate it:
 python3 server.py --new-token
 ```
 
-Then scan the new QR code. The old token stops working.
+Then scan the new QR code. The old token stops working. Approved device secrets
+are separate from the master token, so they keep working after a rotation.
+
+### Pairing devices
+
+Nobody can use the panel until you approve their device.
+
+1. Open the panel URL on the new phone.
+2. Enter a name under **new device** and tap **Request access**.
+3. On the Mac, open the QR-code URL (the master token) and tap the gear button
+   in the panel header.
+4. Tap **Approve** on the pending request. The phone opens automatically.
+
+Approved devices have no expiry — they stay in forever until you tap **Revoke**
+on the **Approve devices** screen. **Deny** discards a pending request. Pairing
+requests are rate-limited to five per minute per IP.
+
+Two token types exist:
+
+| Token | Who has it | Can do |
+|---|---|---|
+| Master token | The QR code / terminal | Everything, including approving and revoking devices |
+| Device secret | Generated in that browser | Use buttons, add and remove custom apps |
+
+Only the master token can open the gear screen. A device cannot approve itself
+or another device. The device secret is random, stored in that browser's
+`localStorage`, and never printed to the terminal in full.
+
+This is still a trusted-LAN mechanism, not internet-grade identity. Anyone with
+physical access to an approved phone could copy its browser storage. Revoke that
+device if it is lost.
 
 ### Optional IP allowlist
 
@@ -491,6 +534,7 @@ PhoneSide/
     token
     panel-qr.png
     custom-apps.json  # added from the phone panel
+    devices.json      # pairing requests and approved devices
 ```
 
 ---
@@ -521,9 +565,10 @@ Expected:
 
 ### HTTP status codes
 
-- `401` — wrong or missing token.
-- `403` — cross-origin request, or client blocked by `--allow-ip`.
-- `429` — too many wrong tokens; wait one minute.
+- `401` — wrong or missing token, or the device was revoked.
+- `403` — cross-origin request, client blocked by `--allow-ip`, a pending
+  device waiting for approval, or a non-admin using an admin endpoint.
+- `429` — too many wrong tokens or pairing requests; wait one minute.
 - `404` — unknown action; refresh after restarting the server.
 
 ### Screenshot is blank

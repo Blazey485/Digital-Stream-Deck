@@ -42,6 +42,11 @@ STATE_DIR = APP_DIR / ".state"
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
+DEVICES_FILE = STATE_DIR / "devices.json"
+DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
+MAX_DEVICE_NAME_CHARS = 40
+PAIR_LIMIT = 5
+PAIR_WINDOW = 60
 
 APP_SEARCH_DIRS = (
     Path("/Applications"),
@@ -639,6 +644,57 @@ def save_custom_apps(data):
     os.replace(tmp, CUSTOM_APPS_FILE)
 
 
+def load_devices():
+    """Load paired devices. Bad entries are skipped, never fatal."""
+    data = {"pending": {}, "approved": {}}
+    if not DEVICES_FILE.exists():
+        return data
+    try:
+        loaded = json.loads(DEVICES_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return data
+    if not isinstance(loaded, dict):
+        return data
+    for bucket in ("pending", "approved"):
+        values = loaded.get(bucket)
+        if not isinstance(values, dict):
+            continue
+        for secret, entry in values.items():
+            if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
+                continue
+            if not isinstance(entry, dict):
+                continue
+            name = clean_custom_text(
+                entry.get("name"), "Unnamed device", MAX_DEVICE_NAME_CHARS
+            )
+            if name is None:
+                name = "Unnamed device"
+            try:
+                at = int(entry.get("at", 0))
+            except (TypeError, ValueError):
+                at = 0
+            data[bucket][secret] = {"name": name, "at": at}
+    return data
+
+
+def save_devices(data):
+    """Atomically write paired devices with private permissions."""
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(STATE_DIR, 0o700)
+    except OSError:
+        pass
+    tmp = DEVICES_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, DEVICES_FILE)
+
+
+def mask_secret(secret):
+    """Short display form; never print a full device secret to the terminal."""
+    return "%s...%s" % (secret[:4], secret[-4:])
+
+
 def custom_app_action(entry):
     """Turn a stored app entry into a fixed, whitelist-safe action."""
     return {
@@ -681,16 +737,134 @@ class PhoneSideServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, token, base_actions, custom_apps, allowed_ips=None):
+    def __init__(
+        self,
+        address,
+        token,
+        base_actions,
+        custom_apps,
+        devices=None,
+        allowed_ips=None,
+        admin_url="",
+    ):
         self.token = token
         self.base_actions = base_actions
         self.custom_apps = dict(custom_apps)
         self.actions, self.groups = self.build_actions(self.custom_apps)
+        self.devices = devices or {"pending": {}, "approved": {}}
+        self.admin_url = admin_url
         self.allowed_ips = set(allowed_ips or ())
         self._fail_lock = threading.Lock()
         self._custom_lock = threading.Lock()
+        self._devices_lock = threading.Lock()
+        self._pair_lock = threading.Lock()
         self._failures = {}
+        self._pair_requests = {}
         ThreadingHTTPServer.__init__(self, address, PhoneSideHandler)
+
+    def _device_status_unlocked(self, secret):
+        if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
+            return "unknown"
+        if secret in self.devices["approved"]:
+            return "approved"
+        if secret in self.devices["pending"]:
+            return "pending"
+        return "unknown"
+
+    def device_status(self, secret):
+        with self._devices_lock:
+            return self._device_status_unlocked(secret)
+
+    def device_name(self, secret):
+        with self._devices_lock:
+            entry = self.devices["approved"].get(secret)
+            return entry.get("name", "This device") if entry else "This device"
+
+    def pair_request(self, secret, name):
+        """Add a pending request. Returns (status, created)."""
+        with self._devices_lock:
+            status = self._device_status_unlocked(secret)
+            if status != "unknown":
+                return status, False
+            self.devices["pending"][secret] = {
+                "name": name,
+                "at": int(time.time()),
+            }
+            save_devices(self.devices)
+        return "pending", True
+
+    def pair_decide(self, secret, action, name=None):
+        """Approve, deny, or revoke a device. Returns (ok, message)."""
+        with self._devices_lock:
+            if action == "approve":
+                entry = self.devices["pending"].pop(secret, None)
+                if not entry:
+                    if secret in self.devices["approved"]:
+                        return True, "already approved"
+                    return False, "Request not found."
+                if name:
+                    entry = dict(entry)
+                    entry["name"] = name
+                self.devices["approved"][secret] = entry
+                save_devices(self.devices)
+                return True, "approved"
+            if action == "deny":
+                if self.devices["pending"].pop(secret, None) is None:
+                    return False, "Request not found."
+                save_devices(self.devices)
+                return True, "denied"
+            if action == "revoke":
+                if self.devices["approved"].pop(secret, None) is None:
+                    return False, "Device not found."
+                save_devices(self.devices)
+                return True, "revoked"
+        return False, "Unknown action."
+
+    def list_devices(self):
+        with self._devices_lock:
+            def pack(bucket):
+                return [
+                    {
+                        "secret": secret,
+                        "masked": mask_secret(secret),
+                        "name": entry.get("name", ""),
+                        "at": entry.get("at", 0),
+                    }
+                    for secret, entry in bucket.items()
+                ]
+            pending = pack(self.devices["pending"])
+            approved = pack(self.devices["approved"])
+        pending.sort(key=lambda item: item["at"])
+        approved.sort(key=lambda item: item["at"])
+        return pending, approved
+
+    def pair_limited(self, ip):
+        now = time.monotonic()
+        with self._pair_lock:
+            entry = self._pair_requests.get(ip)
+            if not entry:
+                return False
+            if now - entry["first"] > PAIR_WINDOW:
+                self._pair_requests.pop(ip, None)
+                return False
+            return entry["count"] >= PAIR_LIMIT
+
+    def note_pair(self, ip):
+        now = time.monotonic()
+        with self._pair_lock:
+            entry = self._pair_requests.get(ip)
+            if not entry or now - entry["first"] > PAIR_WINDOW:
+                entry = {"count": 0, "first": now}
+                self._pair_requests[ip] = entry
+            entry["count"] += 1
+            if len(self._pair_requests) > 200:
+                stale = [
+                    key
+                    for key, value in self._pair_requests.items()
+                    if now - value["first"] > 600
+                ]
+                for key in stale:
+                    self._pair_requests.pop(key, None)
 
     def build_actions(self, custom_apps):
         actions = merge_custom_actions(self.base_actions, custom_apps)
@@ -812,7 +986,12 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return origin.lower() == ("http://" + host)
 
-    def _require_auth(self):
+    def _supplied_token(self):
+        header = self.headers.get("Authorization", "")
+        return header[7:].strip() if header[:7].lower() == "bearer " else ""
+
+    def _auth_level(self):
+        """Return 'admin', 'device', or None (after sending an error)."""
         ip = self._client_ip()
         wait = self.server.blocked_for(ip)
         if wait > 0:
@@ -825,20 +1004,43 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                 },
                 {"Retry-After": str(wait)},
             )
-            return False
+            return None
 
-        header = self.headers.get("Authorization", "")
-        supplied = header[7:].strip() if header[:7].lower() == "bearer " else ""
+        supplied = self._supplied_token()
+        if not supplied:
+            self.server.note_failure(ip)
+            self._send_json(
+                401,
+                {"ok": False, "message": "Invalid or missing token."},
+                {"WWW-Authenticate": 'Bearer realm="PhoneSide"'},
+            )
+            return None
+
         try:
-            ok = bool(supplied) and hmac.compare_digest(
+            is_admin = hmac.compare_digest(
                 supplied.encode("utf-8"), self.server.token.encode("utf-8")
             )
         except (UnicodeError, TypeError):
-            ok = False
+            is_admin = False
 
-        if ok:
+        if is_admin:
             self.server.clear_failures(ip)
-            return True
+            return "admin"
+
+        status = self.server.device_status(supplied)
+        if status == "approved":
+            self.server.clear_failures(ip)
+            return "device"
+        if status == "pending":
+            self._send_json(
+                403,
+                {
+                    "ok": False,
+                    "status": "pending",
+                    "message": "Waiting for approval on the Mac.",
+                },
+            )
+            return None
 
         self.server.note_failure(ip)
         self._log("%s auth failed" % ip)
@@ -847,7 +1049,22 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             {"ok": False, "message": "Invalid or missing token."},
             {"WWW-Authenticate": 'Bearer realm="PhoneSide"'},
         )
-        return False
+        return None
+
+    def _require_auth(self):
+        return self._auth_level() is not None
+
+    def _require_admin(self):
+        level = self._auth_level()
+        if level is None:
+            return False
+        if level != "admin":
+            self._send_json(
+                403,
+                {"ok": False, "message": "The master token is required for this."},
+            )
+            return False
+        return True
 
     def do_GET(self):
         if not self._client_allowed():
@@ -879,13 +1096,29 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "app": "PhoneSide"})
             return
 
+        if path == "/pair/status":
+            status = self.server.device_status(self._supplied_token())
+            self._send_json(200, {"ok": True, "status": status})
+            return
+
+        if path == "/devices":
+            if not self._require_admin():
+                return
+            pending, approved = self.server.list_devices()
+            self._send_json(
+                200, {"ok": True, "pending": pending, "approved": approved}
+            )
+            return
+
         if path == "/actions":
-            if not self._require_auth():
+            level = self._auth_level()
+            if not level:
                 return
             self._send_json(
                 200,
                 {
                     "ok": True,
+                    "role": level,
                     "groups": self.server.groups,
                     "actions": [
                         public_action(name, spec)
@@ -928,7 +1161,8 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         is_action = path.startswith("/action/")
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
-        if not is_action and not is_custom:
+        is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
+        if not is_action and not is_custom and path != "/pair/request" and not is_pair_admin:
             self._send_json(
                 404, {"ok": False, "message": "Not found."}, close=True
             )
@@ -965,6 +1199,16 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             return
 
         raw = self.rfile.read(length) if length else b""
+
+        if path == "/pair/request":
+            self._pair_request(raw)
+            return
+
+        if is_pair_admin:
+            if not self._require_admin():
+                return
+            self._pair_admin(path, raw)
+            return
 
         if not self._require_auth():
             return
@@ -1018,6 +1262,76 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
         if result.get("output") is not None:
             response["output"] = result["output"]
         self._send_json(200, response)
+
+    def _pair_request(self, raw):
+        ip = self._client_ip()
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        if self.server.pair_limited(ip):
+            self._send_json(
+                429,
+                {
+                    "ok": False,
+                    "message": "Too many requests. Try again in a minute.",
+                },
+                {"Retry-After": str(PAIR_WINDOW)},
+            )
+            return
+
+        secret = payload.get("secret")
+        if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
+            self._send_json(400, {"ok": False, "message": "Invalid device secret."})
+            return
+        name = clean_custom_text(
+            payload.get("name"), "Unnamed device", MAX_DEVICE_NAME_CHARS
+        )
+        if name is None:
+            self._send_json(400, {"ok": False, "message": "Invalid device name."})
+            return
+
+        self.server.note_pair(ip)
+        status, created = self.server.pair_request(secret, name)
+        if created:
+            self._log(
+                "*** Pairing request from %s (%s) at %s"
+                % (name, mask_secret(secret), ip)
+            )
+            if self.server.admin_url:
+                self._log("    Approve with the master token: %s" % self.server.admin_url)
+        self._send_json(
+            200,
+            {"ok": True, "status": status, "message": "Pairing status: %s." % status},
+        )
+
+    def _pair_admin(self, path, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        secret = payload.get("secret")
+        if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
+            self._send_json(400, {"ok": False, "message": "Invalid device secret."})
+            return
+        action = path.rsplit("/", 1)[-1]
+        new_name = None
+        if action == "approve" and payload.get("name") is not None:
+            new_name = clean_custom_text(
+                payload.get("name"), None, MAX_DEVICE_NAME_CHARS
+            )
+            if new_name is None:
+                self._send_json(400, {"ok": False, "message": "Invalid device name."})
+                return
+        ok, message = self.server.pair_decide(secret, action, new_name)
+        if not ok:
+            self._send_json(404, {"ok": False, "message": message})
+            return
+        self._log(
+            "%s %s device %s"
+            % (self._client_ip(), action, mask_secret(secret))
+        )
+        self._send_json(200, {"ok": True, "status": message})
 
     def _parse_json_object(self, raw):
         if not raw:
@@ -1216,6 +1530,7 @@ def main():
         return 2
 
     custom_apps = load_custom_apps()
+    devices = load_devices()
     token = load_token(force_new=args.new_token, override=args.token)
     if args.print_token:
         print(token)
@@ -1259,7 +1574,13 @@ def main():
 
     try:
         server = PhoneSideServer(
-            (host, args.port), token, ACTIONS, custom_apps, allowed_ips=allowed_ips
+            (host, args.port),
+            token,
+            ACTIONS,
+            custom_apps,
+            devices=devices,
+            allowed_ips=allowed_ips,
+            admin_url=url,
         )
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
@@ -1282,6 +1603,10 @@ def main():
     print("  Token:   %s" % token)
     print("  Bind:    %s:%d" % (host, args.port))
     print("  Actions: %d in %d groups" % (len(server.actions), len(server.groups)))
+    print(
+        "  Devices: %d approved, %d pending"
+        % (len(devices["approved"]), len(devices["pending"]))
+    )
     if allowed_ips:
         print("  Allowed: %s" % ", ".join(sorted(allowed_ips)))
 
@@ -1308,6 +1633,10 @@ def main():
         print("  Open it with: open %s" % png)
     print()
     print("  Phone and Mac must be on the same trusted Wi-Fi/LAN.")
+    print(
+        "  New devices must request access. Approve them from the panel with\n"
+        "  the master token (the QR code URL)."
+    )
     print("  Press Ctrl+C to stop.")
     print()
 
