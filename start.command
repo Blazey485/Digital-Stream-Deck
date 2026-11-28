@@ -10,8 +10,9 @@ if [ -d "PhoneSide.app" ]; then
     # instead of closing it: closing a running shell is what caused the
     # "Are you sure you want to terminate the running process?" prompt.
     if [ "${TERM_PROGRAM:-}" = "Apple_Terminal" ]; then
-        /usr/bin/osascript -e 'tell application "Terminal" to hide' >/dev/null 2>&1 &
-        disown 2>/dev/null || true
+        # Hide synchronously: a background osascript is still a running child
+        # when the shell exits, which is what triggers Terminal's prompt.
+        /usr/bin/osascript -e 'tell application "Terminal" to hide' >/dev/null 2>&1 || true
     fi
     exit 0
 fi

@@ -649,6 +649,7 @@
   }
   .btn:hover { border-color: var(--border-hover); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.danger { background: var(--err); border-color: var(--err); color: var(--on-accent); }
   .btn.ghost { background: transparent; color: var(--muted); }
   .btn.hide-btn { background: transparent; color: var(--err); border-color: var(--line-strong); }
   .shot-preview {
@@ -1842,6 +1843,7 @@
       els.mAlt.hidden = !options.alt;
       els.mAlt.textContent = options.alt || 'Hide this button';
       els.mOk.textContent = options.ok || 'OK';
+      els.mOk.className = 'btn ' + (options.danger ? 'danger' : 'primary');
       els.modal.hidden = false;
       setTimeout(function () {
         if (options.input) {
@@ -1997,10 +1999,13 @@
     }
 
     if (action.confirm) {
+      var message = action.confirm_text
+        || ((action.note ? action.note + '\n\n' : '') + 'Run this on the Mac?');
       var confirmed = await openDialog({
         title: action.label,
-        message: (action.note ? action.note + '\n\n' : '') + 'Run this on the Mac?',
-        ok: 'Run'
+        message: message,
+        ok: action.confirm_ok || 'Run',
+        danger: true
       });
       if (!confirmed) {
         return;

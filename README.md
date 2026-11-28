@@ -186,6 +186,11 @@ automatically. Without it, the server still starts, but you must select the
 Each launch replaces the old PhoneSide session, so the QR code is printed fresh
 and the port is never bound twice.
 
+Rex sometimes opens the server in a new session instead of switching the one you
+are looking at. If the QR is not on screen, use **Change Session…** in Rex and
+pick **PhoneSide**. The server is still running; only the visible tab needs
+switching.
+
 The server prints something like:
 
 ```text
@@ -198,8 +203,20 @@ Actions: N in M groups  (plus any custom apps you added)
 ```
 
 Open that URL on the phone. If a QR code is printed, scan it with the phone
-camera. Bookmarks and home-screen shortcuts to the old port stop working after
-a port change, so rescan the QR code or open the newly printed URL.
+camera. Bookmark the page or add it to the home screen.
+
+Once that device is approved, its browser keeps a private device secret. Opening
+the same saved URL again reconnects automatically — **you do not need to rescan
+the QR code** just to use the panel.
+
+Scan the QR code again (or use the newly printed URL) when the phone or browser
+is new, when the Mac's LAN IP or port changed, or when you need the admin gear
+screen — for example to approve or revoke a device after rotating the master
+token. An IP or port change creates a different web origin, so the old
+bookmark's saved secret does not carry over; approve the device again there.
+
+Already-approved devices keep working after a token rotation. A revoked device
+can tap **Request again**, but an admin still has to approve it.
 
 The token is stored in `.state/token` and reused on restart. The QR image is
 written to `.state/panel-qr.png` when `qrencode` is available.
@@ -214,6 +231,10 @@ written to `.state/panel-qr.png` when `qrencode` is available.
 The shipped `ACTIONS` block has 31 buttons in four tabs. Edit them to suit your
 setup. Buttons marked *confirm* ask once before running; everything else is a
 single tap. Tap the small **i** on a button to read what it does before running it.
+
+The "power killer" buttons — **Wi-Fi toggle**, **Sleep**, **Restart** and
+**Shut down** — ask first and show a red confirmation button labelled for the
+action. **Empty trash** and **Privacy mode** are confirmed the same way.
 
 **Apps**
 

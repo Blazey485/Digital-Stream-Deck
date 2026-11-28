@@ -28,10 +28,18 @@ python3 server.py
 The terminal prints a URL like `http://192.168.x.x:47829/?t=<TOKEN>` and a QR
 code. Approve any macOS permission popups that appear.
 
+If Rex shows a different session, use **Change Session…** and pick **PhoneSide**.
+The server and QR are already running in that tab.
+
 ## 3. Open it on the phone
 
 Connect the phone to the same Wi-Fi/LAN, then scan the QR code or open the
 printed URL. Bookmark it or add it to the home screen.
+
+After the first approval, that browser saves a device secret. Reopening the
+same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
+a new phone/browser, a changed LAN IP or port, or admin access (the gear screen
+for approving and revoking devices).
 
 ## 4. Approve the phone (first time)
 
@@ -45,6 +53,8 @@ Approved phones stay approved until you **Revoke** them.
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
+- **Wi-Fi, Sleep, Restart, Shut down** and other destructive buttons ask for
+  confirmation with a red button first.
 - **Lock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar by default.
 - **☰** reorders, pins, hides, or restores buttons. Layout is shared and saved.
 - **+** adds installed apps as buttons.
