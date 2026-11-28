@@ -23,6 +23,11 @@ Double-click **`PhoneSide.app`** or **`start.command`**. In Rex, turn on
 PhoneSide session and its QR code automatically. `start.command` hides the
 Terminal window it briefly opens, with no confirmation prompt.
 
+If macOS says the app "might be malware", control-click `PhoneSide.app`, choose
+**Open**, then **Open** again. Or clear the quarantine on the extracted folder:
+`xattr -dr com.apple.quarantine /path/to/PhoneSide`. Notarized releases open
+normally; see [macOS security warning](README.md#macos-security-warning).
+
 Or run manually:
 
 ```bash

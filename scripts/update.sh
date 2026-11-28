@@ -21,7 +21,8 @@ if [ "${1:-}" = "--apply" ]; then
         [ -f "$SRC/$name" ] && /bin/cp "$SRC/$name" "$DST/$name"
     done
     if [ -d "$SRC/PhoneSide.app" ]; then
-        /bin/cp -R "$SRC/PhoneSide.app" "$DST/PhoneSide.app"
+        # ditto preserves the code signature and notarization ticket.
+        /usr/bin/ditto "$SRC/PhoneSide.app" "$DST/PhoneSide.app"
     fi
     /bin/mkdir -p "$DST/scripts"
     for file in "$SRC"/scripts/*(.N); do

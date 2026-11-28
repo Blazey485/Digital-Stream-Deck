@@ -23,6 +23,7 @@ No phone app. No cloud service. No third-party Python packages.
 - [Requirements](#requirements)
   - [Install all dependencies](#install-all-dependencies)
 - [Quick download](#quick-download)
+- [macOS security warning](#macos-security-warning)
 - [Quick start](#quick-start)
 - [Updating PhoneSide](#updating-phoneside)
 - [Phone setup](#phone-setup)
@@ -184,6 +185,47 @@ themselves from the newest ZIP; see [Updating PhoneSide](#updating-phoneside).
 
 Maintainers: push a `v*` tag and the release workflow builds a fresh ZIP and
 attaches it to that GitHub Release.
+
+---
+
+## macOS security warning
+
+A downloaded ZIP is quarantined by macOS. Until a release is Developer ID
+signed and notarized, Finder may say the app "can't be opened because it might
+be malware." There is no file you can add to make that warning go away; only
+Apple's notarization service can.
+
+**Open it now (no Apple Developer account needed):**
+
+1. Unzip the download.
+2. Control-click (or right-click) `PhoneSide.app` and choose **Open**, then
+   **Open** again in the confirmation dialog. Do the same for `start.command`
+   if you use that instead.
+3. Or clear the quarantine flag on the extracted folder once:
+
+```bash
+xattr -dr com.apple.quarantine /path/to/PhoneSide
+```
+
+Use the folder, not the ZIP. This only affects that copy on that Mac.
+
+**Remove the warning for everyone (maintainers):**
+
+Requires an Apple Developer Program membership and a **Developer ID
+Application** certificate. Add these repository secrets:
+
+| Secret | Value |
+|---|---|
+| `MACOS_CERTIFICATE` | Base64-encoded Developer ID Application `.p12` |
+| `MACOS_CERTIFICATE_PASSWORD` | Password for that `.p12` |
+| `APPLE_ID` | Apple ID used for notarization |
+| `APPLE_APP_PASSWORD` | App-specific password (not the Apple ID password) |
+| `APPLE_TEAM_ID` | Developer Team ID |
+
+Future `v*` tags then sign and notarize `PhoneSide.app`, staple the ticket, and
+rebuild the ZIP. Users can open those releases normally, with no warning.
+`PhoneSide.app` uses a tiny universal compiled launcher so it can be notarized;
+the shell logic lives in `Contents/Resources/PhoneSideLauncher.sh`.
 
 ---
 
@@ -860,9 +902,18 @@ PhoneSide/
     media-control.sh
     audio-output.sh
     set-clipboard.sh
+    update.sh        # git pull or release-ZIP update; safe on launch
+    build-launcher.sh
+    make-release.sh  # builds PhoneSide.zip
+    sign-and-notarize.sh  # optional release signing
   PhoneSide.app    # optional launcher that opens the server in Rex
+    Contents/MacOS/PhoneSide       # universal compiled launcher
+    Contents/Resources/PhoneSideLauncher.sh
+  launcher/        # source for the compiled launcher
   start.command    # macOS double-click launcher
+  update.command   # manual update
   README.md
+  TLDR.md
   LICENSE
   .gitignore
   .state/          # generated at runtime; never commit
