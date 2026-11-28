@@ -19,6 +19,7 @@ Everything you can change is in the ACTIONS block. Restart after editing.
 """
 
 import argparse
+import base64
 import errno
 import hmac
 import ipaddress
@@ -72,6 +73,123 @@ DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 64 * 1024
 MAX_TEXT_CHARS = 4000
+
+# Application-layer encryption for sensitive input (currently the unlock
+# password). HTTPS is still the real answer, but a passive sniffer on the LAN
+# cannot read the password from the HTTP body. The key pair is ephemeral: a
+# restart invalidates anything captured earlier.
+OPENSSL_BIN = "/usr/bin/openssl"
+# WebCrypto's subtle API is unavailable on a plain-HTTP LAN page, so the phone
+# uses a small BigInt implementation of RSA PKCS#1 v1.5 instead. It hides the
+# password from passive observers; it is not a replacement for HTTPS.
+SECRET_SCHEME = "rsa-pkcs1-v1_5"
+RSA_PRIVATE_PEM = b""
+RSA_N_HEX = ""
+RSA_E_HEX = ""
+
+
+def _der_tlv(data, pos):
+    """Read one DER tag-length-value item. Returns (tag, value, next_pos)."""
+    if pos + 2 > len(data):
+        raise ValueError("short DER item")
+    tag = data[pos]
+    length = data[pos + 1]
+    pos += 2
+    if length & 0x80:
+        count = length & 0x7F
+        if not count or count > 4 or pos + count > len(data):
+            raise ValueError("bad DER length")
+        length = int.from_bytes(data[pos:pos + count], "big")
+        pos += count
+    if pos + length > len(data):
+        raise ValueError("DER value out of bounds")
+    return tag, data[pos:pos + length], pos + length
+
+
+def _rsa_numbers_from_spki(der):
+    """Extract modulus and exponent from a SubjectPublicKeyInfo DER blob."""
+    _, outer, _ = _der_tlv(der, 0)
+    _, _, alg_end = _der_tlv(outer, 0)
+    _, bit_string, _ = _der_tlv(outer, alg_end)
+    if not bit_string or bit_string[0] != 0:
+        raise ValueError("unexpected BIT STRING")
+    _, key_seq, _ = _der_tlv(bit_string[1:], 0)
+    _, modulus, pos = _der_tlv(key_seq, 0)
+    _, exponent, _ = _der_tlv(key_seq, pos)
+    return int.from_bytes(modulus, "big"), int.from_bytes(exponent, "big")
+
+
+def _init_secret_crypto():
+    """Generate an in-memory RSA key pair using the system openssl binary."""
+    global RSA_PRIVATE_PEM, RSA_N_HEX, RSA_E_HEX
+    try:
+        made = subprocess.run(
+            [OPENSSL_BIN, "genpkey", "-algorithm", "RSA",
+             "-pkeyopt", "rsa_keygen_bits:2048"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+        if made.returncode != 0 or not made.stdout:
+            return
+        private = made.stdout.strip() + b"\n"
+        pub = subprocess.run(
+            [OPENSSL_BIN, "pkey", "-pubout", "-outform", "DER"],
+            input=private,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
+        )
+        if pub.returncode != 0 or not pub.stdout:
+            return
+        modulus, exponent = _rsa_numbers_from_spki(pub.stdout)
+        RSA_PRIVATE_PEM = private
+        RSA_N_HEX = format(modulus, "x")
+        RSA_E_HEX = format(exponent, "x")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+
+
+_init_secret_crypto()
+
+
+def decrypt_secret(encoded):
+    """Decrypt a browser RSA-OAEP ciphertext. Return None on any failure."""
+    if not RSA_PRIVATE_PEM or not isinstance(encoded, str):
+        return None
+    if not encoded or len(encoded) > MAX_TEXT_CHARS:
+        return None
+    try:
+        ciphertext = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError):
+        return None
+    if not ciphertext or len(ciphertext) > 2048:
+        return None
+
+    # Feed the private key through /dev/fd so it never touches the filesystem.
+    read_fd, write_fd = os.pipe()
+    try:
+        os.write(write_fd, RSA_PRIVATE_PEM)
+        os.close(write_fd)
+        write_fd = -1
+        proc = subprocess.run(
+            [OPENSSL_BIN, "pkeyutl", "-decrypt", "-inkey", "/dev/fd/%d" % read_fd,
+             "-pkeyopt", "rsa_padding_mode:pkcs1"],
+            input=ciphertext,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            pass_fds=(read_fd,),
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        if write_fd >= 0:
+            os.close(write_fd)
+        os.close(read_fd)
+
+    if proc.returncode != 0:
+        return None
+    try:
+        return proc.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 # How hard it is to guess the token from another device on the LAN.
 FAIL_LIMIT = 5
@@ -1692,6 +1810,11 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "role": level,
+                    "crypto": {
+                        "scheme": SECRET_SCHEME,
+                        "n": RSA_N_HEX,
+                        "e": RSA_E_HEX,
+                    },
                     "groups": self.server.groups,
                     "actions": [
                         public_action(name, spec)
@@ -1848,6 +1971,26 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
                     400, {"ok": False, "message": '"text" must be a string.'}
                 )
                 return
+            if (spec.get("input") or {}).get("secret") and text is not None:
+                if payload.get("enc") != SECRET_SCHEME:
+                    self._send_json(
+                        400,
+                        {
+                            "ok": False,
+                            "message": "This button needs an encrypted value. Reload the panel and try again.",
+                        },
+                    )
+                    return
+                text = decrypt_secret(text)
+                if text is None:
+                    self._send_json(
+                        400,
+                        {
+                            "ok": False,
+                            "message": "Could not decrypt that value. Reload the panel and try again.",
+                        },
+                    )
+                    return
 
         result = execute_action(spec, text)
         self._log(

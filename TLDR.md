@@ -70,9 +70,9 @@ Approved phones stay approved until you **Revoke** them.
 - **Wi-Fi, Sleep, Restart, Shut down** and other destructive buttons ask for
   confirmation with a red button first.
 - **Wake Mac** turns on the display without bypassing the lock screen.
-  **Unlock Mac** asks for your login password once, sends it over the LAN, and
-  types it at the lock screen; it is never saved and is refused if already
-  unlocked.
+  **Unlock Mac** asks for your login password once, encrypts it in the browser,
+  and types it at the lock screen. It is never saved and is refused if already
+  unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password.
 - **Lock / Wake / Unlock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar
   by default.
 - **☰** reorders, pins, hides, or restores buttons. Layout is shared and saved.

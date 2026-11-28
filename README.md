@@ -347,8 +347,10 @@ action. **Empty trash** and **Privacy mode** are confirmed the same way.
 ID or Apple Watch unlock still happen on the Mac itself. **Unlock Mac** asks for
 your login password on the phone, wakes the display, and types it at the lock
 screen. It refuses to type if the Mac is already unlocked, and the password is
-never saved. It does cross this LAN connection in plain HTTP, so use it only on
-a trusted network.
+never saved. The phone encrypts it with a fresh RSA public key before sending
+it, so someone merely sniffing the Wi-Fi sees ciphertext, not the password.
+This is still not HTTPS: the Mac can decrypt it, and anyone who steals the
+token could replay a captured request. Use it only on a trusted network.
 
 **Apps**
 
@@ -581,8 +583,10 @@ PhoneSide is a trusted-LAN tool, not an internet service.
 - **Device approval.** A new phone must request access; nothing works until you
   approve it from the admin panel. Approved devices stay approved until revoked.
 - **No HTTPS.** The token crosses the LAN in cleartext. Use WPA2/WPA3 Wi-Fi that
-  you control. The optional **Unlock Mac** button also sends your login
-  password over that connection; it is never stored, but treat it as sensitive.
+  you control. The optional **Unlock Mac** button encrypts the password with an
+  ephemeral RSA key in the browser, so a passive sniffer cannot read it. The
+  password is never stored, but the server decrypts it and a stolen token can
+  still replay requests. It is not a replacement for HTTPS.
 - **Whitelist only.** `ACTIONS` is the complete list of capabilities.
 - **No shell.** `cmd` is an argv list. Pipes, redirects, `&&`, and shell
   expansion are not supported.
@@ -1054,7 +1058,8 @@ and token manually.
 ## Limitations
 
 - macOS only; actions call macOS binaries.
-- No HTTPS. Use it only on a trusted LAN.
+- No HTTPS. Use it only on a trusted LAN; the unlock password is encrypted in
+  the browser, but the token and other action requests are not.
 - Not a remote desktop and not a second-display tool.
 - The whitelist is only as safe as the commands you add.
 - The phone is a client; it needs a browser but no app.

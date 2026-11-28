@@ -901,6 +901,7 @@
     group: '',
     installedApps: [],
     role: '',
+    crypto: null,
     layout: {order: [], hidden: [], pinned: DEFAULT_PINNED.slice()},
     pairPoll: null,
     statusPoll: null,
@@ -1251,6 +1252,7 @@
     try {
       var data = await api('/actions');
       state.role = data.role || 'device';
+      state.crypto = data.crypto || null;
       els.devicesBtn.hidden = state.role !== 'admin';
       state.actions = Array.isArray(data.actions) ? data.actions : [];
       state.groups = Array.isArray(data.groups) ? data.groups.slice() : [];
@@ -2006,6 +2008,95 @@
     }
   }
 
+  function bytesToBase64(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.length; i += 8192) {
+      binary += String.fromCharCode.apply(
+        null, bytes.subarray(i, Math.min(i + 8192, bytes.length))
+      );
+    }
+    return btoa(binary);
+  }
+
+  function bytesToBigInt(bytes) {
+    var hex = '';
+    for (var i = 0; i < bytes.length; i++) {
+      hex += ('0' + bytes[i].toString(16)).slice(-2);
+    }
+    return BigInt('0x' + hex);
+  }
+
+  function bigIntToBytes(value, length) {
+    var hex = value.toString(16);
+    if (hex.length % 2) {
+      hex = '0' + hex;
+    }
+    if (hex.length > length * 2) {
+      hex = hex.slice(-length * 2);
+    }
+    while (hex.length < length * 2) {
+      hex = '0' + hex;
+    }
+    var out = new Uint8Array(length);
+    for (var i = 0; i < length; i++) {
+      out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  function modPow(base, exponent, modulus) {
+    var result = 1n;
+    base %= modulus;
+    while (exponent > 0n) {
+      if (exponent & 1n) {
+        result = (result * base) % modulus;
+      }
+      exponent >>= 1n;
+      base = (base * base) % modulus;
+    }
+    return result;
+  }
+
+  // Tiny RSA PKCS#1 v1.5 encryptor. WebCrypto's subtle API is not available on
+  // a plain-HTTP LAN page, so this uses BigInt and getRandomValues instead.
+  function encryptSecret(value) {
+    var info = state.crypto || {};
+    if (typeof BigInt === 'undefined' || !window.crypto
+        || !window.crypto.getRandomValues || !info.n || !info.e) {
+      throw new Error('Encryption is unavailable. Reload the panel.');
+    }
+    var modulus = BigInt('0x' + info.n);
+    var exponent = BigInt('0x' + info.e);
+    var size = Math.ceil(modulus.toString(2).length / 8);
+    var message = new TextEncoder().encode(value);
+    if (message.length > size - 11) {
+      throw new Error('That value is too long to encrypt.');
+    }
+
+    var paddingLength = size - message.length - 3;
+    var padding = new Uint8Array(paddingLength);
+    var filled = 0;
+    while (filled < paddingLength) {
+      var chunk = new Uint8Array(Math.min(256, paddingLength - filled));
+      window.crypto.getRandomValues(chunk);
+      for (var i = 0; i < chunk.length; i++) {
+        if (chunk[i] !== 0) {
+          padding[filled++] = chunk[i];
+        }
+      }
+    }
+
+    var encoded = new Uint8Array(size);
+    encoded[0] = 0;
+    encoded[1] = 2;
+    encoded.set(padding, 2);
+    encoded[2 + paddingLength] = 0;
+    encoded.set(message, 3 + paddingLength);
+
+    var cipher = modPow(bytesToBigInt(encoded), exponent, modulus);
+    return bytesToBase64(bigIntToBytes(cipher, size));
+  }
+
   async function runAction(action, button) {
     if (state.busy) {
       return;
@@ -2043,6 +2134,17 @@
       text = value;
     }
 
+    var body = {text: text};
+    if (action.input && action.input.secret && text !== null) {
+      try {
+        body.text = encryptSecret(text);
+        body.enc = state.crypto ? state.crypto.scheme : 'rsa-pkcs1-v1_5';
+      } catch (err) {
+        setStatus('err', err.message);
+        return;
+      }
+    }
+
     state.busy = true;
     button.classList.add('busy');
     button.setAttribute('aria-busy', 'true');
@@ -2051,7 +2153,7 @@
     try {
       var data = await api('/action/' + encodeURIComponent(action.name), {
         method: 'POST',
-        body: JSON.stringify({ text: text })
+        body: JSON.stringify(body)
       });
       if (data.ok) {
         setStatus('ok', action.label + ' - ' + (data.message || 'Done'));
