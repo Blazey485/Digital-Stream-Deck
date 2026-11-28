@@ -82,7 +82,8 @@ Approved phones stay approved until you **Revoke** them.
 - Tap a button's **i** badge to run it, favorite/pin it to the top quick bar,
   hide it, or cancel. **☰** reorders, pins, hides, or restores buttons too.
   Layout is shared and saved.
-- **+** adds installed apps as buttons.
+- **+** adds installed apps as buttons. Drop `.sh` or `.py` files into
+  `~/.phoneside/scripts` for your own script buttons; reload to pick them up.
 - The filter field searches every tab. The **◐** button switches Standard / OLED
   / high-contrast theme.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.

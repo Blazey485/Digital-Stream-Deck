@@ -126,6 +126,7 @@ one-time override.
 - Standard, OLED true-black, and high-contrast themes for the phone panel.
 - Notes on every button explaining what it does before you tap Run.
 - Switch macOS Spaces (previous / next / Mission Control) from the phone.
+- Add your own script buttons by dropping files into `~/.phoneside/scripts`.
 - Read and write the Mac clipboard, plus media and audio-output controls.
 - Screenshot capture with copy, save, send-to-phone, and delete choices.
 - Optional QR code for easy phone setup.
@@ -283,7 +284,7 @@ PhoneSide is running
 URL:     http://<MAC-LAN-IP>:47829/#t=<TOKEN>
 Token:   <TOKEN>
 Bind:    <MAC-LAN-IP>:47829
-Actions: N in M groups  (plus any custom apps you added)
+Actions: N in M groups  (plus custom apps and scripts)
 ```
 
 Open that URL on the phone. If a QR code is printed, scan it with the phone
@@ -338,7 +339,7 @@ zsh scripts/update.sh
 
 ## Default buttons
 
-The shipped `ACTIONS` block has 36 buttons in five tabs. Edit them to suit your
+The shipped `ACTIONS` block has 37 buttons in five tabs. Edit them to suit your
 setup. Buttons marked *confirm* ask once before running; everything else is a
 single tap. Tap the small **i** on a button to read what it does before running it.
 
@@ -608,12 +609,14 @@ PhoneSide is a trusted-LAN tool, not an internet service.
   nonce) before every request. A passive sniffer sees ciphertext, not a reusable
   token, and a captured request cannot be replayed. The **Unlock Mac** password
   uses the same encryption and is never stored. Old plain-Bearer requests still
-  work for scripts, but the phone never sends them. This is still not HTTPS:
+  work for command-line clients, but the phone never sends them. This is not HTTPS:
   someone who gets the token from the Mac or the phone can issue fresh requests.
   Use WPA2/WPA3 Wi-Fi that you control.
-- **Whitelist only.** `ACTIONS` is the complete list of capabilities.
-- **No shell.** `cmd` is an argv list. Pipes, redirects, `&&`, and shell
-  expansion are not supported.
+- **Whitelist only.** `ACTIONS`, custom apps, and files you place in
+  `~/.phoneside/scripts` are the complete list of capabilities.
+- **No shell from the phone.** `cmd` is an argv list. Pipes, redirects, `&&`,
+  and shell expansion are not supported. Your own scripts in the folder run as
+  written, so only put scripts there that every approved device may trigger.
 - **Runs as your user.** Every action has your macOS user's privileges.
 - **Unusual port.** The default is `47829`, which avoids common port collisions
   and casual scanning. This is not the security boundary; the token and device
@@ -798,6 +801,53 @@ Create the shortcut in Shortcuts.app first, then use its exact name:
 
 Only add scripts you trust. The script runs with your macOS user's privileges.
 `cmd` does not use a shell.
+
+### Custom script folder
+
+If you would rather not edit `server.py`, put `.sh` or `.py` files in:
+
+```text
+~/.phoneside/scripts/
+```
+
+PhoneSide creates the folder on first launch. Reload the page on your phone (or
+tap **Reload scripts** in the System tab) and each file becomes a button in a
+**Scripts** tab:
+
+```bash
+mkdir -p ~/.phoneside/scripts
+cat > ~/.phoneside/scripts/backup.sh <<'SH'
+#!/bin/zsh
+/usr/bin/rsync -a ~/Documents/ ~/Backup/Documents/
+SH
+chmod +x ~/.phoneside/scripts/backup.sh
+```
+
+The button label comes from the filename (`backup.sh` → “Backup”). `backup.sh`
+runs with `/bin/zsh`; `backup.py` runs with `/usr/bin/python3`. The phone never
+sends a path or script text — the server builds a fixed argv from the local
+file. Scripts outside this folder are not exposed.
+
+To change the label, tab, icon, confirmation, timeout, or note, add an optional
+`config.json` in the same folder:
+
+```json
+{
+  "backup.sh": {
+    "label": "Run backup",
+    "group": "Tools",
+    "icon": "💾",
+    "confirm": true,
+    "timeout": 300,
+    "note": "Syncs Documents to the backup drive."
+  }
+}
+```
+
+New and edited files are picked up automatically when the panel reloads; deleted
+files disappear from the whitelist. Keep the folder private (`chmod 700
+~/.phoneside/scripts`) and remember that **any approved device can run every
+script in it** with your user privileges.
 
 ### Placeholders
 

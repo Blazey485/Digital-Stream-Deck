@@ -45,6 +45,9 @@ TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
 SHOT_FILE = STATE_DIR / "screenshot.png"
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
+# User-owned scripts live outside the app so updates never overwrite them.
+SCRIPT_DIR = Path.home() / ".phoneside" / "scripts"
+SCRIPT_CONFIG = SCRIPT_DIR / "config.json"
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
 DEFAULT_PINNED = [
@@ -304,6 +307,14 @@ ACTIONS = {
         "icon": "\u2699\ufe0f",
         "cmd": ["/usr/bin/open", "-a", "System Settings"],
         "done": "Opened System Settings.",
+    },
+    "reload_scripts": {
+        "label": "Reload scripts",
+        "group": "System",
+        "icon": "\U0001f504",
+        "cmd": ["/usr/bin/true"],
+        "show_output": False,
+        "done": "Scanned ~/.phoneside/scripts for new buttons.",
     },
     "lock": {
         "label": "Lock Mac",
@@ -638,6 +649,7 @@ ACTION_NOTES = {
     "firefox": "Opens Firefox on the Mac.",
     "terminal": "Activates an already-open terminal window: Rex, kitty, Ghostty, iTerm, then Terminal.app.",
     "settings": "Opens System Settings. It does not change any setting by itself.",
+    "reload_scripts": "Rescans ~/.phoneside/scripts for buttons. New scripts are also detected automatically when the panel reloads.",
     "lock": "Locks the Mac screen immediately. Needs Accessibility permission for System Events.",
     "wake": "Wakes the Mac display without bypassing the lock screen. Touch ID or Apple Watch unlock can still work.",
     "unlock": "Wakes the display and types a one-time password at the lock screen. Needs Accessibility permission. The password is encrypted before it leaves the phone and is never saved.",
@@ -1327,6 +1339,91 @@ def merge_custom_actions(base_actions, custom_apps):
     return result
 
 
+SCRIPT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$")
+
+
+def script_signature():
+    """Cheap change detector for the user's script folder."""
+    try:
+        return tuple(sorted(
+            (path.name, path.stat().st_mtime_ns)
+            for path in SCRIPT_DIR.iterdir() if path.is_file()
+        ))
+    except OSError:
+        return ()
+
+
+def load_custom_scripts():
+    """Turn trusted scripts in ~/.phoneside/scripts into fixed whitelist actions.
+
+    The phone never supplies a path or any script text: it only gets a button
+    whose argv was built here from a filename that already exists on the Mac.
+    """
+    actions = {}
+    try:
+        SCRIPT_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        paths = sorted(
+            path for path in SCRIPT_DIR.iterdir()
+            if path.is_file() and not path.is_symlink()
+            and path.suffix.lower() in (".sh", ".py")
+            and SCRIPT_NAME_RE.fullmatch(path.name)
+        )
+    except OSError:
+        return actions
+
+    config = {}
+    try:
+        loaded = json.loads(SCRIPT_CONFIG.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            config = loaded
+    except (OSError, ValueError):
+        pass
+
+    used = set()
+    for path in paths:
+        slug = re.sub(r"[^a-z0-9]+", "_", path.stem.lower()).strip("_") or "script"
+        name = "script_" + slug
+        if name in used or name in ACTIONS:
+            name = name + "_" + hashlib.sha1(path.name.encode("utf-8")).hexdigest()[:6]
+        used.add(name)
+
+        entry = config.get(path.name)
+        entry = entry if isinstance(entry, dict) else {}
+        label = entry.get("label")
+        if not isinstance(label, str) or not label.strip():
+            label = path.stem.replace("_", " ").replace("-", " ")
+            label = label[:1].upper() + label[1:]
+        group = entry.get("group")
+        if not isinstance(group, str) or not group.strip():
+            group = "Scripts"
+        icon = entry.get("icon")
+        if not isinstance(icon, str) or not icon.strip():
+            icon = "\u26a1\ufe0f"
+        note = entry.get("note")
+        if not isinstance(note, str) or not note.strip():
+            note = "Runs your script %s from ~/.phoneside/scripts." % path.name
+        timeout = entry.get("timeout")
+        if not isinstance(timeout, (int, float)) or not 1 <= timeout <= 300:
+            timeout = 60
+        confirm = bool(entry.get("confirm", False))
+
+        if path.suffix.lower() == ".py":
+            cmd = ["/usr/bin/python3", str(path)]
+        else:
+            cmd = ["/bin/zsh", str(path)]
+        actions[name] = {
+            "label": label.strip()[:60],
+            "group": group.strip()[:40],
+            "icon": icon.strip()[:16],
+            "cmd": cmd,
+            "confirm": confirm,
+            "note": note.strip()[:300],
+            "timeout": int(timeout),
+            "done": "Ran %s." % label.strip()[:60],
+        }
+    return actions
+
+
 _STATUS_TTL = 2.5
 _status_cache = {"at": 0.0, "data": None}
 _status_lock = threading.Lock()
@@ -1442,6 +1539,8 @@ class PhoneSideServer(ThreadingHTTPServer):
         layout=None,
     ):
         self.token = token
+        base_actions = dict(base_actions)
+        base_actions.update(load_custom_scripts())
         self.base_actions = base_actions
         self.custom_apps = dict(custom_apps)
         known_names = set(merge_custom_actions(self.base_actions, self.custom_apps))
@@ -1458,6 +1557,8 @@ class PhoneSideServer(ThreadingHTTPServer):
         self._devices_lock = threading.Lock()
         self._pair_lock = threading.Lock()
         self._auth_lock = threading.Lock()
+        self._script_lock = threading.Lock()
+        self._script_sig = script_signature()
         self._failures = {}
         self._pair_requests = {}
         self._auth_nonces = {}
@@ -1484,6 +1585,25 @@ class PhoneSideServer(ThreadingHTTPServer):
                 )[:500]:
                     self._auth_nonces.pop(old, None)
             return True
+
+    def reload_scripts(self):
+        """Rebuild the whitelist after scripts are added, edited, or removed."""
+        with self._script_lock:
+            scripts = load_custom_scripts()
+            base = dict(self.base_actions)
+            # Drop old script actions first so deleted files stop being callable.
+            base = {
+                name: spec for name, spec in base.items()
+                if not name.startswith("script_")
+            }
+            base.update(scripts)
+            self.base_actions = base
+            self._script_sig = script_signature()
+            self.actions, self.groups = self.build_actions(self.custom_apps)
+
+    def maybe_reload_scripts(self):
+        if script_signature() != self._script_sig:
+            self.reload_scripts()
 
     def _device_status_unlocked(self, secret):
         if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
@@ -1915,6 +2035,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/actions":
+            self.server.maybe_reload_scripts()
             level = self._auth_level()
             if not level:
                 return
@@ -2054,6 +2175,7 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
             self._send_json(200 if result["ok"] else 400, result)
             return
 
+        self.server.maybe_reload_scripts()
         name = unquote(path[len("/action/"):])
         spec = self.server.actions.get(name)
         if not spec:
