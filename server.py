@@ -1024,6 +1024,82 @@ def merge_custom_actions(base_actions, custom_apps):
     return result
 
 
+_STATUS_TTL = 2.5
+_status_cache = {"at": 0.0, "data": None}
+_status_lock = threading.Lock()
+
+
+def short_output(cmd, timeout=2):
+    """Run a fixed read-only command; return stdout or None on any failure."""
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+            stdin=subprocess.DEVNULL,
+            cwd=str(Path.home()),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout or ""
+
+
+def system_status():
+    """Cached snapshot for the phone's live badges. No shell, no phone input."""
+    now = time.monotonic()
+    with _status_lock:
+        cached = _status_cache["data"]
+        if cached is not None and now - _status_cache["at"] < _STATUS_TTL:
+            return dict(cached)
+
+    volume = None
+    muted = None
+    audio = short_output(
+        [
+            "/usr/bin/osascript",
+            "-e",
+            "return {output volume of (get volume settings), "
+            "output muted of (get volume settings)}",
+        ]
+    )
+    if audio:
+        parts = [part.strip() for part in audio.strip().split(",")]
+        if len(parts) >= 2:
+            if parts[0].isdigit():
+                volume = int(parts[0])
+            muted = parts[1].lower() == "true"
+
+    battery = None
+    charging = None
+    power = short_output(["/usr/bin/pmset", "-g", "batt"])
+    if power:
+        match = re.search(r"(\d{1,3})%", power)
+        if match:
+            battery = min(100, max(0, int(match.group(1))))
+        lowered = power.lower()
+        charging = bool(
+            re.search(r";\s*(?:charging|charged|full)\b", lowered)
+            or "ac power" in lowered
+        )
+
+    data = {
+        "ok": True,
+        "reachable": True,
+        "volume": volume,
+        "muted": muted,
+        "battery": battery,
+        "charging": charging,
+    }
+    with _status_lock:
+        _status_cache["at"] = now
+        _status_cache["data"] = data
+    return dict(data)
+
+
 def public_action(name, spec):
     input_spec = spec.get("input")
     public_input = None
@@ -1430,6 +1506,12 @@ class PhoneSideHandler(BaseHTTPRequestHandler):
 
         if path == "/health":
             self._send_json(200, {"ok": True, "app": "PhoneSide"})
+            return
+
+        if path == "/status":
+            if not self._require_auth():
+                return
+            self._send_json(200, system_status())
             return
 
         if path == "/pair/status":

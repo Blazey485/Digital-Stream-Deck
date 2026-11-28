@@ -27,7 +27,10 @@ No phone app. No cloud service. No third-party Python packages.
 
 - [Default buttons](#default-buttons)
 - [Arrange buttons](#arrange-buttons)
+- [Live status badges](#live-status-badges)
 - [Button notes](#button-notes)
+- [Filter buttons](#filter-buttons)
+- [Theme presets](#theme-presets)
 - [Adding your own apps](#adding-your-own-apps)
 - [Configuration: buttons](#configuration-buttons)
   - [Open an app](#open-an-app)
@@ -61,6 +64,7 @@ No phone app. No cloud service. No third-party Python packages.
   - [Screenshot is blank](#screenshot-is-blank)
   - [Lock screen does nothing](#lock-screen-does-nothing)
   - [Bluetooth toggle fails](#bluetooth-toggle-fails)
+  - [Status badges show Offline](#status-badges-show-offline)
   - [Audio output switching fails](#audio-output-switching-fails)
   - [Clipboard shows nothing](#clipboard-shows-nothing)
   - [Wi-Fi toggle disconnects the panel](#wi-fi-toggle-disconnects-the-panel)
@@ -96,6 +100,9 @@ No phone app. No cloud service. No third-party Python packages.
 - Large, responsive panel with tabs, pinned quick controls, and status feedback.
 - Portrait-first layout with safe-area support for notched phones.
 - Reorder, pin, and hide buttons from the phone; the layout is saved on the Mac.
+- Live badges for volume, mute, battery, and reachability, updated every 3 seconds.
+- Filter bar for finding a button across every tab without scrolling.
+- Standard, OLED true-black, and high-contrast themes for the phone panel.
 - Notes on every button explaining what it does before you tap Run.
 - Read and write the Mac clipboard, plus media and audio-output controls.
 - Optional QR code for easy phone setup.
@@ -289,6 +296,45 @@ same note in their confirmation dialog, and text-input buttons show it while
 you type. This is meant to prevent surprises from Sleep, Empty trash, Privacy
 mode, Restart, Shut down, and Copy to Mac.
 
+### Live status badges
+
+A compact row under the quick controls shows **Mac online**, **volume**,
+**mute**, and **battery level**. The panel calls the authenticated `/status`
+endpoint every 3 seconds and updates the chips in place; the page does not
+reload, and no action button is run. The server caches the reading for 2.5
+seconds, so several phones polling together still make few system calls.
+
+- Volume and mute come from `osascript`; battery comes from `pmset`.
+- A `+` next to the battery percentage means it is charging or charged. Low
+  battery turns the chip red/amber.
+- Desktop Macs without a battery show **No battery**.
+- If the poll fails, the reach chip says **Offline**. The last known values stay
+  visible, so you can still see the panel while diagnosing the connection.
+  A sleeping Mac cannot answer, so Offline also covers sleep and shutdown.
+
+### Filter buttons
+
+Type in the **Filter buttons** field to search across every tab at once. It
+matches button labels, action names, group names, and button notes; matching
+tiles show their group name so you know where they live. Pinned buttons are
+included, hidden buttons are not. A count shows how many matches were found.
+Use **×** or the Escape key to clear the filter, or tap a tab to return to that
+group.
+
+### Theme presets
+
+The **◐** button next to the filter cycles through three phone-local themes:
+
+| Theme | Look |
+|---|---|
+| Standard | The default dark blue/teal panel with soft gradients |
+| OLED | True black, no gradients, and muted grey separators |
+| Contrast | True black, white borders, bright yellow accent, and high-contrast text |
+
+The choice is saved in the browser's `localStorage` and applies before the
+panel loads. It is per device: changing it on one phone does not change the
+others, and it does not touch the server or the shared layout.
+
 ---
 
 ## Adding your own apps
@@ -336,6 +382,7 @@ Remove it from the same manager screen.
 |---|---|---|
 | `GET` | `/` | Panel UI |
 | `GET` | `/health` | Health check |
+| `GET` | `/status` | Cached volume, mute, battery, and reachability, authenticated |
 | `GET` | `/actions` | Action list, authenticated |
 | `POST` | `/action/<name>` | Run one whitelisted action, authenticated |
 | `GET` | `/pair/status` | Pairing status for a device secret |
@@ -767,6 +814,14 @@ it still fails, remove that button or replace it with a Shortcut.
 Install all helpers with `brew bundle --file Brewfile` (or just
 `brew install blueutil`). On recent macOS versions, grant Bluetooth permission
 to the terminal app running PhoneSide, then restart the server.
+
+### Status badges show Offline
+
+The badges poll `/status` every 3 seconds. Offline means the phone could not
+complete that request: the server was stopped, the Mac slept or shut down, the
+network changed, or the device token was revoked. Unlock the panel or approve
+the device again, then reload the page. The other chips keep their last values
+until a successful poll; they are indicators, not stored history.
 
 ### Audio output switching fails
 
