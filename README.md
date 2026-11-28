@@ -193,9 +193,10 @@ single tap.
 | Restart Mac | Restarts the Mac (*confirm*) |
 | Shut down | Shuts the Mac down (*confirm*) |
 
-**Lock Mac, Wi-Fi, and Bluetooth are also pinned in a quick-control bar** at the
-top of the panel, so they stay reachable on every tab even when custom tabs push
-the System tab off-screen. They run on a single tap with no confirmation dialog.
+**Lock Mac, Wi-Fi, Bluetooth, and Sleep are pinned in a quick-control bar** at
+the top of the panel, so they stay reachable on every tab even when custom tabs
+push the System tab off-screen. Lock, Wi-Fi, and Bluetooth run on a single tap;
+Sleep asks once before running.
 
 Sleep, restart, and shut down end the server session. After a restart or shut
 down you will need to start PhoneSide again before the phone can connect.
