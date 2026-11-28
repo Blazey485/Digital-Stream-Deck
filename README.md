@@ -9,12 +9,15 @@ Shortcut, run AppleScript, control volume or media, sleep the display, and more.
 
 No phone app. No cloud service. No third-party Python packages.
 
+**New here?** Start with the [TL;DR quickstart](TLDR.md).
+
 ---
 
 ## Contents
 
 **Start here**
 
+- [TL;DR quickstart](TLDR.md)
 - [Why PhoneSide?](#why-phoneside)
 - [Features](#features)
 - [Requirements](#requirements)
