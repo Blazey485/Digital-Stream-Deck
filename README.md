@@ -1,4 +1,4 @@
-# PhoneSide co-worked with deepseek 4.1 Flash 
+# PhoneSide
 
 A local, whitelist-only control panel for macOS, controlled from a phone browser.
 
@@ -71,7 +71,8 @@ No phone app. No cloud service. No third-party Python packages.
 
 - Useful as a dedicated control panel for a phone, including devices with limited
   touch input.
-- Works with a mouse or touch.
+- Works with a old phone
+- Makes old phones useful
 - The phone only needs a browser.
 - All capabilities live in one `ACTIONS` dict, so the project is easy to audit.
 - The server uses only the Python standard library.
