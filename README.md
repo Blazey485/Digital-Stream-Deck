@@ -30,6 +30,7 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 - [Add your own buttons](#add-your-own-buttons)
   - [Installed apps](#installed-apps)
   - [Custom scripts](#custom-scripts)
+  - [Run in Terminal](#run-in-terminal)
   - [Edit `ACTIONS`](#edit-actions)
 - [Security](#security)
   - [Auth](#auth)
@@ -180,7 +181,9 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
   groups such as **Apps**, **System**, and **Media**. Pinned buttons and status
   chips each have their own toggle; **Show all groups** restores the tabs.
 - Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
-  filter searches visible group/label/name/note; hidden excluded, pinned included.
+  **◐** or **Settings → Change theme** opens a picker with a color preview for
+  each theme; tap one to apply it. Filter searches visible group/label/name/note;
+  hidden excluded, pinned included.
 - **i** shows note, Run, favorite/unfavorite, hide. **Settings → Arrange buttons**
   reorders, pins as many buttons as you like, hides/restores, reset default.
   Layout `.state/layout.json`, shared.
@@ -323,6 +326,36 @@ cannot override built-ins.
 
 **Warning:** any approved device can add/edit/delete/run scripts = arbitrary
 code as your macOS user; no sandbox. Approve trusted phones; revoke lost.
+
+### Run in Terminal
+
+The `>_` button at the top right of the panel opens **Run in Terminal**. It is
+hidden unless Terminal access is enabled on the Mac.
+
+- **Saved scripts** from Settings → Scripts appear as a list. Any approved
+  phone can tap **Run** to open a visible Terminal window on the Mac and run
+  that saved script as your macOS user.
+- **Open blank Terminal** opens a plain Terminal window.
+- **Typed commands** require the master token (the QR/admin token), not an
+  ordinary approved device. The command is encrypted in transit, confirmed on
+  the phone, then typed into a visible Terminal window.
+
+**Off by default.** Enable with any one of:
+
+```bash
+python3 core/server.py --allow-terminal
+MACSIDE_ALLOW_TERMINAL=1 zsh scripts/launch.sh
+touch .state/allow_terminal
+```
+
+Restart MacSide after enabling, then reload the panel on the phone. The startup
+output prints `Terminal: ENABLED` when active.
+
+**Warning:** typed commands are a remote shell. They defeat MacSide's
+whitelist-only guarantee for whoever holds the master token, and run as your
+Mac user with no sandbox. Command text is never written to MacSide's logs, but
+it runs with your privileges. Keep the master token private; use only on a
+trusted LAN. macOS may ask once to allow controlling Terminal.
 
 ### Edit `ACTIONS`
 

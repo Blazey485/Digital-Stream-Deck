@@ -42,6 +42,18 @@ STOPPING MACSIDE
 Press Ctrl+C in the terminal window that MacSide opened, or close that
 window. The phone page will then show Offline.
 
+RUN IN TERMINAL (OPTIONAL)
+The >_ button at the top right of the phone panel runs your saved scripts in a
+visible Terminal window on the Mac. Typed commands need the master token and are
+a remote shell: only use them on a trusted Wi-Fi network. This button is hidden
+until you enable it with one of:
+
+   python3 core/server.py --allow-terminal
+   MACSIDE_ALLOW_TERMINAL=1 zsh scripts/launch.sh
+   touch .state/allow_terminal
+
+Restart MacSide, then reload the phone page. See README.md > Run in Terminal.
+
 MORE HELP
 Open the Help button in the phone panel's bottom bar, or read README.md and
 TLDR.md in this folder. To show only pinned buttons and Mac status, use Settings >

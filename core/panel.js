@@ -38,6 +38,15 @@
 		sunset: "Sunset",
 		forest: "Forest"
 	};
+	// Small previews of each theme's real palette, used by the picker.
+	var THEME_SWATCH = {
+		standard: { bg: "#090d12", accent: "#6ee7b7", soft: "#223042" },
+		oled: { bg: "#000000", accent: "#66ffc2", soft: "#343436" },
+		contrast: { bg: "#000000", accent: "#ffff4d", soft: "#ffffff" },
+		ocean: { bg: "#07111c", accent: "#55c9ff", soft: "#1d3a55" },
+		sunset: { bg: "#1a0d13", accent: "#ffa46b", soft: "#543040" },
+		forest: { bg: "#08150f", accent: "#8ee58f", soft: "#244631" }
+	};
 	var PALETTE = [
 		"#6ee7b7",
 		"#7dd3fc",
@@ -127,6 +136,7 @@
 		clockTimer: null,
 		role: "",
 		crypto: null,
+		terminal: false,
 		layout: {
 			order: [],
 			hidden: [],
@@ -187,7 +197,7 @@
 		}
 		var label = THEME_LABELS[theme];
 		els.themeBtn.title =
-			"Theme: " + label + " (tap to change)";
+			"Theme: " + label + " (tap to pick a color)";
 		els.themeBtn.setAttribute(
 			"aria-label",
 			els.themeBtn.title
@@ -197,9 +207,63 @@
 		} catch (err) {}
 	}
 
-	function cycleTheme() {
-		var index = THEMES.indexOf(state.theme);
-		applyTheme(THEMES[(index + 1) % THEMES.length]);
+	function closeThemePicker() {
+		els.themeModal.hidden = true;
+	}
+
+	function openThemePicker() {
+		renderThemeList();
+		els.themeModal.hidden = false;
+	}
+
+	function renderThemeList() {
+		clear(els.themeList);
+		THEMES.forEach(function (name) {
+			var swatch = THEME_SWATCH[name] || THEME_SWATCH.standard;
+			var selected = name === state.theme;
+			var choice = document.createElement("button");
+			choice.type = "button";
+			choice.className =
+				"theme-choice" + (selected ? " selected" : "");
+			choice.setAttribute(
+				"aria-pressed",
+				selected ? "true" : "false"
+			);
+			var preview = document.createElement("span");
+			preview.className = "theme-preview";
+			preview.style.backgroundColor = swatch.bg;
+			var accentBar = document.createElement("span");
+			accentBar.className = "theme-bar wide";
+			accentBar.style.backgroundColor = swatch.accent;
+			var softBar = document.createElement("span");
+			softBar.className = "theme-bar short";
+			softBar.style.backgroundColor = swatch.soft;
+			preview.appendChild(accentBar);
+			preview.appendChild(softBar);
+			var info = document.createElement("span");
+			info.className = "theme-choice-info";
+			var label = document.createElement("span");
+			label.className = "theme-choice-name";
+			label.textContent = THEME_LABELS[name] || name;
+			var sub = document.createElement("span");
+			sub.className = "theme-choice-state";
+			sub.textContent = selected ? "Using now \u2713" : "Tap to use";
+			info.appendChild(label);
+			info.appendChild(sub);
+			choice.appendChild(preview);
+			choice.appendChild(info);
+			choice.addEventListener("click", function () {
+				chooseTheme(name);
+			});
+			els.themeList.appendChild(choice);
+		});
+	}
+
+	function chooseTheme(name) {
+		applyTheme(name);
+		renderThemeList();
+		closeThemePicker();
+		setStatus("ok", "Theme: " + (THEME_LABELS[name] || name));
 	}
 
 	function isMenuAction(name) {
@@ -232,6 +296,12 @@
 			"aria-label",
 			els.topFullscreen.title
 		);
+	}
+
+	function renderTerminalButton() {
+		els.topTerminal.hidden = !state.terminal;
+		els.topTerminal.title = "Run in Terminal";
+		els.topTerminal.setAttribute("aria-label", "Run in Terminal");
 	}
 
 	function toggleFullscreen() {
@@ -746,8 +816,12 @@
 		filterCount: $("#filterCount"),
 		filterbar: $("#filterbar"),
 		themeBtn: $("#themeBtn"),
+		themeModal: $("#themeModal"),
+		themeList: $("#themeList"),
+		themeClose: $("#themeClose"),
 		conn: $("#conn"),
 		topFullscreen: $("#topFullscreen"),
+		topTerminal: $("#topTerminal"),
 		lockError: $("#lockError"),
 		tokenInput: $("#tokenInput"),
 		unlockBtn: $("#unlockBtn"),
@@ -833,6 +907,14 @@
 		appAddBtn: $("#appAddBtn"),
 		appSaved: $("#appSaved"),
 		appsClose: $("#appsClose"),
+		terminalModal: $("#terminalModal"),
+		terminalMsg: $("#terminalMsg"),
+		terminalSaved: $("#terminalSaved"),
+		terminalCommandField: $("#terminalCommandField"),
+		terminalCommand: $("#terminalCommand"),
+		terminalRunCmd: $("#terminalRunCmd"),
+		terminalBlank: $("#terminalBlank"),
+		terminalClose: $("#terminalClose"),
 		scriptsModal: $("#scriptsModal"),
 		scriptsMsg: $("#scriptsMsg"),
 		scriptName: $("#scriptName"),
@@ -1124,6 +1206,8 @@
 			var data = await api("/actions");
 			state.role = data.role || "device";
 			state.crypto = data.crypto || null;
+			state.terminal = !!data.terminal;
+			renderTerminalButton();
 			state.actions = Array.isArray(data.actions)
 				? data.actions
 				: [];
@@ -1466,6 +1550,205 @@
 			row.appendChild(actions);
 			els.scriptSaved.appendChild(row);
 		});
+	}
+
+	/* ---- Run in Terminal -------------------------------------------------- */
+
+	var terminalBusy = false;
+
+	function closeTerminal() {
+		els.terminalModal.hidden = true;
+	}
+
+	async function openTerminal() {
+		if (!state.terminal) {
+			setStatus("err", "Terminal access is disabled on this Mac.");
+			return;
+		}
+		var canType = state.role === "admin";
+		els.terminalCommandField.hidden = !canType;
+		els.terminalRunCmd.hidden = !canType;
+		els.terminalMsg.textContent = canType
+			? "Runs commands in a visible Terminal window on the Mac, as your Mac user. Only the master token may type a command."
+			: "Runs scripts in a visible Terminal window on the Mac. Typed commands need the master token.";
+		clear(els.terminalSaved);
+		els.terminalSaved.appendChild(
+			makeNode("div", "page-card", "Loading scripts...")
+		);
+		els.terminalModal.hidden = false;
+		try {
+			var data = await api("/scripts");
+			renderTerminalScripts(
+				Array.isArray(data.scripts) ? data.scripts : []
+			);
+		} catch (err) {
+			clear(els.terminalSaved);
+			els.terminalSaved.appendChild(
+				makeNode(
+					"div",
+					"page-card",
+					"Could not load scripts: " + err.message
+				)
+			);
+		}
+	}
+
+	function renderTerminalScripts(items) {
+		clear(els.terminalSaved);
+		if (!items.length) {
+			els.terminalSaved.appendChild(
+				makeNode(
+					"div",
+					"page-card",
+					"No saved scripts yet. Add one in Settings \u203a Scripts."
+				)
+			);
+			return;
+		}
+		items.forEach(function (item) {
+			var row = document.createElement("div");
+			row.className = "saved-item";
+			var icon = document.createElement("div");
+			icon.className = "saved-icon";
+			icon.textContent = item.icon || "\u2022";
+			var info = document.createElement("div");
+			info.className = "saved-info";
+			var name = document.createElement("div");
+			name.className = "saved-name";
+			name.textContent = item.label || item.name;
+			var meta = document.createElement("div");
+			meta.className = "saved-meta";
+			meta.textContent = item.name + " \u00b7 " + item.group;
+			info.appendChild(name);
+			info.appendChild(meta);
+			var run = document.createElement("button");
+			run.type = "button";
+			run.className = "terminal-run";
+			run.textContent = "Run";
+			run.addEventListener("click", function () {
+				runSavedInTerminal(item.name, name.textContent);
+			});
+			row.appendChild(icon);
+			row.appendChild(info);
+			row.appendChild(run);
+			els.terminalSaved.appendChild(row);
+		});
+	}
+
+	async function runSavedInTerminal(name, label) {
+		var ok = await openDialog({
+			title: "Run in Terminal",
+			message:
+				"Open a Terminal window on the Mac and run\n" +
+				label +
+				"\n\nThe script runs as your Mac user.",
+			ok: "Run in Terminal",
+			danger: true
+		});
+		if (!ok) {
+			return;
+		}
+		await postTerminal(
+			{ mode: "saved", name: name },
+			"Running " + label + " in Terminal..."
+		);
+	}
+
+	function runBlankTerminal() {
+		return postTerminal({ mode: "blank" }, "Opening Terminal...");
+	}
+
+	async function runTerminalCommand() {
+		var command = els.terminalCommand.value;
+		if (!command.trim()) {
+			setStatus("err", "Enter a command first.");
+			return;
+		}
+		var ok = await openDialog({
+			title: "Run command in Terminal",
+			message:
+				"This runs arbitrary code on your Mac as your user:\n\n" +
+				command +
+				"\n\nOnly continue if you typed this yourself.",
+			ok: "Run command",
+			danger: true
+		});
+		if (!ok) {
+			return;
+		}
+		var text;
+		try {
+			text = encryptCommand(command);
+		} catch (err) {
+			setStatus("err", err.message);
+			return;
+		}
+		var result = await postTerminal(
+			{
+				mode: "command",
+				enc: state.crypto ? state.crypto.scheme : "rsa-pkcs1-v1_5",
+				text: text
+			},
+			"Running command in Terminal..."
+		);
+		if (result && result.ok) {
+			els.terminalCommand.value = "";
+		}
+	}
+
+	async function postTerminal(body, busyStatus) {
+		if (terminalBusy) {
+			return null;
+		}
+		terminalBusy = true;
+		setStatus("busy", busyStatus);
+		try {
+			var data = await api("/terminal", {
+				method: "POST",
+				body: JSON.stringify(body)
+			});
+			setStatus("ok", data.message || "Opened in Terminal.");
+			return data;
+		} catch (err) {
+			setStatus("err", err.message);
+			return null;
+		} finally {
+			terminalBusy = false;
+		}
+	}
+
+	function encryptCommand(value) {
+		var info = state.crypto || {};
+		if (!info.n || !info.e || typeof BigInt === "undefined") {
+			throw new Error("Encryption is unavailable. Reload the panel.");
+		}
+		var modulus = BigInt("0x" + info.n);
+		var size = Math.ceil(modulus.toString(2).length / 8);
+		var maxBytes = size - 11;
+		if (maxBytes < 1) {
+			throw new Error("Encryption is unavailable. Reload the panel.");
+		}
+		var encoder = new TextEncoder();
+		var parts = [];
+		var chunk = "";
+		var used = 0;
+		for (var i = 0; i < value.length; ) {
+			var point = value.codePointAt(i);
+			var letter = String.fromCodePoint(point);
+			var width = encoder.encode(letter).length;
+			if (used + width > maxBytes) {
+				parts.push(chunk);
+				chunk = "";
+				used = 0;
+			}
+			chunk += letter;
+			used += width;
+			i += letter.length;
+		}
+		if (chunk) {
+			parts.push(chunk);
+		}
+		return parts.map(encryptSecret);
 	}
 
 	async function refreshScriptsManager() {
@@ -4770,7 +5053,7 @@
 	});
 	els.menuTheme.addEventListener("click", function () {
 		closeMenu();
-		cycleTheme();
+		openThemePicker();
 	});
 	els.menuShowAll.addEventListener("click", toggleShowAll);
 	els.menuReset.addEventListener("click", async function () {
@@ -4853,7 +5136,13 @@
 		setFilter("");
 		els.filterInput.focus();
 	});
-	els.themeBtn.addEventListener("click", cycleTheme);
+	els.themeBtn.addEventListener("click", openThemePicker);
+	els.themeClose.addEventListener("click", closeThemePicker);
+	els.themeModal.addEventListener("click", function (event) {
+		if (event.target === els.themeModal) {
+			closeThemePicker();
+		}
+	});
 	els.mRange.addEventListener("input", function () {
 		els.mRangeValue.textContent = els.mRange.value;
 	});
@@ -5097,6 +5386,16 @@
 	els.topFullscreen.addEventListener("click", toggleFullscreen);
 	document.addEventListener("fullscreenchange", renderFullscreenButton);
 	renderFullscreenButton();
+
+	els.topTerminal.addEventListener("click", openTerminal);
+	els.terminalClose.addEventListener("click", closeTerminal);
+	els.terminalModal.addEventListener("click", function (event) {
+		if (event.target === els.terminalModal) {
+			closeTerminal();
+		}
+	});
+	els.terminalBlank.addEventListener("click", runBlankTerminal);
+	els.terminalRunCmd.addEventListener("click", runTerminalCommand);
 
 	var wakeLock = null;
 	var wakeFailed = false;

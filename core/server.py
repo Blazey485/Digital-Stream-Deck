@@ -28,6 +28,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import socket
 import subprocess
@@ -73,6 +74,7 @@ BACKUP_FORMAT = "macside-backup-v1"
 BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
+TERMINAL_FLAG = STATE_DIR / "allow_terminal"
 DEFAULT_PINNED = ["lock", "wifi_toggle", "bluetooth_toggle", "sleep"]
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
@@ -111,6 +113,8 @@ CUSTOM_SCENE_DENY = {"sleep", "restart", "shutdown", "empty_trash", "reload_scri
 # Scripts are small on purpose; the HTTP body also has to fit MAX_BODY_BYTES
 # after JSON escaping, which can expand each character up to six times.
 MAX_SCRIPT_BYTES = 16 * 1024
+# Typed Terminal commands are encrypted, but still keep them small.
+MAX_TERMINAL_BYTES = 4 * 1024
 
 # Application-layer encryption for sensitive input (currently the unlock
 # password). HTTPS is still the real answer, but a passive sniffer on the LAN
@@ -1135,6 +1139,45 @@ def execute_action(spec, text):
         "output": output,
         "duration_ms": elapsed,
     }
+
+
+def applescript_string(value):
+    """Escape a Python string for use inside an AppleScript literal."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r\n", "\\n")
+        .replace("\r", "\\n")
+        .replace("\n", "\\n")
+    )
+
+
+def run_in_terminal(command, blank=False):
+    """Open Terminal.app on the Mac and run a fixed command there."""
+    if blank:
+        script = 'tell application "Terminal" to activate'
+    else:
+        script = (
+            'tell application "Terminal"\n'
+            "activate\n"
+            'do script "%s"\n'
+            "end tell" % applescript_string(command)
+        )
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/osascript", "-e", script],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=15,
+            cwd=str(Path.home()),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {"ok": False, "message": "Could not open Terminal on the Mac."}
+    if proc.returncode != 0:
+        return {"ok": False, "message": "Terminal refused the command."}
+    return {"ok": True, "message": "Opened in Terminal on the Mac."}
 
 
 def print_qr(url):
@@ -2427,8 +2470,10 @@ class MacSideServer(ThreadingHTTPServer):
         allowed_ips=None,
         admin_url="",
         layout=None,
+        allow_terminal=False,
     ):
         self.token = token
+        self.allow_terminal = bool(allow_terminal)
         base_actions = dict(base_actions)
         base_actions.update(load_custom_scripts())
         self.base_actions = base_actions
@@ -3237,6 +3282,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                     "ok": True,
                     "role": level,
                     "crypto": public_crypto(),
+                    "terminal": bool(self.server.allow_terminal),
                     "groups": self.server.groups,
                     "actions": [
                         public_action(name, spec)
@@ -3293,6 +3339,8 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_scene = path.startswith("/scene/")
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
         is_scripts = path in ("/scripts", "/scripts/delete")
+        is_terminal = path == "/terminal"
+        is_terminal_set = path == "/terminal/enable"
         is_layout = path == "/layout"
         is_reset = path == "/reset"
         is_activity = path == "/activity/clear"
@@ -3310,6 +3358,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_scene
             and not is_custom
             and not is_scripts
+            and not is_terminal
             and not is_layout
             and not is_reset
             and not is_activity
@@ -3412,6 +3461,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
         if is_scripts:
             self._handle_scripts_post(path, raw)
+            return
+
+        if is_terminal:
+            self._handle_terminal_post(raw)
             return
 
         if is_layout:
@@ -3754,6 +3807,125 @@ class MacSideHandler(BaseHTTPRequestHandler):
         else:
             self._custom_delete(payload)
 
+    def _handle_terminal_post(self, raw):
+        if not self.server.allow_terminal:
+            self._send_json(
+                403,
+                {
+                    "ok": False,
+                    "message": (
+                        "Terminal commands are disabled on this Mac. Start "
+                        "MacSide with --allow-terminal, set "
+                        "MACSIDE_ALLOW_TERMINAL=1, or create .state/allow_terminal."
+                    ),
+                },
+            )
+            return
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+
+        mode = payload.get("mode")
+        if mode == "blank":
+            result = run_in_terminal("", blank=True)
+        elif mode == "saved":
+            name = payload.get("name")
+            if not isinstance(name, str) or not name.startswith("script_"):
+                self._send_json(
+                    400, {"ok": False, "message": "Pick a saved script."}
+                )
+                return
+            spec = self.server.actions.get(name)
+            if not spec:
+                self._send_json(
+                    404, {"ok": False, "message": "That script no longer exists."}
+                )
+                return
+            cmd = spec.get("cmd") or []
+            if (
+                len(cmd) != 2
+                or cmd[0] not in ("/bin/zsh", "/usr/bin/python3")
+                or not isinstance(cmd[1], str)
+            ):
+                self._send_json(
+                    400, {"ok": False, "message": "That button is not a script."}
+                )
+                return
+            try:
+                script_path = Path(cmd[1]).resolve()
+                valid = (
+                    script_path.parent == SCRIPT_DIR.resolve()
+                    and script_path.is_file()
+                )
+            except OSError:
+                valid = False
+            if not valid:
+                self._send_json(
+                    404, {"ok": False, "message": "The script file is missing."}
+                )
+                return
+            result = run_in_terminal(
+                " ".join(shlex.quote(str(item)) for item in cmd)
+            )
+        elif mode == "command":
+            if not self._require_admin():
+                return
+            if payload.get("enc") != SECRET_SCHEME:
+                self._send_json(
+                    400,
+                    {"ok": False, "message": "An encrypted command is required."},
+                )
+                return
+            encrypted = payload.get("text")
+            parts = encrypted if isinstance(encrypted, list) else [encrypted]
+            if not parts or len(parts) > 64:
+                self._send_json(
+                    400, {"ok": False, "message": "Too many encrypted chunks."}
+                )
+                return
+            command_parts = []
+            for part in parts:
+                if not isinstance(part, str) or len(part) > MAX_TEXT_CHARS:
+                    self._send_json(
+                        400,
+                        {"ok": False, "message": "Could not decrypt the command."},
+                    )
+                    return
+                value = decrypt_secret(part)
+                if not value:
+                    self._send_json(
+                        400,
+                        {"ok": False, "message": "Could not decrypt the command."},
+                    )
+                    return
+                command_parts.append(value)
+            command = "".join(command_parts)
+            if not command.strip() or "\x00" in command:
+                self._send_json(
+                    400, {"ok": False, "message": "Enter a non-empty command."}
+                )
+                return
+            try:
+                size = len(command.encode("utf-8"))
+            except UnicodeError:
+                size = MAX_TERMINAL_BYTES + 1
+            if size > MAX_TERMINAL_BYTES:
+                self._send_json(
+                    413, {"ok": False, "message": "Command is too long (4 KB max)."}
+                )
+                return
+            result = run_in_terminal(command)
+        else:
+            self._send_json(
+                400, {"ok": False, "message": "Unknown Terminal mode."}
+            )
+            return
+
+        # Never log the command itself; it can contain passwords or secrets.
+        self._log("%s ran Terminal mode %s" % (self._client_ip(), mode))
+        self._send_json(200 if result["ok"] else 400, result)
+
     def _handle_scripts_post(self, path, raw):
         payload, error = self._parse_json_object(raw)
         if error:
@@ -4028,12 +4200,24 @@ def main():
         action="store_true",
         help="print the token and exit",
     )
+    parser.add_argument(
+        "--allow-terminal",
+        action="store_true",
+        help="enable the phone's Run in Terminal button (master token only)",
+    )
     args = parser.parse_args()
 
     if args.token and args.new_token:
         parser.error("--token and --new-token cannot be used together.")
     if not (1 <= args.port <= 65535):
         parser.error("--port must be between 1 and 65535.")
+
+    allow_terminal = (
+        args.allow_terminal
+        or os.environ.get("MACSIDE_ALLOW_TERMINAL", "").lower()
+        in ("1", "true", "yes")
+        or TERMINAL_FLAG.exists()
+    )
 
     allowed_ips = set()
     for raw in args.allow_ip or []:
@@ -4115,6 +4299,7 @@ def main():
             allowed_ips=allowed_ips,
             admin_url=url,
             layout=layout,
+            allow_terminal=allow_terminal,
         )
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
@@ -4143,6 +4328,8 @@ def main():
     )
     if allowed_ips:
         print("  Allowed: %s" % ", ".join(sorted(allowed_ips)))
+    if allow_terminal:
+        print("  Terminal: ENABLED for the master token (Run in Terminal button).")
 
     if host == "0.0.0.0":
         print("  WARNING: listening on every interface. Trusted LAN only.")

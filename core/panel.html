@@ -84,6 +84,16 @@
 					>
 						&#9974;
 					</button>
+					<button
+						id="topTerminal"
+						class="icon-btn"
+						type="button"
+						title="Run in Terminal"
+						aria-label="Run in Terminal"
+						hidden
+					>
+						&gt;_
+					</button>
 				</header>
 				<div
 					id="quick"
@@ -653,6 +663,72 @@
 		</div>
 
 		<div
+			id="terminalModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="terminalTitle"
+			>
+				<h2 id="terminalTitle">Run in Terminal</h2>
+				<p
+					id="terminalMsg"
+					class="apps-msg"
+				>
+					Runs commands in a visible Terminal window on the Mac.
+				</p>
+				<h3>Saved scripts</h3>
+				<div
+					id="terminalSaved"
+					class="saved-list"
+				></div>
+				<label
+					id="terminalCommandField"
+					class="field"
+					hidden
+				>
+					<span>Command (master token only)</span>
+					<textarea
+						id="terminalCommand"
+						class="code"
+						rows="3"
+						spellcheck="false"
+						autocapitalize="off"
+						autocorrect="off"
+						placeholder="ls -la"
+					></textarea>
+				</label>
+				<button
+					id="terminalRunCmd"
+					class="btn primary"
+					type="button"
+					hidden
+				>
+					Run command in Terminal
+				</button>
+				<button
+					id="terminalBlank"
+					class="btn ghost"
+					type="button"
+				>
+					Open blank Terminal
+				</button>
+				<div class="sheet-actions">
+					<button
+						id="terminalClose"
+						class="btn ghost"
+						type="button"
+					>
+						Close
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
 			id="scriptsModal"
 			class="modal"
 			hidden
@@ -976,6 +1052,37 @@
 						type="button"
 					>
 						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="themeModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="themeTitle"
+			>
+				<h2 id="themeTitle">Change theme</h2>
+				<p class="apps-msg">
+					Pick a color for the panel. Your choice is saved on this phone.
+				</p>
+				<div
+					id="themeList"
+					class="theme-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="themeClose"
+						class="btn ghost"
+						type="button"
+					>
+						Close
 					</button>
 				</div>
 			</div>
