@@ -65,7 +65,6 @@ BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
 DEFAULT_PINNED = ["lock", "wifi_toggle", "bluetooth_toggle", "sleep"]
-MAX_PINNED_ACTIONS = 12
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
 PAIR_LIMIT = 5
@@ -1783,7 +1782,7 @@ def sanitize_custom_scene(payload, actions):
 
 
 def normalize_layout(data, known_names):
-    """Drop unknown and duplicate names, and cap the pinned quick bar."""
+    """Drop unknown and duplicate names from a saved layout."""
     result = {"order": [], "hidden": [], "pinned": []}
     if not isinstance(data, dict):
         data = {}
@@ -1797,7 +1796,6 @@ def normalize_layout(data, known_names):
                 continue
             seen.add(value)
             result[key].append(value)
-    result["pinned"] = result["pinned"][:MAX_PINNED_ACTIONS]
     return result
 
 

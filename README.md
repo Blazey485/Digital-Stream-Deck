@@ -149,13 +149,14 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
   **More pages**. Guide opens this help as a popup. Menu holds setup tools and
   rare buttons.
 - **Menu → Customize view** is saved per phone. Turn on **Only pinned + status**
-  for a Home screen with just the quick buttons and live Mac status, or hide
+  for a screen with full-width pinned buttons and live Mac status, or hide
   individual groups such as **Apps**, **System**, and **Media**. Pinned buttons and
   status chips each have their own toggle; **Show all groups** restores the tabs.
 - Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
   filter searches visible group/label/name/note; hidden excluded, pinned included.
 - **i** shows note, Run, favorite/unfavorite, hide. **Menu → Arrange buttons**
-  reorders, pins up to 12, hides/restores, reset default. Layout `.state/layout.json`, shared.
+  reorders, pins as many buttons as you like, hides/restores, reset default.
+  Layout `.state/layout.json`, shared.
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
   2.5s server cache. A successful action clears the cache and refreshes the chips
   right away, so Mute/unmute and volume changes stay in sync. Media group adds a

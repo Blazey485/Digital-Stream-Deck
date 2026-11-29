@@ -94,7 +94,6 @@
 		"bluetooth_toggle",
 		"sleep"
 	];
-	var MAX_PINNED = 12;
 	var QUICK_LABELS = {
 		lock: "Lock",
 		wifi_toggle: "Wi-Fi",
@@ -3733,7 +3732,7 @@
 			"Tap i on any tile for notes, favorites, and hiding.",
 			"Use Pages for Scenes, Backup, and the other pages. Menu holds rare actions, devices, apps, scripts, and themes. The Guide button opens this popup.",
 			"Send note is a normal notification; Force note shows a dialog even during Do Not Disturb.",
-			"Use Menu > Arrange buttons to pin up to 12 buttons to the quick bar.",
+			"Use Menu > Arrange buttons to pin any buttons to Home. There is no pin limit.",
 			"Use Menu > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
 			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
 			"Add the page to the phone Home Screen for a full-screen app-like layout."
@@ -3758,6 +3757,7 @@
 				}
 			}
 		});
+		els.quick.classList.toggle("minimal", state.view.minimal);
 		els.quick.hidden = !state.view.minimal || !items.length;
 		items.forEach(function (action) {
 			var button = document.createElement("button");
@@ -4106,13 +4106,6 @@
 			state.layout.pinned.splice(index, 1);
 			await saveLayout(
 				action.label + " removed from favorites."
-			);
-			return;
-		}
-		if (state.layout.pinned.length >= MAX_PINNED) {
-			setStatus(
-				"err",
-				"Quick bar is full. Unpin one in Arrange first."
 			);
 			return;
 		}
@@ -4566,8 +4559,7 @@
 					pinned
 						? "Unpin " + action.label
 						: "Pin " + action.label,
-					!pinned &&
-						state.layout.pinned.length >= MAX_PINNED,
+					false,
 					pinned ? "pinned" : "",
 					function () {
 						togglePin(action.name);
@@ -4621,13 +4613,6 @@
 		if (index >= 0) {
 			state.layout.pinned.splice(index, 1);
 		} else {
-			if (state.layout.pinned.length >= MAX_PINNED) {
-				setStatus(
-					"err",
-					"Quick bar is full. Unpin one first."
-				);
-				return;
-			}
 			state.layout.pinned.push(name);
 		}
 		saveLayout();

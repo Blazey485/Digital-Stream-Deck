@@ -95,7 +95,7 @@ Approved phones stay approved until you **Revoke** them.
   fullscreen), and **Show all buttons**. The extra buttons stay out of the grid
   until you turn that on.
 - **Menu → Customize view** is per phone. Choose **Only pinned + status** to see
-  just the quick buttons and live Mac status, toggle pinned buttons or status
+  full-width pinned buttons and live Mac status, toggle pinned buttons or status
   chips separately, and hide groups like **Apps**, **System**, or **Media**.
 - **Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down** and other
   destructive buttons ask for confirmation with a red button first.
@@ -108,12 +108,12 @@ Approved phones stay approved until you **Revoke** them.
   unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password. **Only use
   Unlock on a secure, trusted Wi-Fi network.**
 - **Previous / Next space** and **Mission Control** are in the Spaces group, and
-  can be pinned to the quick bar from their **i** badges.
-- **Lock / Wi-Fi / Bluetooth / Sleep** live in the top quick bar by default.
+  can be pinned to Home from their **i** badges.
+- **Lock / Wi-Fi / Bluetooth / Sleep** are pinned on Home by default.
 - The token is encrypted before the phone sends it, so a Wi-Fi sniffer cannot
   reuse it; each request also has a one-time nonce.
-- Tap a button's **i** badge to run it, favorite/pin it to the top quick bar,
-  hide it, or cancel. **Menu → Arrange buttons** reorders, pins, hides, or restores
+- Tap a button's **i** badge to run it, favorite/pin it to Home, hide it, or
+  cancel. **Menu → Arrange buttons** reorders, pins, hides, or restores
   buttons too. Layout is shared and saved.
 - **Menu → Add or remove apps** adds installed apps as buttons. Drop `.sh` or `.py`
   files into `~/.macside/scripts` for your own script buttons; reload to pick
