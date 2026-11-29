@@ -30,7 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          URL="https://github.com/Blazey485/Digital-Stream-Deck/releases/download/$GITHUB_REF_NAME/MacSide.zip"
+          URL="https://github.com/Blazey485/MacSide/releases/download/$GITHUB_REF_NAME/MacSide.zip"
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
           One-line download (macOS):
 

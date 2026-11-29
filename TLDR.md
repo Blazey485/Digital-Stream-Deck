@@ -5,10 +5,12 @@ A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
 **Easiest path:** open `INSTALL.txt` from the ZIP, double-click `MacSide.app`,
 then scan the QR code on the phone. No Rex required.
 
-## 1. Get it and install helpers
+## 1. Download and install helpers
 
-**Fastest: paste this whole line in Terminal on the Mac — do not skip it.** It
-downloads, unzips, and enters the folder without a browser quarantine:
+**Download with curl (recommended): paste this whole line in Terminal on the
+Mac — do not skip it.** It uses the
+[latest `MacSide.zip`](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip),
+unzips it, and enters the folder without a browser quarantine:
 
 ```bash
 curl -fL https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide

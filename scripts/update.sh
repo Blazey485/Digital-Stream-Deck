@@ -3,7 +3,7 @@
 # Safe by design: skips local edits, offline machines and broken downloads.
 set -u
 
-RELEASE_URL="${MACSIDE_RELEASE_URL:-https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/MacSide.zip}"
+RELEASE_URL="${MACSIDE_RELEASE_URL:-https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip}"
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$APP_DIR" || exit 0
