@@ -66,10 +66,10 @@ python3 core/server.py
 MacSide — do not skip it by downloading the ZIP in a browser:
 
 ```bash
-curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.13/MacSide.zip?get=macside13' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.14/MacSide.zip?get=macside14' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 ```
 
-The URL is pinned to `v1.0.13` so you get the fresh MacSide build; GitHub's
+The URL is pinned to `v1.0.14` so you get the fresh MacSide build; GitHub's
 `latest` redirect can be cached and serve the older PhoneSide ZIP. Keep the
 quotes: in zsh, an unquoted `?` is a wildcard and gives `no matches found`.
 
