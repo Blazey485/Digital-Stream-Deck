@@ -86,7 +86,12 @@ overwritten. To update manually, double-click **`update.command`** or run
 ## 3. Open it on the phone
 
 Connect the phone to the same Wi-Fi/LAN, then scan the QR code or open the
-printed URL. Bookmark it or add it to the home screen.
+printed URL. To make it a full-screen app shortcut: in iPhone Safari tap
+**Share → Add to Home Screen** (Android Chrome: **⋮ → Install app**), name it
+**MacSide**, and open it from the home screen. The token is saved in that
+browser, so the shortcut reconnects without rescanning. If it opens to the lock
+screen, paste the token from the Mac's Terminal once. The offline service worker
+only registers on HTTPS/localhost; the shortcut works on plain HTTP too.
 
 After the first approval, that browser saves a device secret. Reopening the
 same saved URL reconnects on its own — **no QR rescan needed**. Scan again for

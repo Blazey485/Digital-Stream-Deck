@@ -3748,7 +3748,7 @@
 			"Use Settings > Arrange buttons to pin any buttons to Home. There is no pin limit.",
 			"Use Settings > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
 			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
-			"Add the page to the phone Home Screen for a full-screen app-like layout."
+			"Add a shortcut: iPhone Safari Share > Add to Home Screen, or Android Chrome menu > Install app. It opens full-screen and keeps you signed in."
 		].forEach(function (text) {
 			tipList.appendChild(makeNode("li", "", text));
 		});
@@ -5180,6 +5180,21 @@
 			} catch (err) {}
 		}, 300);
 	});
+
+	// Enable the installable "Add to Home Screen" path where supported.
+	// Browsers only allow service workers on HTTPS/localhost, so this is a
+	// no-op on a plain-HTTP LAN address; the shortcut still works there.
+	function registerServiceWorker() {
+		if (!("serviceWorker" in navigator)) {
+			return;
+		}
+		try {
+			navigator.serviceWorker
+				.register("/sw.js", { scope: "/" })
+				.catch(function () {});
+		} catch (err) {}
+	}
+	registerServiceWorker();
 
 	boot();
 })();

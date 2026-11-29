@@ -23,6 +23,7 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
     - [`MacSide.app`](#macsideapp)
     - [Other terminals](#other-terminals)
   - [Connect phone](#connect-phone)
+    - [Home-screen shortcut](#home-screen-shortcut)
 - [Using the panel](#using-the-panel)
   - [Built-in actions](#built-in-actions)
   - [Extra pages](#extra-pages)
@@ -151,6 +152,16 @@ new IP/port needs new URL/QR. `scripts/launch.sh` passes args to `core/server.py
    `#t=<TOKEN>` preferred; old `?t=<TOKEN>` accepted. Keep token/QR private.
 4. First time: enter device name, **Request access**, on Mac **⋯ → Approve devices → Approve**.
 
+#### Home-screen shortcut
+
+Open the URL in Safari on iPhone and tap **Share → Add to Home Screen** (on
+Android Chrome, **⋮ → Install app / Add to Home screen**). Name it **MacSide**.
+It opens full-screen like a normal app. The token is saved in that browser, so
+the shortcut reconnects without rescanning the QR; if it lands on the lock
+screen, paste the token printed in the Terminal once. Browsers only allow the
+optional offline service worker on HTTPS/localhost, so on a plain-HTTP LAN
+address the shortcut still works without an offline cache.
+
 Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 `.state/`. `.state/` private generated files; never share token/QR/devices.
 
@@ -277,8 +288,9 @@ with setup, no-Rex behavior, a connection checklist, and everyday tips.
 `GET /now-playing` powers the Media card with state, title, artist, album,
 position, and duration; `/audio-outputs` powers Sound, `/system-info` powers
 System (including CPU cores, volume, and mute), and `/clipboard` powers Clips.
-New phones get a fullscreen-ish Home Screen layout via the existing Apple
-mobile web-app meta tags.
+New phones get a full-screen Home Screen shortcut through
+`core/manifest.webmanifest` plus the Apple mobile web-app meta tags; `core/sw.js`
+adds an offline shell where the browser allows service workers (HTTPS/localhost).
 
 ## Add your own buttons
 
