@@ -44,11 +44,13 @@ window. The phone page will then show Offline.
 
 RUN IN TERMINAL (OPTIONAL)
 The >_ button at the top right of the phone panel runs your saved scripts in a
-visible Terminal window on the Mac. Typed commands need the master token and are
-a remote shell: only use them on a trusted Wi-Fi network. This button is hidden
-until you enable it. On the phone, open Settings > Terminal access > Enable Run
-in Terminal (master token), read the warning, and confirm. The >_ button appears
-right away. Use the same button to turn it off.
+new Rex tab on the Mac (or Ghostty, kitty, iTerm, then Terminal.app if Rex is not
+available). Typed commands need the master token and are a remote shell: only
+use them on a trusted Wi-Fi network. After a command runs, use Save command as
+script to keep it as a reusable button; Run sits beside Open blank Terminal.
+This button is hidden until you enable it. On the phone, open Settings >
+Terminal access > Enable Run in Terminal (master token), read the warning, and
+confirm. The >_ button appears right away. Use the same button to turn it off.
 
 You can also enable it from the Mac with one of:
 

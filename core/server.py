@@ -1152,32 +1152,280 @@ def applescript_string(value):
     )
 
 
-def run_in_terminal(command, blank=False):
-    """Open Terminal.app on the Mac and run a fixed command there."""
-    if blank:
-        script = 'tell application "Terminal" to activate'
-    else:
-        script = (
-            'tell application "Terminal"\n'
-            "activate\n"
-            'do script "%s"\n'
-            "end tell" % applescript_string(command)
-        )
+def read_encrypted_command(payload):
+    """Reassemble the phone's encrypted command. Returns (text, error)."""
+    if payload.get("enc") != SECRET_SCHEME:
+        return None, "An encrypted command is required."
+    encrypted = payload.get("text")
+    parts = encrypted if isinstance(encrypted, list) else [encrypted]
+    if not parts or len(parts) > 64:
+        return None, "Too many encrypted chunks."
+    command_parts = []
+    for part in parts:
+        if not isinstance(part, str) or len(part) > MAX_TEXT_CHARS:
+            return None, "Could not decrypt the command."
+        value = decrypt_secret(part)
+        if not value:
+            return None, "Could not decrypt the command."
+        command_parts.append(value)
+    command = "".join(command_parts)
+    if not command.strip() or "\x00" in command:
+        return None, "Enter a non-empty command."
+    try:
+        size = len(command.encode("utf-8"))
+    except UnicodeError:
+        size = MAX_TERMINAL_BYTES + 1
+    if size > MAX_TERMINAL_BYTES:
+        return None, "Command is too long (4 KB max)."
+    return command, None
+
+
+def saved_command_filename(label):
+    """Make a fresh, valid script filename from a phone-supplied label."""
+    stem = re.sub(r"[^A-Za-z0-9 _.-]", "", label or "").strip(" .-_")[:36]
+    stem = stem.replace(" ", "_") or "terminal_command"
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    base = stem + "_" + stamp
+    if not valid_script_filename(base + ".sh"):
+        base = "terminal_command_" + stamp
+    candidate = base + ".sh"
+    number = 2
+    while (SCRIPT_DIR / candidate).exists():
+        candidate = "%s_%d.sh" % (base, number)
+        number += 1
+    return candidate
+
+
+def find_rex_binary():
+    """Find Rex without relying on it being on PATH."""
+    bundled = (
+        Path.home()
+        / "Library/Application Support/com.superlogical.rex/RexServer/Versions"
+        / "Current/Rex Server.app/Contents/MacOS/rex"
+    )
+    if bundled.is_file() and os.access(str(bundled), os.X_OK):
+        return str(bundled)
+    return shutil.which("rex")
+
+
+def rex_session_choices(binary):
+    """Candidate Rex sessions: ours first, then the MacSide session, then any."""
+    choices = []
+    own = os.environ.get("REX_SESSION", "").strip()
+    if own:
+        choices.append(own)
     try:
         proc = subprocess.run(
-            ["/usr/bin/osascript", "-e", script],
+            [binary, "ls", "--json"],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             errors="replace",
-            timeout=15,
+            timeout=6,
+            cwd=str(Path.home()),
+        )
+        if proc.returncode == 0:
+            data = json.loads(proc.stdout)
+            for session in data.get("sessions", []):
+                if (
+                    session.get("label") == "MacSide"
+                    and session.get("session_id") not in choices
+                ):
+                    choices.append(str(session["session_id"]))
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
+        pass
+    choices.append("")
+    return choices
+
+
+def _select_rex_session(binary, session_id):
+    """Best effort: show the new tab in the Rex app."""
+    if not session_id:
+        return
+    try:
+        proc = subprocess.run(
+            [binary, "client", "ls", "--json"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=6,
+            cwd=str(Path.home()),
+        )
+        if proc.returncode != 0:
+            return
+        for client in json.loads(proc.stdout).get("clients", []):
+            info = client.get("info") or {}
+            if (
+                info.get("kind") == "app"
+                and client.get("connection_state") == "connected"
+                and client.get("client_id")
+            ):
+                subprocess.run(
+                    [
+                        binary,
+                        "-C",
+                        str(client["client_id"]),
+                        "do",
+                        "session.select",
+                        "session_id=" + session_id,
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
+                    timeout=6,
+                    cwd=str(Path.home()),
+                )
+                return
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
+        pass
+
+
+def _run_in_rex(binary, session_id, command, blank):
+    """Open a new Rex tab (window) with the command; never use a shell string."""
+    args = [
+        binary,
+        "run",
+        "--keep-open",
+        "--shell=none",
+        "--label",
+        "MacSide Terminal",
+        "--json",
+    ]
+    if session_id:
+        args.extend(["-s", session_id])
+    if blank:
+        inner = ["/bin/zsh", "-li"]
+    else:
+        inner = ["/bin/zsh", "-lic", command]
+    args.extend(["--"])
+    args.extend(inner)
+    try:
+        # Bring Rex forward so the new tab is visible.
+        subprocess.run(
+            ["/usr/bin/open", "-a", "Rex"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=5,
+        )
+        proc = subprocess.run(
+            args,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=12,
             cwd=str(Path.home()),
         )
     except (OSError, subprocess.TimeoutExpired):
-        return {"ok": False, "message": "Could not open Terminal on the Mac."}
+        return False
     if proc.returncode != 0:
-        return {"ok": False, "message": "Terminal refused the command."}
-    return {"ok": True, "message": "Opened in Terminal on the Mac."}
+        return False
+    selected = session_id
+    if not selected:
+        try:
+            selected = str(json.loads(proc.stdout).get("session_id") or "")
+        except (ValueError, AttributeError):
+            selected = ""
+    _select_rex_session(binary, selected)
+    return True
+
+
+def _run_in_fallback_terminal(command, blank):
+    """Ghostty -> kitty -> iTerm -> Terminal.app when Rex is unavailable."""
+    home = str(Path.home())
+
+    def launch(args):
+        try:
+            proc = subprocess.run(
+                args,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=12,
+                cwd=home,
+            )
+            return proc.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+    def installed(name):
+        return launch(["/usr/bin/open", "-Ra", name])
+
+    if blank:
+        if installed("Ghostty") and launch(
+            ["/usr/bin/open", "-na", "Ghostty", "--args", "--working-directory=" + home]
+        ):
+            return {"ok": True, "message": "Opened a blank Ghostty window."}
+        if installed("kitty") and launch(
+            ["/usr/bin/open", "-na", "kitty", "--args", "-d", home]
+        ):
+            return {"ok": True, "message": "Opened a blank kitty window."}
+        if installed("iTerm") and launch(["/usr/bin/open", "-a", "iTerm"]):
+            return {"ok": True, "message": "Opened a blank iTerm window."}
+        if launch(["/usr/bin/open", "-a", "Terminal"]):
+            return {"ok": True, "message": "Opened a blank Terminal window."}
+        return {"ok": False, "message": "Could not open a terminal on the Mac."}
+
+    # Fallback terminals close when the child exits, so hand the shell back
+    # after the command finishes. The extra shell uses a separate argv item;
+    # nothing is ever interpolated into a shell string on the Mac.
+    keep_open = command.rstrip() + "\nexec /bin/zsh -li"
+    if installed("Ghostty") and launch(
+        [
+            "/usr/bin/open",
+            "-na",
+            "Ghostty",
+            "--args",
+            "--working-directory=" + home,
+            "-e",
+            "/bin/zsh",
+            "-lic",
+            keep_open,
+        ]
+    ):
+        return {"ok": True, "message": "Opened in a new Ghostty window."}
+    if installed("kitty") and launch(
+        ["/usr/bin/open", "-na", "kitty", "--args", "--hold", "/bin/zsh", "-lic", keep_open]
+    ):
+        return {"ok": True, "message": "Opened in a new kitty window."}
+    if installed("iTerm"):
+        script = (
+            'on run argv\n'
+            'tell application "iTerm" to activate\n'
+            'tell application "iTerm" to create window with default profile command (item 1 of argv)\n'
+            'end run'
+        )
+        if launch(
+            [
+                "/usr/bin/osascript",
+                "-e",
+                script,
+                "/bin/zsh -lic " + shlex.quote(keep_open),
+            ]
+        ):
+            return {"ok": True, "message": "Opened in a new iTerm window."}
+    script = (
+        'tell application "Terminal"\n'
+        "activate\n"
+        'do script "%s"\n'
+        "end tell" % applescript_string(command)
+    )
+    if launch(["/usr/bin/osascript", "-e", script]):
+        return {"ok": True, "message": "Opened in a new Terminal window."}
+    return {"ok": False, "message": "Could not open a terminal on the Mac."}
+
+
+def run_in_terminal(command, blank=False):
+    """Open a new Rex tab, or the best available terminal, on the Mac."""
+    rex = find_rex_binary()
+    if rex:
+        for session_id in rex_session_choices(rex):
+            if _run_in_rex(rex, session_id, command, blank):
+                return {"ok": True, "message": "Opened a new tab in Rex."}
+    return _run_in_fallback_terminal(command, blank)
 
 
 def print_qr(url):
@@ -3341,6 +3589,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_scripts = path in ("/scripts", "/scripts/delete")
         is_terminal = path == "/terminal"
         is_terminal_set = path == "/terminal/enable"
+        is_terminal_save = path == "/terminal/save"
         is_layout = path == "/layout"
         is_reset = path == "/reset"
         is_activity = path == "/activity/clear"
@@ -3360,6 +3609,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_scripts
             and not is_terminal
             and not is_terminal_set
+            and not is_terminal_save
             and not is_layout
             and not is_reset
             and not is_activity
@@ -3466,6 +3716,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
         if is_terminal_set:
             self._handle_terminal_setting_post(raw)
+            return
+
+        if is_terminal_save:
+            self._handle_terminal_save_post(raw)
             return
 
         if is_terminal:
@@ -3862,6 +4116,82 @@ class MacSideHandler(BaseHTTPRequestHandler):
             },
         )
 
+    def _handle_terminal_save_post(self, raw):
+        """Save the last typed command as a reusable script."""
+        if not self.server.allow_terminal:
+            self._send_json(
+                403,
+                {
+                    "ok": False,
+                    "message": (
+                        "Terminal commands are disabled on this Mac. Start "
+                        "MacSide with --allow-terminal, set "
+                        "MACSIDE_ALLOW_TERMINAL=1, or create .state/allow_terminal."
+                    ),
+                },
+            )
+            return
+        if not self._require_admin():
+            return
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        command, error = read_encrypted_command(payload)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        label = payload.get("label")
+        label = " ".join(label.split()) if isinstance(label, str) else ""
+        label = label[:MAX_CUSTOM_LABEL_CHARS]
+        filename = saved_command_filename(label)
+        content = "#!/bin/zsh\n" + command.strip() + "\n"
+        meta = clean_script_meta(
+            {
+                "label": label or "Terminal command",
+                "group": "Scripts",
+                "icon": ">_",
+                "note": "Saved from the Terminal command box.",
+                "confirm": True,
+            }
+        )
+        try:
+            save_script_file(filename, content)
+            config = load_script_config()
+            config[filename] = meta
+            save_script_config(config)
+            self.server.reload_scripts()
+        except (OSError, ValueError) as exc:
+            self._send_json(
+                500, {"ok": False, "message": "Could not save the command: %s" % exc}
+            )
+            return
+
+        action_name = script_action_name(filename, set())
+        script_path = str(SCRIPT_DIR / filename)
+        for name, spec in self.server.actions.items():
+            if spec.get("cmd") == ["/bin/zsh", script_path]:
+                action_name = name
+                break
+
+        self._snapshot_backup()
+        # Never log the command itself; it can contain passwords or secrets.
+        self._log("%s saved a Terminal command as %s" % (self._client_ip(), filename))
+        item = script_meta_for(filename, meta)
+        item.update(
+            {"name": filename, "content": content, "action": action_name}
+        )
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "filename": filename,
+                "message": 'Saved as "%s". It is ready under Saved scripts.'
+                % item["label"],
+                "script": item,
+            },
+        )
+
     def _handle_terminal_post(self, raw):
         if not self.server.allow_terminal:
             self._send_json(
@@ -3886,6 +4216,22 @@ class MacSideHandler(BaseHTTPRequestHandler):
             result = run_in_terminal("", blank=True)
         elif mode == "saved":
             name = payload.get("name")
+            # Older panels send the filename instead of the action id; accept
+            # both so their Run buttons keep working.
+            if isinstance(name, str) and not name.startswith("script_"):
+                if not valid_script_filename(name):
+                    self._send_json(
+                        400, {"ok": False, "message": "Pick a saved script."}
+                    )
+                    return
+                for action_name, candidate in self.server.actions.items():
+                    candidate_cmd = candidate.get("cmd") or []
+                    if (
+                        len(candidate_cmd) == 2
+                        and Path(candidate_cmd[1]).name == name
+                    ):
+                        name = action_name
+                        break
             if not isinstance(name, str) or not name.startswith("script_"):
                 self._send_json(
                     400, {"ok": False, "message": "Pick a saved script."}
@@ -3926,49 +4272,9 @@ class MacSideHandler(BaseHTTPRequestHandler):
         elif mode == "command":
             if not self._require_admin():
                 return
-            if payload.get("enc") != SECRET_SCHEME:
-                self._send_json(
-                    400,
-                    {"ok": False, "message": "An encrypted command is required."},
-                )
-                return
-            encrypted = payload.get("text")
-            parts = encrypted if isinstance(encrypted, list) else [encrypted]
-            if not parts or len(parts) > 64:
-                self._send_json(
-                    400, {"ok": False, "message": "Too many encrypted chunks."}
-                )
-                return
-            command_parts = []
-            for part in parts:
-                if not isinstance(part, str) or len(part) > MAX_TEXT_CHARS:
-                    self._send_json(
-                        400,
-                        {"ok": False, "message": "Could not decrypt the command."},
-                    )
-                    return
-                value = decrypt_secret(part)
-                if not value:
-                    self._send_json(
-                        400,
-                        {"ok": False, "message": "Could not decrypt the command."},
-                    )
-                    return
-                command_parts.append(value)
-            command = "".join(command_parts)
-            if not command.strip() or "\x00" in command:
-                self._send_json(
-                    400, {"ok": False, "message": "Enter a non-empty command."}
-                )
-                return
-            try:
-                size = len(command.encode("utf-8"))
-            except UnicodeError:
-                size = MAX_TERMINAL_BYTES + 1
-            if size > MAX_TERMINAL_BYTES:
-                self._send_json(
-                    413, {"ok": False, "message": "Command is too long (4 KB max)."}
-                )
+            command, error = read_encrypted_command(payload)
+            if error:
+                self._send_json(400, {"ok": False, "message": error})
                 return
             result = run_in_terminal(command)
         else:

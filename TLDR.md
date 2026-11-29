@@ -149,11 +149,13 @@ Approved phones stay approved until you **Revoke** them.
   the phone, with optional label, tab, icon, note, timeout, and confirm. Any
   approved device can do this, so only approve phones you trust.
 - The **>_** button at the top right opens **Run in Terminal**. It runs saved scripts
-  in a visible Terminal window. Typing a command is allowed only with the master
-  token. It is hidden until you enable it in **Settings → Terminal access →
-  Enable Run in Terminal** (master token), read the warning, and confirm — the
-  button appears right away. You can also enable from the Mac with
-  `--allow-terminal`, `MACSIDE_ALLOW_TERMINAL=1`, or an empty
+  in a new Rex tab (falling back to Ghostty, kitty, iTerm, then Terminal.app).
+  Typing a command is allowed only with the master token; **Run** sits beside
+  **Open blank Terminal**, and **Save command as script** turns the last command
+  into a reusable button. It is hidden until you enable it in **Settings →
+  Terminal access → Enable Run in Terminal** (master token), read the warning,
+  and confirm — the button appears right away. You can also enable from the Mac
+  with `--allow-terminal`, `MACSIDE_ALLOW_TERMINAL=1`, or an empty
   `.state/allow_terminal` file, then restart MacSide. Typed commands are a remote
   shell — only use them on a trusted LAN; see
   [README.md](README.md#run-in-terminal).

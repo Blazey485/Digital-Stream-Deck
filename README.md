@@ -333,12 +333,17 @@ The `>_` button at the top right of the panel opens **Run in Terminal**. It is
 hidden unless Terminal access is enabled on the Mac.
 
 - **Saved scripts** from Settings → Scripts appear as a list. Any approved
-  phone can tap **Run** to open a visible Terminal window on the Mac and run
-  that saved script as your macOS user.
-- **Open blank Terminal** opens a plain Terminal window.
+  phone can tap **Run** to open a visible terminal on the Mac and run that saved
+  script as your macOS user.
+- **Open blank Terminal** opens a blank terminal window/tab.
 - **Typed commands** require the master token (the QR/admin token), not an
   ordinary approved device. The command is encrypted in transit, confirmed on
-  the phone, then typed into a visible Terminal window.
+  the phone, then run in a **new Rex tab** with `--keep-open`. If Rex is not
+  installed or not connected, MacSide falls back to Ghostty → kitty → iTerm →
+  Terminal.app. The command stays in the box after it runs, so **Save command as
+  script** (master token) can turn it into a reusable saved script — give it a
+  name and it appears under Saved scripts for any approved phone. The **Run**
+  button sits on the right, beside **Open blank Terminal**.
 
 **Off by default.** Easiest path: on the phone open **Settings → Terminal
 access → Enable Run in Terminal** (master token required), read the warning, and
@@ -360,7 +365,8 @@ Those Mac-side methods need a restart; the startup output prints
 whitelist-only guarantee for whoever holds the master token, and run as your
 Mac user with no sandbox. Command text is never written to MacSide's logs, but
 it runs with your privileges. Keep the master token private; use only on a
-trusted LAN. macOS may ask once to allow controlling Terminal.
+trusted LAN. With the Rex fallback, macOS may ask once to allow controlling
+Terminal.
 
 ### Edit `ACTIONS`
 

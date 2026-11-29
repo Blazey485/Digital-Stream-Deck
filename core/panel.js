@@ -916,6 +916,7 @@
 		terminalSaved: $("#terminalSaved"),
 		terminalCommandField: $("#terminalCommandField"),
 		terminalCommand: $("#terminalCommand"),
+		terminalSaveCmd: $("#terminalSaveCmd"),
 		terminalRunCmd: $("#terminalRunCmd"),
 		terminalBlank: $("#terminalBlank"),
 		terminalClose: $("#terminalClose"),
@@ -1598,6 +1599,12 @@
 		els.terminalModal.hidden = true;
 	}
 
+	function updateTerminalCommandButtons() {
+		var hasText = !!els.terminalCommand.value.trim();
+		els.terminalRunCmd.disabled = !hasText;
+		els.terminalSaveCmd.disabled = !hasText;
+	}
+
 	async function openTerminal() {
 		if (!state.terminal) {
 			setStatus("err", "Terminal access is disabled on this Mac.");
@@ -1605,10 +1612,12 @@
 		}
 		var canType = state.role === "admin";
 		els.terminalCommandField.hidden = !canType;
+		els.terminalSaveCmd.hidden = !canType;
 		els.terminalRunCmd.hidden = !canType;
+		updateTerminalCommandButtons();
 		els.terminalMsg.textContent = canType
-			? "Runs commands in a visible Terminal window on the Mac, as your Mac user. Only the master token may type a command."
-			: "Runs scripts in a visible Terminal window on the Mac. Typed commands need the master token.";
+			? "Runs commands in a new Rex tab on the Mac (or the next available terminal), as your Mac user. Only the master token may type a command."
+			: "Runs scripts in a new Rex tab on the Mac (or the next available terminal). Typed commands need the master token.";
 		clear(els.terminalSaved);
 		els.terminalSaved.appendChild(
 			makeNode("div", "page-card", "Loading scripts...")
@@ -1664,7 +1673,10 @@
 			run.className = "terminal-run";
 			run.textContent = "Run";
 			run.addEventListener("click", function () {
-				runSavedInTerminal(item.name, name.textContent);
+				runSavedInTerminal(
+					item.action || item.name,
+					name.textContent
+				);
 			});
 			row.appendChild(icon);
 			row.appendChild(info);
@@ -1705,7 +1717,7 @@
 		var ok = await openDialog({
 			title: "Run command in Terminal",
 			message:
-				"This runs arbitrary code on your Mac as your user:\n\n" +
+				"This runs arbitrary code on your Mac as your user in a new Rex tab:\n\n" +
 				command +
 				"\n\nOnly continue if you typed this yourself.",
 			ok: "Run command",
@@ -1730,7 +1742,58 @@
 			"Running command in Terminal..."
 		);
 		if (result && result.ok) {
-			els.terminalCommand.value = "";
+			setStatus(
+				"ok",
+				"Command opened in a new tab. Tap Save command as script to reuse it."
+			);
+		}
+	}
+
+	async function saveTerminalCommand() {
+		if (state.role !== "admin") {
+			setStatus("err", "The master token is required to save commands.");
+			return;
+		}
+		var command = els.terminalCommand.value;
+		if (!command.trim()) {
+			setStatus("err", "Run or enter a command first.");
+			return;
+		}
+		var label = await openDialog({
+			title: "Save command as script",
+			message:
+				"Give this command a button name. It will be saved on the Mac and appear under Saved scripts. Any approved phone can run it in a terminal.",
+			input: true,
+			placeholder: "Check disk space",
+			ok: "Save script"
+		});
+		if (!label || !label.trim()) {
+			return;
+		}
+		var text;
+		try {
+			text = encryptCommand(command);
+		} catch (err) {
+			setStatus("err", err.message);
+			return;
+		}
+		try {
+			var data = await api("/terminal/save", {
+				method: "POST",
+				body: JSON.stringify({
+					enc: state.crypto ? state.crypto.scheme : "rsa-pkcs1-v1_5",
+					text: text,
+					label: label.trim()
+				})
+			});
+			var scripts = await api("/scripts");
+			renderTerminalScripts(
+				Array.isArray(scripts.scripts) ? scripts.scripts : []
+			);
+			await loadActions();
+			setStatus("ok", data.message || "Saved as a script.");
+		} catch (err) {
+			setStatus("err", err.message);
 		}
 	}
 
@@ -5435,6 +5498,8 @@
 	});
 	els.terminalBlank.addEventListener("click", runBlankTerminal);
 	els.terminalRunCmd.addEventListener("click", runTerminalCommand);
+	els.terminalSaveCmd.addEventListener("click", saveTerminalCommand);
+	els.terminalCommand.addEventListener("input", updateTerminalCommandButtons);
 
 	var wakeLock = null;
 	var wakeFailed = false;
