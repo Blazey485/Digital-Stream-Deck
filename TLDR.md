@@ -10,15 +10,17 @@ then scan the QR code on the phone. No Rex required.
 **Download with curl (recommended): paste this whole line in Terminal on the
 Mac — do not skip it.** It uses the
 [`MacSide.zip` for v1.0.15](https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15),
-unzips it, and enters the folder without a browser quarantine:
+unzips it, clears any old quarantine flag, and enters the folder:
 
 ```bash
-curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
+rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide
 ```
 
 This is pinned to `v1.0.15` because GitHub's `latest` redirect can be cached
 and give you the older PhoneSide ZIP. Keep the quotes around the URL: in zsh,
-an unquoted `?` is a wildcard and gives `no matches found`.
+an unquoted `?` is a wildcard and gives `no matches found`. `rm -f` matters:
+`curl` does not add quarantine, but overwriting an old browser-downloaded ZIP
+keeps its flag.
 
 Or download **`MacSide.zip`** from the
 [v1.0.15 release](https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15)
@@ -59,9 +61,9 @@ the server on port 47829 first, or use `python3 core/server.py --port 47830` and
 rescan the new QR. No Rex setup or uninstall needed.
 
 If macOS says the app "might be malware", control-click `MacSide.app`, choose
-**Open**, then **Open** again. Or clear the quarantine on the extracted folder:
-`xattr -dr com.apple.quarantine /path/to/MacSide`. Notarized releases open
-normally; see the security notes in [README.md](README.md#security).
+**Open**, then **Open** again. The curl command above already clears old flags;
+to do it yourself, run `xattr -dr com.apple.quarantine /path/to/MacSide`.
+See the security notes in [README.md](README.md#security).
 
 Or run manually:
 

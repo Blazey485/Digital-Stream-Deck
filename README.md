@@ -58,8 +58,8 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 
 ```bash
 cd MacSide
-./Brewfile                         # optional helpers
-python3 core/server.py
+zsh scripts/launch.sh   # auto-installs Python/helpers, then starts the server
+# or: python3 core/server.py
 ```
 
 ### One-line release download (macOS)
@@ -68,12 +68,14 @@ python3 core/server.py
 MacSide — do not skip it by downloading the ZIP in a browser:
 
 ```bash
-curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide && open MacSide.app
 ```
 
 The URL is pinned to `v1.0.15` so you get the fresh MacSide build; GitHub's
 `latest` redirect can be cached and serve the older PhoneSide ZIP. Keep the
 quotes: in zsh, an unquoted `?` is a wildcard and gives `no matches found`.
+`rm -f` and `xattr` matter: `curl` does not add quarantine, but overwriting an
+old browser-downloaded ZIP keeps its quarantine flag.
 
 Release ZIP keeps the phone-facing parts and docs at the top level
 (`MacSide.app`, `scripts/`, `start.command`, `update.command`, `Brewfile`,
@@ -82,8 +84,10 @@ runtime files in one `core/` folder (`server.py`, `panel.html`, `panel.css`,
 `panel.js`, `Logo.png`, `LICENSE`).
 No Git history, no `.state/`.
 Non-technical users can open `INSTALL.txt` and double-click `MacSide.app`.
-This `curl` command avoids macOS quarantine; browser-downloaded ZIPs may be
-quarantined until opened once or `xattr -dr com.apple.quarantine /path/to/MacSide`.
+The command above starts from a clean ZIP and clears any old quarantine flag on
+the extracted folder. If you download the ZIP in a browser instead, macOS may
+still flag the app: control-click `MacSide.app` → Open → Open, or run
+`xattr -dr com.apple.quarantine /path/to/MacSide`.
 
 ### Start
 
