@@ -3,9 +3,9 @@ MACSIDE - EASY START (macOS)
 1. Paste this entire line in Terminal on the Mac. It downloads, unzips, and
    opens MacSide; do not skip it by downloading the ZIP in a browser:
 
-   curl -fL https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip?get=macside -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+   curl -fL https://github.com/Blazey485/MacSide/releases/download/v1.0.13/MacSide.zip?get=macside13 -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 
-   This is pinned to v1.0.12; GitHub's "latest" link can be cached and still
+   This is pinned to v1.0.13; GitHub's "latest" link can be cached and still
    give the old PhoneSide ZIP.
 
    If you already have MacSide.zip, just open it instead. If macOS says the
