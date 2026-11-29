@@ -69,10 +69,10 @@ zsh scripts/launch.sh   # auto-installs Python/helpers, then starts the server
 MacSide — do not skip it by downloading the ZIP in a browser:
 
 ```bash
-rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide && open MacSide.app
+rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide && open MacSide.app
 ```
 
-The URL is pinned to `v1.0.15` so you get the fresh MacSide build; GitHub's
+The URL is pinned to `v1.1.0` so you get the fresh MacSide build; GitHub's
 `latest` redirect can be cached and serve the older PhoneSide ZIP. Keep the
 quotes: in zsh, an unquoted `?` is a wildcard and gives `no matches found`.
 `rm -f` and `xattr` matter: `curl` does not add quarantine, but overwriting an

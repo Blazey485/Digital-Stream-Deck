@@ -9,21 +9,21 @@ then scan the QR code on the phone. No Rex required.
 
 **Download with curl (recommended): paste this whole line in Terminal on the
 Mac — do not skip it.** It uses the
-[`MacSide.zip` for v1.0.15](https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15),
+[`MacSide.zip` for v1.1.0](https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110),
 unzips it, clears any old quarantine flag, and enters the folder:
 
 ```bash
-rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide
+rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide
 ```
 
-This is pinned to `v1.0.15` because GitHub's `latest` redirect can be cached
+This is pinned to `v1.1.0` because GitHub's `latest` redirect can be cached
 and give you the older PhoneSide ZIP. Keep the quotes around the URL: in zsh,
 an unquoted `?` is a wildcard and gives `no matches found`. `rm -f` matters:
 `curl` does not add quarantine, but overwriting an old browser-downloaded ZIP
 keeps its flag.
 
 Or download **`MacSide.zip`** from the
-[v1.0.15 release](https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15)
+[v1.1.0 release](https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110)
 and unzip it, or clone the repo with
 `git clone https://github.com/Blazey485/MacSide.git`.
 
