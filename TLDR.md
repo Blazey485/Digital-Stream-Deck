@@ -95,8 +95,9 @@ Approved phones stay approved until you **Revoke** them.
   fullscreen), and **Show all buttons**. The extra buttons stay out of the grid
   until you turn that on.
 - **Menu → Customize view** is per phone. Choose **Only pinned + status** to see
-  full-width pinned buttons and live Mac status, toggle pinned buttons or status
-  chips separately, and hide groups like **Apps**, **System**, or **Media**.
+  full-width pinned buttons and live Mac status, using the whole screen in
+  landscape. Toggle pinned buttons or status chips separately, and hide groups
+  like **Apps**, **System**, or **Media**.
 - **Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down** and other
   destructive buttons ask for confirmation with a red button first.
 - **Send note** is a normal notification, so Do Not Disturb can hide it.

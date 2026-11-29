@@ -487,6 +487,7 @@
 	}
 
 	function applyViewState() {
+		els.app.classList.toggle("minimal-view", state.view.minimal);
 		els.statusStrip.hidden = !state.view.status;
 		els.tabs.hidden =
 			state.view.minimal || isSpecialPage(state.group);

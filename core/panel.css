@@ -2441,6 +2441,26 @@
     }
   }
 
+  /* In landscape, minimal mode drops the side rail and uses the whole screen. */
+  @media (min-width: 1000px) and (min-height: 521px),
+  (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
+    #app.minimal-view {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    #app.minimal-view .deck-rail {
+      border-right: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    #app.minimal-view .deck-stage {
+      min-height: 0;
+      padding-top: 0;
+    }
+  }
+
   /* Minimal view: every pinned button spans the full screen width. */
   .quick.minimal {
     flex: 1 1 auto;

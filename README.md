@@ -149,9 +149,10 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
   **More pages**. Guide opens this help as a popup. Menu holds setup tools and
   rare buttons.
 - **Menu → Customize view** is saved per phone. Turn on **Only pinned + status**
-  for a screen with full-width pinned buttons and live Mac status, or hide
-  individual groups such as **Apps**, **System**, and **Media**. Pinned buttons and
-  status chips each have their own toggle; **Show all groups** restores the tabs.
+  for a screen with full-width pinned buttons and live Mac status; in landscape
+  it uses the whole screen instead of the side rail. You can also hide individual
+  groups such as **Apps**, **System**, and **Media**. Pinned buttons and status
+  chips each have their own toggle; **Show all groups** restores the tabs.
 - Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
   filter searches visible group/label/name/note; hidden excluded, pinned included.
 - **i** shows note, Run, favorite/unfavorite, hide. **Menu → Arrange buttons**
