@@ -9,19 +9,19 @@ then scan the QR code on the phone. No Rex required.
 
 **Download with curl (recommended): paste this whole line in Terminal on the
 Mac — do not skip it.** It uses the
-[`MacSide.zip` for v1.0.14](https://github.com/Blazey485/MacSide/releases/download/v1.0.14/MacSide.zip?get=macside14),
+[`MacSide.zip` for v1.0.15](https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15),
 unzips it, and enters the folder without a browser quarantine:
 
 ```bash
-curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.14/MacSide.zip?get=macside14' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
+curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
 ```
 
-This is pinned to `v1.0.14` because GitHub's `latest` redirect can be cached
+This is pinned to `v1.0.15` because GitHub's `latest` redirect can be cached
 and give you the older PhoneSide ZIP. Keep the quotes around the URL: in zsh,
 an unquoted `?` is a wildcard and gives `no matches found`.
 
 Or download **`MacSide.zip`** from the
-[v1.0.14 release](https://github.com/Blazey485/MacSide/releases/download/v1.0.14/MacSide.zip?get=macside14)
+[v1.0.15 release](https://github.com/Blazey485/MacSide/releases/download/v1.0.15/MacSide.zip?get=macside15)
 and unzip it, or clone the repo with
 `git clone https://github.com/Blazey485/MacSide.git`.
 
