@@ -64,7 +64,7 @@ python3 core/server.py
 MacSide — do not skip it by downloading the ZIP in a browser:
 
 ```bash
-curl -fL https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+curl -fL https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip?v=1.0.12 -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 ```
 
 The URL is pinned to `v1.0.12` so you get the fresh MacSide build; GitHub's

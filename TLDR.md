@@ -9,18 +9,18 @@ then scan the QR code on the phone. No Rex required.
 
 **Download with curl (recommended): paste this whole line in Terminal on the
 Mac — do not skip it.** It uses the
-[`MacSide.zip` for v1.0.12](https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip),
+[`MacSide.zip` for v1.0.12](https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip?v=1.0.12),
 unzips it, and enters the folder without a browser quarantine:
 
 ```bash
-curl -fL https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
+curl -fL https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip?v=1.0.12 -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
 ```
 
 This is pinned to `v1.0.12` because GitHub's `latest` redirect can be cached
 and give you the older PhoneSide ZIP.
 
 Or download **`MacSide.zip`** from the
-[v1.0.12 release](https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip)
+[v1.0.12 release](https://github.com/Blazey485/MacSide/releases/download/v1.0.12/MacSide.zip?v=1.0.12)
 and unzip it, or clone the repo with
 `git clone https://github.com/Blazey485/MacSide.git`.
 
