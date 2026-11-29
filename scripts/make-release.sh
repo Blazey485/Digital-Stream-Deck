@@ -9,12 +9,14 @@ case "$OUT" in
     *) OUT="$APP_DIR/$OUT" ;;
 esac
 
-# Keep the committed universal binary current with its source. Signing sets a
+# Keep the committed universal app current with its source. Signing sets a
 # newer timestamp, so a signed app is never accidentally rebuilt here.
-if [ "${MACSIDE_SKIP_LAUNCHER_BUILD:-0}" != "1" ] \
+SKIP_APP_BUILD="${MACSIDE_SKIP_APP_BUILD:-${MACSIDE_SKIP_LAUNCHER_BUILD:-0}}"
+if [ "$SKIP_APP_BUILD" != "1" ] \
     && { [ ! -x "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/core/launcher/MacSideLauncher.m" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ]; }; then
-    /bin/zsh "$APP_DIR/scripts/build-launcher.sh"
+         || [ "$APP_DIR/core/app/MacSideApp.m" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
+         || [ "$APP_DIR/scripts/build-app.sh" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ]; }; then
+    /bin/zsh "$APP_DIR/scripts/build-app.sh"
 fi
 
 TMP="$(/usr/bin/mktemp -d /tmp/macside-release.XXXXXX)"
@@ -38,6 +40,7 @@ done
 
 # Build-time scripts are not needed by people who download the release.
 /bin/rm -f "$STAGE/scripts/make-release.sh" \
+    "$STAGE/scripts/build-app.sh" \
     "$STAGE/scripts/build-launcher.sh" \
     "$STAGE/scripts/sign-and-notarize.sh"
 /usr/bin/find "$STAGE" -name '__pycache__' -type d -exec /bin/rm -rf {} + 2>/dev/null || true

@@ -55,7 +55,12 @@ PANEL_FILES = (
     PANEL_MANIFEST,
     PANEL_SW,
 )
-STATE_DIR = APP_DIR / ".state"
+# The bundled Mac app keeps user data outside its writable app bundle. CLI
+# users still get the traditional APP_DIR/.state directory unless they set
+# MACSIDE_STATE_DIR explicitly.
+STATE_DIR = Path(os.environ.get("MACSIDE_STATE_DIR") or APP_DIR / ".state").expanduser()
+if not STATE_DIR.is_absolute():
+    STATE_DIR = (APP_DIR / STATE_DIR).resolve()
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
 SHOT_FILE = STATE_DIR / "screenshot.png"

@@ -6,7 +6,7 @@ MACSIDE - EASY START (macOS)
    rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide && open MacSide.app
 
    This is pinned to v1.1.0; GitHub's "latest" link can be cached and still
-   give the old PhoneSide ZIP. Keep the quotes: zsh treats ? as a wildcard.
+   give an older release. Keep the quotes: zsh treats ? as a wildcard.
 
    The command removes an old MacSide.zip first because a browser-downloaded
    copy can keep a quarantine flag. If macOS still says the app is from an
@@ -14,33 +14,44 @@ MACSIDE - EASY START (macOS)
    or run xattr -dr com.apple.quarantine MacSide.
 
 2. Double-click MacSide.app.
-   Leave the window that opens running. That window prints the phone address
-   and QR code.
+   This is a normal app window, with no separate terminal to watch. Leave the
+   app open while you use the phone.
 
-   Optional helpers (Bluetooth, audio, QR codes) install automatically from
-   Brewfile when Homebrew is present. If Homebrew is missing, they are skipped;
-   open the printed URL on the phone instead of scanning a QR code. You can
-   install them later with ./Brewfile or install-helpers.command.
-   If Python 3 is missing, the starter installs it with Homebrew first.
+   In the Server tab, press Start. The phone address and QR code appear in the
+   window. Use Copy URL or Open if you do not want to scan the QR.
+
+   Other tabs in the same window:
+   - Devices: approve pending phones, or select a device and press Remove
+     device to revoke its access.
+   - Updates: Check for updates, install when offered, or turn on automatic
+     checks when the app opens. Your token and approved devices are kept.
+   - Helpers: see the Brew commands, check optional helpers, or install them.
+
+   In the Server tab, Reveal shows the master token and Copy token copies it.
+
+   Optional helpers (Bluetooth, audio, terminal QR) are not required for the
+   app's QR code. Install them in Helpers, with ./Brewfile, or with
+   install-helpers.command. If Python 3.9+ is missing, the app finds or installs
+   it with Homebrew.
 
 3. On the phone, join the same Wi-Fi network as the Mac.
-   Scan the QR code, or type the http://... address shown on the Mac.
+   Scan the QR in the MacSide window, or type the http://... address shown there.
 
 4. Enter a device name and tap Request access.
-   On the Mac, open the ... menu, choose Approve devices, approve the request,
-   then reload the phone page if it does not open by itself.
+   On the Mac, open the Devices tab, select the pending request, and press
+   Approve device. Reload the phone page if it does not open by itself.
 
 5. Keep the QR code, address, and token private.
    Anyone on the trusted LAN with that link can control the Mac.
 
 NO REX NEEDED
-MacSide prefers Superlogical Rex when it is installed. If Rex is missing,
-MacSide.app automatically opens the first available terminal: Ghostty,
-kitty, iTerm, then Terminal.app. You do not need to install or uninstall Rex.
+MacSide.app starts and stops the server itself. Rex is only used by the
+optional Run in Terminal buttons on the phone. You do not need to install or
+uninstall Rex for normal setup.
 
 STOPPING MACSIDE
-Press Ctrl+C in the terminal window that MacSide opened, or close that
-window. The phone page will then show Offline.
+Press Stop in the MacSide app. If you started it manually in a terminal, press
+Ctrl+C there instead. The phone page will then show Offline.
 
 RUN IN TERMINAL (OPTIONAL)
 The >_ button at the top right of the phone panel runs your saved scripts in a
@@ -55,7 +66,9 @@ confirm. The >_ button appears right away. Use the same button to turn it off.
 You can also enable it from the Mac with one of:
 
    python3 core/server.py --allow-terminal
+   zsh scripts/app-server.sh --allow-terminal
    MACSIDE_ALLOW_TERMINAL=1 zsh scripts/launch.sh
+   touch "$HOME/Library/Application Support/MacSide/state/allow_terminal"
    touch .state/allow_terminal
 
 Those need a MacSide restart. See README.md > Run in Terminal.

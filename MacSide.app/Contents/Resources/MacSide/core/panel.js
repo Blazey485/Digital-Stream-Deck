@@ -1,0 +1,5603 @@
+(function () {
+	"use strict";
+
+	var TOKEN_KEY = "macside.token";
+	var GROUP_KEY = "macside.group";
+	var DEVICE_KEY = "macside.deviceSecret";
+	var DEVICE_NAME_KEY = "macside.deviceName";
+	var THEME_KEY = "macside.theme";
+	var SHOW_ALL_KEY = "macside.showAll";
+	var VIEW_KEY = "macside.view";
+	var DEFAULT_VIEW = {
+		minimal: false,
+		quick: true,
+		status: true,
+		hiddenGroups: []
+	};
+	var THEMES = [
+		"standard",
+		"oled",
+		"contrast",
+		"ocean",
+		"sunset",
+		"forest"
+	];
+	var THEME_META = {
+		standard: "#090d12",
+		oled: "#000000",
+		contrast: "#000000",
+		ocean: "#07111c",
+		sunset: "#1a0d13",
+		forest: "#08150f"
+	};
+	var THEME_LABELS = {
+		standard: "Standard",
+		oled: "OLED",
+		contrast: "Contrast",
+		ocean: "Ocean",
+		sunset: "Sunset",
+		forest: "Forest"
+	};
+	// Small previews of each theme's real palette, used by the picker.
+	var THEME_SWATCH = {
+		standard: { bg: "#090d12", accent: "#6ee7b7", soft: "#223042" },
+		oled: { bg: "#000000", accent: "#66ffc2", soft: "#343436" },
+		contrast: { bg: "#000000", accent: "#ffff4d", soft: "#ffffff" },
+		ocean: { bg: "#07111c", accent: "#55c9ff", soft: "#1d3a55" },
+		sunset: { bg: "#1a0d13", accent: "#ffa46b", soft: "#543040" },
+		forest: { bg: "#08150f", accent: "#8ee58f", soft: "#244631" }
+	};
+	var PALETTE = [
+		"#6ee7b7",
+		"#7dd3fc",
+		"#fcd34d",
+		"#c4b5fd",
+		"#fca5a5",
+		"#f9a8d4"
+	];
+	var CUSTOM_SCENE_DENY = [
+		"sleep",
+		"restart",
+		"shutdown",
+		"empty_trash",
+		"reload_scripts"
+	];
+	var HOME_PAGE = {
+		id: "@home",
+		label: "Home",
+		icon: "🏠"
+	};
+	var MENU_PAGES = [
+		{ id: "@scenes", label: "Scenes", icon: "\u2728" },
+		{ id: "@sound", label: "Sound", icon: "🔊" },
+		{ id: "@find", label: "Find", icon: "🔔" },
+		{ id: "@system", label: "System", icon: "🖥️" },
+		{ id: "@clipboard", label: "Clips", icon: "📋" },
+		{ id: "@stats", label: "Stats", icon: "📊" },
+		{ id: "@backup", label: "Backup", icon: "💾" },
+		{ id: "@history", label: "History", icon: "🕒" }
+	];
+	var SPECIAL_PAGES = [HOME_PAGE].concat(MENU_PAGES);
+	var MENU_ACTIONS = [
+		"reload_scripts",
+		"settings",
+		"notify_mac",
+		"force_note",
+		"audio_output_next",
+		"audio_output_current",
+		"audio_output_list",
+		"audio_output_select",
+		"clipboard_get",
+		"clipboard_set",
+		"battery_status",
+		"lan_ip",
+		"empty_trash",
+		"eject_disks",
+		"privacy_mode",
+		"restart",
+		"shutdown"
+	];
+	var DEFAULT_PINNED = [
+		"lock",
+		"wifi_toggle",
+		"bluetooth_toggle",
+		"sleep"
+	];
+	var QUICK_LABELS = {
+		lock: "Lock",
+		wifi_toggle: "Wi-Fi",
+		bluetooth_toggle: "Bluetooth",
+		sleep: "Sleep",
+		volume_mute: "Mute",
+		play_pause: "Play",
+		next_track: "Track ▶",
+		previous_track: "◀ Track",
+		clipboard_get: "Read clip",
+		audio_output_next: "Audio",
+		space_prev: "◀ Space",
+		space_next: "Space ▶"
+	};
+
+	var state = {
+		token: "",
+		actions: [],
+		groups: [],
+		group: "",
+		lastGroup: "",
+		scenes: [],
+		installedApps: [],
+		scripts: [],
+		outputs: [],
+		currentOutput: "",
+		nowPlaying: null,
+		systemInfo: null,
+		clips: [],
+		status: null,
+		clockTimer: null,
+		role: "",
+		crypto: null,
+		terminal: false,
+		layout: {
+			order: [],
+			hidden: [],
+			pinned: DEFAULT_PINNED.slice()
+		},
+		pairPoll: null,
+		statusPoll: null,
+		filter: "",
+		theme: "standard",
+		showAll: false,
+		view: {
+			minimal: false,
+			quick: true,
+			status: true,
+			hiddenGroups: []
+		},
+		shotUrl: "",
+		statusBusy: false,
+		busy: false,
+		outputPickerResolve: null
+	};
+
+	function $(selector) {
+		return document.querySelector(selector);
+	}
+
+	function clear(node) {
+		while (node.firstChild) {
+			node.removeChild(node.firstChild);
+		}
+	}
+
+	function currentTheme() {
+		try {
+			var saved =
+				localStorage.getItem(THEME_KEY) || "standard";
+			return THEMES.indexOf(saved) >= 0
+				? saved
+				: "standard";
+		} catch (err) {
+			return "standard";
+		}
+	}
+
+	function applyTheme(name) {
+		var theme =
+			THEMES.indexOf(name) >= 0 ? name : "standard";
+		state.theme = theme;
+		document.documentElement.setAttribute(
+			"data-theme",
+			theme
+		);
+		var meta = document.querySelector(
+			'meta[name="theme-color"]'
+		);
+		if (meta) {
+			meta.setAttribute("content", THEME_META[theme]);
+		}
+		var label = THEME_LABELS[theme];
+		els.themeBtn.title =
+			"Theme: " + label + " (tap to pick a color)";
+		els.themeBtn.setAttribute(
+			"aria-label",
+			els.themeBtn.title
+		);
+		try {
+			localStorage.setItem(THEME_KEY, theme);
+		} catch (err) {}
+	}
+
+	function closeThemePicker() {
+		els.themeModal.hidden = true;
+	}
+
+	function openThemePicker() {
+		renderThemeList();
+		els.themeModal.hidden = false;
+	}
+
+	function renderThemeList() {
+		clear(els.themeList);
+		THEMES.forEach(function (name) {
+			var swatch = THEME_SWATCH[name] || THEME_SWATCH.standard;
+			var selected = name === state.theme;
+			var choice = document.createElement("button");
+			choice.type = "button";
+			choice.className =
+				"theme-choice" + (selected ? " selected" : "");
+			choice.setAttribute(
+				"aria-pressed",
+				selected ? "true" : "false"
+			);
+			var preview = document.createElement("span");
+			preview.className = "theme-preview";
+			preview.style.backgroundColor = swatch.bg;
+			var accentBar = document.createElement("span");
+			accentBar.className = "theme-bar wide";
+			accentBar.style.backgroundColor = swatch.accent;
+			var softBar = document.createElement("span");
+			softBar.className = "theme-bar short";
+			softBar.style.backgroundColor = swatch.soft;
+			preview.appendChild(accentBar);
+			preview.appendChild(softBar);
+			var info = document.createElement("span");
+			info.className = "theme-choice-info";
+			var label = document.createElement("span");
+			label.className = "theme-choice-name";
+			label.textContent = THEME_LABELS[name] || name;
+			var sub = document.createElement("span");
+			sub.className = "theme-choice-state";
+			sub.textContent = selected ? "Using now \u2713" : "Tap to use";
+			info.appendChild(label);
+			info.appendChild(sub);
+			choice.appendChild(preview);
+			choice.appendChild(info);
+			choice.addEventListener("click", function () {
+				chooseTheme(name);
+			});
+			els.themeList.appendChild(choice);
+		});
+	}
+
+	function chooseTheme(name) {
+		applyTheme(name);
+		renderThemeList();
+		closeThemePicker();
+		setStatus("ok", "Theme: " + (THEME_LABELS[name] || name));
+	}
+
+	function isMenuAction(name) {
+		return MENU_ACTIONS.indexOf(name) >= 0;
+	}
+
+	function toggleShowAll() {
+		state.showAll = !state.showAll;
+		try {
+			localStorage.setItem(
+				SHOW_ALL_KEY,
+				state.showAll ? "1" : "0"
+			);
+		} catch (err) {}
+		renderTabs();
+		renderGrid();
+		renderMenu();
+	}
+
+	function renderFullscreenButton() {
+		els.topFullscreen.hidden =
+			!document.documentElement.requestFullscreen;
+		els.topFullscreen.textContent = document.fullscreenElement
+			? "\u2922"
+			: "\u26f6";
+		els.topFullscreen.title = document.fullscreenElement
+			? "Exit fullscreen"
+			: "Fullscreen";
+		els.topFullscreen.setAttribute(
+			"aria-label",
+			els.topFullscreen.title
+		);
+	}
+
+	function renderTerminalButton() {
+		els.topTerminal.hidden = !state.terminal;
+		els.topTerminal.title = "Run in Terminal";
+		els.topTerminal.setAttribute("aria-label", "Run in Terminal");
+	}
+
+	function toggleFullscreen() {
+		try {
+			if (document.fullscreenElement) {
+				var exitResult = document.exitFullscreen();
+				if (exitResult && exitResult.catch) {
+					exitResult.catch(function () {});
+				}
+			} else {
+				var enterResult =
+					document.documentElement.requestFullscreen();
+				if (enterResult && enterResult.catch) {
+					enterResult.catch(function () {});
+				}
+			}
+		} catch (err) {}
+	}
+
+	function renderMenu() {
+		clear(els.menuActions);
+		state.actions
+			.filter(function (action) {
+				return (
+					isMenuAction(action.name) &&
+					!isHidden(action.name)
+				);
+			})
+			.forEach(function (action) {
+				var button = pageButton(
+					action.icon + " " + action.label,
+					"ghost",
+					function () {
+						closeMenu();
+						runAction(action, button);
+					}
+				);
+				button.title = action.note || action.label;
+				els.menuActions.appendChild(button);
+			});
+
+		els.menuDevices.hidden = state.role !== "admin";
+		els.menuTerminal.textContent = state.terminal
+			? ">_\u00a0 Enabled \u2014 tap to disable"
+			: ">_\u00a0 Enable Run in Terminal";
+		els.menuShowAll.textContent = state.showAll
+			? "Hide extra buttons"
+			: "Show all buttons";
+		els.menuShowAll.setAttribute(
+			"aria-pressed",
+			state.showAll ? "true" : "false"
+		);
+	}
+
+	function renderPages() {
+		clear(els.pagesQuick);
+		clear(els.pagesMore);
+		var quickIds = ["@scenes", "@backup"];
+		quickIds.forEach(function (id) {
+			var page = MENU_PAGES.filter(function (entry) {
+				return entry.id === id;
+			})[0];
+			if (!page) {
+				return;
+			}
+			els.pagesQuick.appendChild(
+				pageButton(page.icon + " " + page.label, "primary", function () {
+					closePages();
+					selectPage(page.id);
+				})
+			);
+		});
+		MENU_PAGES.forEach(function (page) {
+			if (quickIds.indexOf(page.id) >= 0) {
+				return;
+			}
+			var button = pageButton(
+				page.icon + " " + page.label,
+				"ghost",
+				function () {
+					closePages();
+					selectPage(page.id);
+				}
+			);
+			button.title = page.label;
+			els.pagesMore.appendChild(button);
+		});
+	}
+
+	function openPages() {
+		renderPages();
+		els.pagesModal.hidden = false;
+		renderNav("pages");
+	}
+
+	function closePages() {
+		els.pagesModal.hidden = true;
+		renderNav();
+	}
+
+	function openOutputPicker(action) {
+		return new Promise(function (resolve) {
+			state.outputPickerResolve = resolve;
+			clear(els.outputPickerList);
+			els.outputPickerModal.hidden = false;
+			els.outputPickerList.appendChild(
+				makeNode("div", "page-card", "Loading audio outputs...")
+			);
+			api("/audio-outputs")
+				.then(function (data) {
+					clear(els.outputPickerList);
+					var outputs = Array.isArray(data.outputs)
+						? data.outputs
+						: [];
+					if (!outputs.length) {
+						els.outputPickerList.appendChild(
+							makeNode(
+								"div",
+								"page-card",
+								"No audio outputs were found. Install switchaudio-osx on the Mac, then reload this page."
+							)
+						);
+						return;
+					}
+					var current = data.current || "";
+					outputs.forEach(function (name) {
+						var row = makeNode(
+							"button",
+							"output-row" +
+								(name === current ? " current" : ""),
+							""
+						);
+						row.type = "button";
+						row.appendChild(
+							makeNode(
+								"span",
+								"output-icon",
+								name === current ? "\u2713" : "\U0001f50a"
+							)
+						);
+						row.appendChild(
+							makeNode("span", "output-name", name)
+						);
+						row.appendChild(
+							makeNode(
+								"span",
+								"output-meta",
+								name === current ? "Current" : "Switch"
+							)
+						);
+						row.addEventListener("click", function () {
+							closeOutputPicker(name);
+						});
+						els.outputPickerList.appendChild(row);
+					});
+				})
+				.catch(function (err) {
+					clear(els.outputPickerList);
+					els.outputPickerList.appendChild(
+						makeNode(
+							"div",
+							"page-card",
+							"Could not read audio outputs: " +
+								(err.message || "unknown error")
+						)
+					);
+				});
+		});
+	}
+
+	function closeOutputPicker(value) {
+		els.outputPickerModal.hidden = true;
+		var resolve = state.outputPickerResolve;
+		state.outputPickerResolve = null;
+		if (resolve) {
+			resolve(value === undefined ? null : value);
+		}
+	}
+
+	function openGuide() {
+		clear(els.guideContent);
+		renderGuideInto(els.guideContent);
+		els.guideModal.hidden = false;
+		renderNav("guide");
+	}
+
+	function closeGuide() {
+		els.guideModal.hidden = true;
+		renderNav();
+	}
+
+	function openMenu() {
+		renderMenu();
+		els.menuModal.hidden = false;
+		renderNav("menu");
+	}
+
+	function closeMenu() {
+		els.menuModal.hidden = true;
+		renderNav();
+	}
+
+	function renderNav(active) {
+		var section =
+			active ||
+			(state.group === "@home"
+				? "home"
+				: isSpecialPage(state.group)
+					? "pages"
+					: "buttons");
+		var buttons = els.bottomNav.querySelectorAll(".nav-btn");
+		for (var i = 0; i < buttons.length; i++) {
+			var button = buttons[i];
+			var on = button.getAttribute("data-nav") === section;
+			button.classList.toggle("active", on);
+			if (on) {
+				button.setAttribute("aria-current", "page");
+			} else {
+				button.removeAttribute("aria-current");
+			}
+		}
+	}
+
+	function loadView() {
+		var view = {
+			minimal: false,
+			quick: true,
+			status: true,
+			hiddenGroups: DEFAULT_VIEW.hiddenGroups.slice()
+		};
+		try {
+			var raw = JSON.parse(
+				localStorage.getItem(VIEW_KEY) || "null"
+			);
+			if (raw && typeof raw === "object") {
+				view.minimal = !!raw.minimal;
+				view.quick = raw.quick !== false;
+				view.status = raw.status !== false;
+				if (Array.isArray(raw.hiddenGroups)) {
+					view.hiddenGroups = raw.hiddenGroups
+						.map(function (group) {
+							return String(group);
+						})
+						.slice(0, 50);
+				}
+			}
+		} catch (err) {}
+		return view;
+	}
+
+	function saveView() {
+		try {
+			localStorage.setItem(VIEW_KEY, JSON.stringify(state.view));
+		} catch (err) {}
+	}
+
+	function isGroupVisible(group) {
+		return state.view.hiddenGroups.indexOf(group) < 0;
+	}
+
+	function applyViewState() {
+		els.app.classList.toggle("minimal-view", state.view.minimal);
+		els.statusStrip.hidden = !state.view.status;
+		els.tabs.hidden =
+			state.view.minimal || isSpecialPage(state.group);
+		els.grid.hidden = state.view.minimal;
+		if (state.view.minimal) {
+			els.filterbar.hidden = true;
+		}
+	}
+
+	function normalizeGroup() {
+		if (
+			!isSpecialPage(state.group) &&
+			!isGroupVisible(state.group)
+		) {
+			var groups = visibleActionGroups();
+			state.group = groups[0] || "@home";
+			if (!isSpecialPage(state.group)) {
+				state.lastGroup = state.group;
+			}
+			try {
+				localStorage.setItem(GROUP_KEY, state.group);
+			} catch (err) {}
+		}
+	}
+
+	function setViewFlag(name, value) {
+		state.view[name] = !!value;
+		if (name === "minimal" && state.view.minimal) {
+			state.view.quick = true;
+			state.view.status = true;
+			state.group = "@home";
+			try {
+				localStorage.setItem(GROUP_KEY, "@home");
+			} catch (err) {}
+		}
+		saveView();
+		applyViewState();
+		renderQuick();
+		renderTabs();
+		renderGrid();
+		renderView();
+	}
+
+	function toggleGroup(group) {
+		var index = state.view.hiddenGroups.indexOf(group);
+		if (index >= 0) {
+			state.view.hiddenGroups.splice(index, 1);
+		} else {
+			state.view.hiddenGroups.push(group);
+		}
+		saveView();
+		normalizeGroup();
+		applyViewState();
+		renderQuick();
+		renderTabs();
+		renderGrid();
+		renderView();
+	}
+
+	function showAllGroups() {
+		state.view.hiddenGroups = [];
+		saveView();
+		normalizeGroup();
+		applyViewState();
+		renderQuick();
+		renderTabs();
+		renderGrid();
+		renderView();
+	}
+
+	function setToggle(button, on) {
+		button.classList.toggle("on", on);
+		button.setAttribute("aria-pressed", on ? "true" : "false");
+	}
+
+	function renderView() {
+		clear(els.viewGroups);
+		state.groups.forEach(function (group) {
+			var on = isGroupVisible(group);
+			var row = makeNode("button", "view-row" + (on ? " on" : ""), "");
+			row.type = "button";
+			row.setAttribute("aria-pressed", on ? "true" : "false");
+			row.appendChild(makeNode("span", "view-dot", ""));
+			row.appendChild(makeNode("span", "view-name", group));
+			row.appendChild(
+				makeNode("span", "view-state", on ? "Shown" : "Hidden")
+			);
+			row.addEventListener("click", function () {
+				toggleGroup(group);
+			});
+			els.viewGroups.appendChild(row);
+		});
+		setToggle(els.viewMinimal, state.view.minimal);
+		setToggle(els.viewQuick, state.view.quick);
+		setToggle(els.viewStatus, state.view.status);
+		els.viewAll.disabled = state.view.hiddenGroups.length === 0;
+	}
+
+	function openView() {
+		renderView();
+		els.viewModal.hidden = false;
+	}
+
+	function closeView() {
+		els.viewModal.hidden = true;
+	}
+
+	function visibleActionGroups() {
+		return state.groups.filter(function (group) {
+			if (!isGroupVisible(group)) {
+				return false;
+			}
+			return state.actions.some(function (action) {
+				return (
+					action.group === group &&
+					!isHidden(action.name) &&
+					!isPinned(action.name) &&
+					(state.showAll || !isMenuAction(action.name))
+				);
+			});
+		});
+	}
+
+	function goToButtons() {
+		if (state.view.minimal) {
+			setViewFlag("minimal", false);
+		}
+		var groups = visibleActionGroups();
+		var target =
+			state.lastGroup && groups.indexOf(state.lastGroup) >= 0
+				? state.lastGroup
+				: groups[0];
+		if (target) {
+			selectPage(target);
+		}
+	}
+
+	function setStatusChip(chip, textNode, text, kind) {
+		textNode.textContent = text;
+		chip.className =
+			"status-chip" + (kind ? " " + kind : "");
+	}
+
+	async function pollStatus() {
+		if (
+			!state.token ||
+			state.statusBusy ||
+			els.app.hidden
+		) {
+			return;
+		}
+		state.statusBusy = true;
+		try {
+			var data = await api("/status");
+			state.status = data;
+			setStatusChip(
+				els.chipReach,
+				els.reachText,
+				"Mac online",
+				"on"
+			);
+			if (typeof data.volume === "number") {
+				setStatusChip(
+					els.chipVol,
+					els.volText,
+					"Vol " + data.volume + "%"
+				);
+			} else {
+				setStatusChip(els.chipVol, els.volText, "Vol --");
+			}
+			if (typeof data.muted === "boolean") {
+				setStatusChip(
+					els.chipMute,
+					els.muteText,
+					data.muted ? "Muted" : "Sound on",
+					data.muted ? "warn" : ""
+				);
+			} else {
+				setStatusChip(
+					els.chipMute,
+					els.muteText,
+					"Sound --"
+				);
+			}
+			if (typeof data.battery === "number") {
+				var level = data.battery;
+				var kind =
+					level <= 15 ? "off" : level <= 30 ? "warn" : "";
+				setStatusChip(
+					els.chipBattery,
+					els.batteryText,
+					"Battery " +
+						level +
+						"%" +
+						(data.charging ? " +" : ""),
+					kind
+				);
+			} else {
+				setStatusChip(
+					els.chipBattery,
+					els.batteryText,
+					"No battery"
+				);
+			}
+			if (state.group === "Media") {
+				pollNowPlaying();
+			}
+		} catch (err) {
+			setStatusChip(
+				els.chipReach,
+				els.reachText,
+				"Offline",
+				"off"
+			);
+		} finally {
+			state.statusBusy = false;
+		}
+	}
+
+	function startStatusPolling() {
+		stopStatusPolling();
+		pollStatus();
+		state.statusPoll = setInterval(pollStatus, 3000);
+	}
+
+	function stopStatusPolling() {
+		if (state.statusPoll) {
+			clearInterval(state.statusPoll);
+			state.statusPoll = null;
+		}
+		setStatusChip(els.chipReach, els.reachText, "Mac --");
+	}
+
+	var els = {
+		app: $("#app"),
+		lock: $("#lock"),
+		quick: $("#quick"),
+		statusStrip: $("#statusStrip"),
+		tabs: $("#tabs"),
+		grid: $("#grid"),
+		statusText: $("#statusText"),
+		statusTime: $("#statusTime"),
+		chipReach: $("#chipReach"),
+		reachText: $("#reachText"),
+		chipVol: $("#chipVol"),
+		volText: $("#volText"),
+		chipMute: $("#chipMute"),
+		muteText: $("#muteText"),
+		chipBattery: $("#chipBattery"),
+		batteryText: $("#batteryText"),
+		filterInput: $("#filterInput"),
+		filterClear: $("#filterClear"),
+		filterCount: $("#filterCount"),
+		filterbar: $("#filterbar"),
+		themeBtn: $("#themeBtn"),
+		themeModal: $("#themeModal"),
+		themeList: $("#themeList"),
+		themeClose: $("#themeClose"),
+		conn: $("#conn"),
+		topFullscreen: $("#topFullscreen"),
+		topTerminal: $("#topTerminal"),
+		lockError: $("#lockError"),
+		tokenInput: $("#tokenInput"),
+		unlockBtn: $("#unlockBtn"),
+		deviceName: $("#deviceName"),
+		requestBtn: $("#requestBtn"),
+		bottomNav: $("#bottomNav"),
+		viewModal: $("#viewModal"),
+		viewGroups: $("#viewGroups"),
+		viewMinimal: $("#viewMinimal"),
+		viewQuick: $("#viewQuick"),
+		viewStatus: $("#viewStatus"),
+		viewAll: $("#viewAll"),
+		viewClose: $("#viewClose"),
+		playerModal: $("#playerModal"),
+		playerTrack: $("#playerTrack"),
+		playerList: $("#playerList"),
+		playerClose: $("#playerClose"),
+		outputPickerModal: $("#outputPickerModal"),
+		outputPickerList: $("#outputPickerList"),
+		outputPickerClose: $("#outputPickerClose"),
+		guideModal: $("#guideModal"),
+		guideContent: $("#guideContent"),
+		guideClose: $("#guideClose"),
+		pagesModal: $("#pagesModal"),
+		pagesQuick: $("#pagesQuick"),
+		pagesMore: $("#pagesMore"),
+		pagesClose: $("#pagesClose"),
+		menuModal: $("#menuModal"),
+		menuActions: $("#menuActions"),
+		menuView: $("#menuView"),
+		menuDevices: $("#menuDevices"),
+		menuLayout: $("#menuLayout"),
+		menuApps: $("#menuApps"),
+		menuScripts: $("#menuScripts"),
+		menuTheme: $("#menuTheme"),
+		menuTerminal: $("#menuTerminal"),
+		menuReset: $("#menuReset"),
+		menuShowAll: $("#menuShowAll"),
+		menuClose: $("#menuClose"),
+		devicesModal: $("#devicesModal"),
+		devicesMsg: $("#devicesMsg"),
+		pendingList: $("#pendingList"),
+		approvedList: $("#approvedList"),
+		devicesRefresh: $("#devicesRefresh"),
+		devicesClose: $("#devicesClose"),
+		modal: $("#modal"),
+		mTitle: $("#mTitle"),
+		mMsg: $("#mMsg"),
+		mInput: $("#mInput"),
+		mSecret: $("#mSecret"),
+		mRangeWrap: $("#mRangeWrap"),
+		mRange: $("#mRange"),
+		mRangeValue: $("#mRangeValue"),
+		mOutput: $("#mOutput"),
+		mAlt2: $("#mAlt2"),
+		mCancel: $("#mCancel"),
+		mAlt: $("#mAlt"),
+		mOk: $("#mOk"),
+		shotModal: $("#shotModal"),
+		shotMsg: $("#shotMsg"),
+		shotPhoneView: $("#shotPhoneView"),
+		shotImage: $("#shotImage"),
+		shotChoices: $("#shotChoices"),
+		shotPhoneActions: $("#shotPhoneActions"),
+		shotCopy: $("#shotCopy"),
+		shotSave: $("#shotSave"),
+		shotPhone: $("#shotPhone"),
+		shotDelete: $("#shotDelete"),
+		shotBack: $("#shotBack"),
+		shotDone: $("#shotDone"),
+		shotClose: $("#shotClose"),
+		layoutModal: $("#layoutModal"),
+		layoutList: $("#layoutList"),
+		layoutReset: $("#layoutReset"),
+		layoutClose: $("#layoutClose"),
+		appsModal: $("#appsModal"),
+		appsMsg: $("#appsMsg"),
+		appName: $("#appName"),
+		appLabel: $("#appLabel"),
+		appGroup: $("#appGroup"),
+		appIcon: $("#appIcon"),
+		appList: $("#appList"),
+		appSuggestions: $("#appSuggestions"),
+		appAddBtn: $("#appAddBtn"),
+		appSaved: $("#appSaved"),
+		appsClose: $("#appsClose"),
+		terminalModal: $("#terminalModal"),
+		terminalMsg: $("#terminalMsg"),
+		terminalSaved: $("#terminalSaved"),
+		terminalCommandField: $("#terminalCommandField"),
+		terminalCommand: $("#terminalCommand"),
+		terminalSaveCmd: $("#terminalSaveCmd"),
+		terminalRunCmd: $("#terminalRunCmd"),
+		terminalBlank: $("#terminalBlank"),
+		terminalClose: $("#terminalClose"),
+		scriptsModal: $("#scriptsModal"),
+		scriptsMsg: $("#scriptsMsg"),
+		scriptName: $("#scriptName"),
+		scriptContent: $("#scriptContent"),
+		scriptLabel: $("#scriptLabel"),
+		scriptGroup: $("#scriptGroup"),
+		scriptIcon: $("#scriptIcon"),
+		scriptNote: $("#scriptNote"),
+		scriptTimeout: $("#scriptTimeout"),
+		scriptConfirm: $("#scriptConfirm"),
+		scriptSaveBtn: $("#scriptSaveBtn"),
+		scriptSaved: $("#scriptSaved"),
+		scriptNewBtn: $("#scriptNewBtn"),
+		scriptsClose: $("#scriptsClose")
+	};
+
+	try {
+		state.showAll =
+			localStorage.getItem(SHOW_ALL_KEY) === "1";
+	} catch (err) {}
+	applyTheme(currentTheme());
+
+	function saveToken(value) {
+		state.token = value;
+		try {
+			localStorage.setItem(TOKEN_KEY, value);
+		} catch (err) {}
+	}
+
+	function forgetToken() {
+		state.token = "";
+		try {
+			localStorage.removeItem(TOKEN_KEY);
+		} catch (err) {}
+	}
+
+	function makeDeviceSecret() {
+		var bytes = new Uint8Array(16);
+		if (window.crypto && window.crypto.getRandomValues) {
+			window.crypto.getRandomValues(bytes);
+		} else {
+			for (var i = 0; i < bytes.length; i++) {
+				bytes[i] = Math.floor(Math.random() * 256);
+			}
+		}
+		return Array.prototype.map
+			.call(bytes, function (byte) {
+				return ("0" + byte.toString(16)).slice(-2);
+			})
+			.join("");
+	}
+
+	function getDeviceSecret() {
+		try {
+			var saved = localStorage.getItem(DEVICE_KEY) || "";
+			if (/^[0-9a-f]{32,64}$/.test(saved)) {
+				return saved;
+			}
+		} catch (err) {}
+		var created = makeDeviceSecret();
+		try {
+			localStorage.setItem(DEVICE_KEY, created);
+		} catch (err) {}
+		return created;
+	}
+
+	function saveDeviceName(name) {
+		try {
+			localStorage.setItem(DEVICE_NAME_KEY, name);
+		} catch (err) {}
+	}
+
+	function tokenFromUrl() {
+		var url = new URL(window.location.href);
+		var value = url.searchParams.get("t") || "";
+		if (value) {
+			// Old QR codes used a query parameter. New ones use the fragment.
+			url.searchParams.delete("t");
+		} else {
+			var match = /^#t=([^&]+)/.exec(url.hash || "");
+			if (match) {
+				value = decodeURIComponent(match[1]);
+			}
+			url.hash = "";
+		}
+		if (!value) {
+			return "";
+		}
+		var search = url.searchParams.toString();
+		try {
+			history.replaceState(
+				null,
+				"",
+				url.pathname + (search ? "?" + search : "")
+			);
+		} catch (err) {}
+		return value.trim();
+	}
+
+	function randomNonce() {
+		var bytes = new Uint8Array(16);
+		window.crypto.getRandomValues(bytes);
+		var out = "";
+		for (var i = 0; i < bytes.length; i++) {
+			out += ("0" + bytes[i].toString(16)).slice(-2);
+		}
+		return out;
+	}
+
+	async function loadCrypto() {
+		try {
+			var response = await fetch("/crypto", {
+				cache: "no-store"
+			});
+			if (!response.ok) {
+				return false;
+			}
+			var data = await response.json();
+			if (
+				data &&
+				data.crypto &&
+				data.crypto.n &&
+				data.crypto.e
+			) {
+				state.crypto = data.crypto;
+				return true;
+			}
+		} catch (err) {}
+		return false;
+	}
+
+	async function authHeaders() {
+		if (!state.token) {
+			return {};
+		}
+		if (!state.crypto || !state.crypto.n) {
+			// An older server has no /crypto endpoint; keep compatibility.
+			var ready = await loadCrypto();
+			if (!ready) {
+				return { Authorization: "Bearer " + state.token };
+			}
+		}
+		try {
+			// The token, a timestamp, and a fresh nonce are encrypted together.
+			// A sniffer sees only ciphertext, and a captured request cannot be reused.
+			var payload =
+				state.token +
+				"\n" +
+				Math.floor(Date.now() / 1000) +
+				"\n" +
+				randomNonce();
+			return {
+				"X-MacSide-Auth": encryptSecret(payload),
+				"X-MacSide-Enc":
+					state.crypto.scheme || "rsa-pkcs1-v1_5"
+			};
+		} catch (err) {
+			return { Authorization: "Bearer " + state.token };
+		}
+	}
+
+	async function api(path, options) {
+		options = options || {};
+		var headers = options.headers || {};
+		var auth = await authHeaders();
+		Object.keys(auth).forEach(function (key) {
+			headers[key] = auth[key];
+		});
+		if (!auth["X-MacSide-Auth"]) {
+			headers.Authorization = "Bearer " + state.token;
+		}
+		if (options.body !== undefined) {
+			headers["Content-Type"] = "application/json";
+		}
+		var response;
+		try {
+			response = await fetch(path, {
+				method: options.method || "GET",
+				headers: headers,
+				body: options.body,
+				cache: "no-store"
+			});
+		} catch (err) {
+			var offline = new Error(
+				"Cannot reach the Mac. Is MacSide still running?"
+			);
+			offline.offline = true;
+			throw offline;
+		}
+		var data = await response.json().catch(function () {
+			return null;
+		});
+		if (
+			response.status === 401 &&
+			data &&
+			data.crypto &&
+			!options._cryptoRetry
+		) {
+			// The server restarted with a new key. Retry once with the fresh key.
+			state.crypto = data.crypto;
+			options._cryptoRetry = true;
+			return api(path, options);
+		}
+		if (response.status === 401) {
+			var authError = new Error(
+				(data && data.message) || "Not authorized."
+			);
+			authError.status = 401;
+			throw authError;
+		}
+		if (!response.ok) {
+			var httpError = new Error(
+				(data && data.message) || "HTTP " + response.status
+			);
+			httpError.status = response.status;
+			httpError.data = data;
+			throw httpError;
+		}
+		return data || {};
+	}
+
+	function showLock(message) {
+		stopPairPolling();
+		stopStatusPolling();
+		els.app.hidden = true;
+		els.lock.hidden = false;
+		els.lockError.textContent = message || "";
+		els.tokenInput.value = state.token || "";
+		els.requestBtn.disabled = false;
+		els.requestBtn.textContent = "Request access";
+		try {
+			els.deviceName.value = state.token
+				? ""
+				: localStorage.getItem(DEVICE_NAME_KEY) || "";
+		} catch (err) {
+			els.deviceName.value = "";
+		}
+		if (!state.token) {
+			setTimeout(function () {
+				els.tokenInput.focus();
+			}, 60);
+		}
+	}
+
+	function showWaiting(message) {
+		stopPairPolling();
+		stopStatusPolling();
+		els.app.hidden = true;
+		els.lock.hidden = false;
+		els.lockError.textContent = message || "";
+		els.tokenInput.value = "";
+		els.deviceName.value = "";
+		els.requestBtn.disabled = false;
+		els.requestBtn.textContent = "Request again";
+	}
+
+	function stopPairPolling() {
+		if (state.pairPoll) {
+			clearInterval(state.pairPoll);
+			state.pairPoll = null;
+		}
+	}
+
+	function startPairPolling() {
+		stopPairPolling();
+		state.pairPoll = setInterval(async function () {
+			try {
+				var data = await api("/pair/status");
+				if (data.status === "approved") {
+					stopPairPolling();
+					els.lockError.textContent =
+						"Approved. Connecting...";
+					await loadActions();
+				} else if (data.status === "unknown") {
+					stopPairPolling();
+					forgetToken();
+					showWaiting(
+						"Access was denied or revoked. Request again if you still need it."
+					);
+				}
+			} catch (err) {
+				// Keep waiting: offline or rate-limited is not a denial.
+			}
+		}, 3000);
+	}
+
+	async function loadActions() {
+		try {
+			var data = await api("/actions");
+			state.role = data.role || "device";
+			state.crypto = data.crypto || null;
+			state.terminal = !!data.terminal;
+			renderTerminalButton();
+			state.actions = Array.isArray(data.actions)
+				? data.actions
+				: [];
+			state.scenes = Array.isArray(data.scenes)
+				? data.scenes
+				: [];
+			state.groups = Array.isArray(data.groups)
+				? data.groups.slice()
+				: [];
+			var incoming = data.layout || {};
+			state.layout = {
+				order: Array.isArray(incoming.order)
+					? incoming.order.slice()
+					: [],
+				hidden: Array.isArray(incoming.hidden)
+					? incoming.hidden.slice()
+					: [],
+				pinned: Array.isArray(incoming.pinned)
+					? incoming.pinned.slice()
+					: DEFAULT_PINNED.slice()
+			};
+			if (!state.groups.length) {
+				var seen = {};
+				state.actions.forEach(function (action) {
+					if (!seen[action.group]) {
+						seen[action.group] = true;
+						state.groups.push(action.group);
+					}
+				});
+			}
+			state.view = loadView();
+			var saved = "";
+			try {
+				saved = localStorage.getItem(GROUP_KEY) || "";
+			} catch (err) {}
+			var specialIds = SPECIAL_PAGES.map(function (page) {
+				return page.id;
+			});
+			state.group =
+				specialIds.indexOf(saved) >= 0 ||
+				state.groups.indexOf(saved) >= 0
+					? saved
+					: "@home";
+			normalizeGroup();
+			if (!isSpecialPage(state.group)) {
+				state.lastGroup = state.group;
+			}
+			els.lock.hidden = true;
+			els.app.hidden = false;
+			renderQuick();
+			renderTabs();
+			renderGrid();
+			setStatus(
+				"ok",
+				"Connected to " + window.location.host
+			);
+			startStatusPolling();
+			return true;
+		} catch (err) {
+			if (
+				err.status === 403 &&
+				err.data &&
+				err.data.status === "pending"
+			) {
+				showWaiting(
+					"Request sent. Approve it on your Mac and this page will open by itself."
+				);
+				startPairPolling();
+			} else if (err.status === 401) {
+				var hadDevice = /^[0-9a-f]{32,64}$/.test(
+					state.token
+				);
+				forgetToken();
+				showLock(
+					hadDevice
+						? "That device is not approved (or its access was revoked)."
+						: "That token was not accepted. Check the Terminal on your Mac."
+				);
+			} else {
+				showLock(err.message || "Cannot reach the Mac.");
+			}
+			return false;
+		}
+	}
+
+	function setAppsMessage(message, kind) {
+		els.appsMsg.textContent = message || "";
+		els.appsMsg.className =
+			"apps-msg" + (kind ? " " + kind : "");
+	}
+
+	function renderSavedApps(items) {
+		clear(els.appSaved);
+		if (!items.length) {
+			var empty = document.createElement("p");
+			empty.className = "apps-msg";
+			empty.textContent = "No custom apps yet.";
+			els.appSaved.appendChild(empty);
+			return;
+		}
+		items.forEach(function (item) {
+			var row = document.createElement("div");
+			row.className = "saved-item";
+			var icon = document.createElement("div");
+			icon.className = "saved-icon";
+			icon.textContent = item.icon || "\u2022";
+			var info = document.createElement("div");
+			info.className = "saved-info";
+			var name = document.createElement("div");
+			name.className = "saved-name";
+			name.textContent = item.label || item.app;
+			var meta = document.createElement("div");
+			meta.className = "saved-meta";
+			meta.textContent =
+				(item.group || "Apps") + " \u00b7 " + item.app;
+			info.appendChild(name);
+			info.appendChild(meta);
+			var remove = document.createElement("button");
+			remove.type = "button";
+			remove.className = "saved-remove";
+			remove.textContent = "Remove";
+			remove.addEventListener("click", function () {
+				removeCustomApp(item.app_id);
+			});
+			row.appendChild(icon);
+			row.appendChild(info);
+			row.appendChild(remove);
+			els.appSaved.appendChild(row);
+		});
+	}
+
+	async function refreshAppsManager() {
+		var data = await api("/custom-apps");
+		renderSavedApps(data.apps || []);
+		await loadActions();
+	}
+
+	function fillAppList(names) {
+		clear(els.appList);
+		names.forEach(function (name) {
+			var option = document.createElement("option");
+			option.value = name;
+			els.appList.appendChild(option);
+		});
+	}
+
+	function renderAppSuggestions() {
+		clear(els.appSuggestions);
+		var apps = state.installedApps;
+		if (!apps.length) {
+			els.appSuggestions.hidden = true;
+			return;
+		}
+		var query = els.appName.value.trim().toLowerCase();
+		var words = query.split(/\s+/).filter(Boolean);
+		var matches;
+		if (!words.length) {
+			matches = apps.slice(0, 40);
+		} else {
+			matches = apps.filter(function (name) {
+				var lower = name.toLowerCase();
+				return words.every(function (word) {
+					return lower.indexOf(word) >= 0;
+				});
+			});
+		}
+		matches = matches.slice(0, 30);
+		if (!matches.length) {
+			els.appSuggestions.hidden = true;
+			return;
+		}
+		matches.forEach(function (name) {
+			var option = document.createElement("button");
+			option.type = "button";
+			option.className = "suggestion";
+			option.textContent = name;
+			option.addEventListener("click", function () {
+				els.appName.value = name;
+				els.appSuggestions.hidden = true;
+				els.appName.focus();
+			});
+			els.appSuggestions.appendChild(option);
+		});
+		els.appSuggestions.hidden = false;
+	}
+
+	async function openAppsManager() {
+		els.appsModal.hidden = false;
+		setAppsMessage(
+			"Only installed apps can be added. Type part of a name to see matches.",
+			""
+		);
+		try {
+			var data = await api("/installed-apps");
+			state.installedApps = Array.isArray(data.apps)
+				? data.apps.slice()
+				: [];
+			fillAppList(state.installedApps);
+			els.appSuggestions.hidden = true;
+			await refreshAppsManager();
+		} catch (err) {
+			setAppsMessage(
+				err.message || "Could not load apps.",
+				"err"
+			);
+		}
+	}
+
+	async function addCustomApp() {
+		var app = els.appName.value.trim();
+		if (!app) {
+			setAppsMessage("Choose or type an app.", "err");
+			els.appName.focus();
+			return;
+		}
+		els.appAddBtn.disabled = true;
+		setAppsMessage("Saving...", "");
+		try {
+			await api("/custom-apps", {
+				method: "POST",
+				body: JSON.stringify({
+					app: app,
+					label: els.appLabel.value.trim(),
+					group: els.appGroup.value.trim(),
+					icon: els.appIcon.value.trim()
+				})
+			});
+			els.appName.value = "";
+			els.appLabel.value = "";
+			els.appGroup.value = "";
+			els.appIcon.value = "";
+			setAppsMessage("Saved. The button is ready.", "ok");
+			await refreshAppsManager();
+		} catch (err) {
+			setAppsMessage(
+				err.message || "Could not save the app.",
+				"err"
+			);
+		} finally {
+			els.appAddBtn.disabled = false;
+		}
+	}
+
+	async function removeCustomApp(appId) {
+		setAppsMessage("Removing...", "");
+		try {
+			await api("/custom-apps/delete", {
+				method: "POST",
+				body: JSON.stringify({ id: appId })
+			});
+			setAppsMessage("Removed.", "ok");
+			await refreshAppsManager();
+		} catch (err) {
+			setAppsMessage(
+				err.message || "Could not remove the app.",
+				"err"
+			);
+		}
+	}
+
+	function setScriptsMessage(message, kind) {
+		els.scriptsMsg.textContent = message || "";
+		els.scriptsMsg.className =
+			"apps-msg" + (kind ? " " + kind : "");
+	}
+
+	function resetScriptForm() {
+		els.scriptName.readOnly = false;
+		els.scriptName.value = "";
+		els.scriptContent.value = "";
+		els.scriptLabel.value = "";
+		els.scriptGroup.value = "";
+		els.scriptIcon.value = "";
+		els.scriptNote.value = "";
+		els.scriptTimeout.value = "";
+		els.scriptConfirm.checked = false;
+	}
+
+	function renderSavedScripts(items) {
+		clear(els.scriptSaved);
+		if (!items.length) {
+			var empty = document.createElement("p");
+			empty.className = "apps-msg";
+			empty.textContent =
+				"No scripts yet. Add one above to get a button.";
+			els.scriptSaved.appendChild(empty);
+			return;
+		}
+		items.forEach(function (item) {
+			var row = document.createElement("div");
+			row.className = "saved-item";
+			var icon = document.createElement("div");
+			icon.className = "saved-icon";
+			icon.textContent = item.icon || "\u2022";
+			var info = document.createElement("div");
+			info.className = "saved-info";
+			var name = document.createElement("div");
+			name.className = "saved-name";
+			name.textContent = item.label || item.name;
+			var meta = document.createElement("div");
+			meta.className = "saved-meta";
+			meta.textContent =
+				item.name +
+				" \u00b7 " +
+				item.group +
+				(item.confirm ? " \u00b7 confirm" : "");
+			info.appendChild(name);
+			info.appendChild(meta);
+			var actions = document.createElement("div");
+			actions.className = "saved-actions";
+			var edit = document.createElement("button");
+			edit.type = "button";
+			edit.className = "saved-remove edit";
+			edit.textContent = "Edit";
+			edit.addEventListener("click", function () {
+				editScript(item.name);
+			});
+			var remove = document.createElement("button");
+			remove.type = "button";
+			remove.className = "saved-remove";
+			remove.textContent = "Delete";
+			remove.addEventListener("click", function () {
+				if (remove.dataset.armed !== "1") {
+					remove.dataset.armed = "1";
+					remove.textContent = "Confirm?";
+					setTimeout(function () {
+						if (remove.dataset.armed === "1") {
+							remove.dataset.armed = "";
+							remove.textContent = "Delete";
+						}
+					}, 5000);
+					return;
+				}
+				deleteScript(item.name);
+			});
+			actions.appendChild(edit);
+			actions.appendChild(remove);
+			row.appendChild(icon);
+			row.appendChild(info);
+			row.appendChild(actions);
+			els.scriptSaved.appendChild(row);
+		});
+	}
+
+	/* ---- Run in Terminal -------------------------------------------------- */
+
+	async function toggleTerminalSetting() {
+		if (state.role !== "admin") {
+			setStatus("err", "The master token is required for this.");
+			return;
+		}
+		var turningOn = !state.terminal;
+		var message = turningOn
+			? "Enable Run in Terminal?\n\nWARNING: this lets the master token type commands that run as your macOS user. It is a remote shell and weakens MacSide's whitelist-only protection. Approved phones will also be able to run saved scripts in a visible Terminal window.\n\nKeep the master token private and use only on a trusted LAN."
+			: "Disable Run in Terminal?\n\nThe >_ button will disappear from the top bar. Saved script buttons will still work.";
+		var ok = await openDialog({
+			title: turningOn
+				? "Enable Terminal access?"
+				: "Disable Terminal access?",
+			message: message,
+			ok: turningOn ? "Enable anyway" : "Disable",
+			danger: true
+		});
+		if (!ok) {
+			return;
+		}
+		try {
+			var data = await api("/terminal/enable", {
+				method: "POST",
+				body: JSON.stringify({ enabled: turningOn })
+			});
+			await loadActions();
+			renderMenu();
+			closeMenu();
+			setStatus("ok", data.message || "Setting saved.");
+		} catch (err) {
+			setStatus("err", err.message);
+		}
+	}
+
+	var terminalBusy = false;
+
+	function closeTerminal() {
+		els.terminalModal.hidden = true;
+	}
+
+	function updateTerminalCommandButtons() {
+		var hasText = !!els.terminalCommand.value.trim();
+		els.terminalRunCmd.disabled = !hasText;
+		els.terminalSaveCmd.disabled = !hasText;
+	}
+
+	async function openTerminal() {
+		if (!state.terminal) {
+			setStatus("err", "Terminal access is disabled on this Mac.");
+			return;
+		}
+		var canType = state.role === "admin";
+		els.terminalCommandField.hidden = !canType;
+		els.terminalSaveCmd.hidden = !canType;
+		els.terminalRunCmd.hidden = !canType;
+		updateTerminalCommandButtons();
+		els.terminalMsg.textContent = canType
+			? "Runs commands in a new Rex tab on the Mac (or the next available terminal), as your Mac user. Only the master token may type a command."
+			: "Runs scripts in a new Rex tab on the Mac (or the next available terminal). Typed commands need the master token.";
+		clear(els.terminalSaved);
+		els.terminalSaved.appendChild(
+			makeNode("div", "page-card", "Loading scripts...")
+		);
+		els.terminalModal.hidden = false;
+		try {
+			var data = await api("/scripts");
+			renderTerminalScripts(
+				Array.isArray(data.scripts) ? data.scripts : []
+			);
+		} catch (err) {
+			clear(els.terminalSaved);
+			els.terminalSaved.appendChild(
+				makeNode(
+					"div",
+					"page-card",
+					"Could not load scripts: " + err.message
+				)
+			);
+		}
+	}
+
+	function renderTerminalScripts(items) {
+		clear(els.terminalSaved);
+		if (!items.length) {
+			els.terminalSaved.appendChild(
+				makeNode(
+					"div",
+					"page-card",
+					"No saved scripts yet. Add one in Settings \u203a Scripts."
+				)
+			);
+			return;
+		}
+		items.forEach(function (item) {
+			var row = document.createElement("div");
+			row.className = "saved-item";
+			var icon = document.createElement("div");
+			icon.className = "saved-icon";
+			icon.textContent = item.icon || "\u2022";
+			var info = document.createElement("div");
+			info.className = "saved-info";
+			var name = document.createElement("div");
+			name.className = "saved-name";
+			name.textContent = item.label || item.name;
+			var meta = document.createElement("div");
+			meta.className = "saved-meta";
+			meta.textContent = item.name + " \u00b7 " + item.group;
+			info.appendChild(name);
+			info.appendChild(meta);
+			var run = document.createElement("button");
+			run.type = "button";
+			run.className = "terminal-run";
+			run.textContent = "Run";
+			run.addEventListener("click", function () {
+				runSavedInTerminal(
+					item.action || item.name,
+					name.textContent
+				);
+			});
+			row.appendChild(icon);
+			row.appendChild(info);
+			row.appendChild(run);
+			els.terminalSaved.appendChild(row);
+		});
+	}
+
+	async function runSavedInTerminal(name, label) {
+		var ok = await openDialog({
+			title: "Run in Terminal",
+			message:
+				"Open a Terminal window on the Mac and run\n" +
+				label +
+				"\n\nThe script runs as your Mac user.",
+			ok: "Run in Terminal",
+			danger: true
+		});
+		if (!ok) {
+			return;
+		}
+		await postTerminal(
+			{ mode: "saved", name: name },
+			"Running " + label + " in Terminal..."
+		);
+	}
+
+	function runBlankTerminal() {
+		return postTerminal({ mode: "blank" }, "Opening Terminal...");
+	}
+
+	async function runTerminalCommand() {
+		var command = els.terminalCommand.value;
+		if (!command.trim()) {
+			setStatus("err", "Enter a command first.");
+			return;
+		}
+		var ok = await openDialog({
+			title: "Run command in Terminal",
+			message:
+				"This runs arbitrary code on your Mac as your user in a new Rex tab:\n\n" +
+				command +
+				"\n\nOnly continue if you typed this yourself.",
+			ok: "Run command",
+			danger: true
+		});
+		if (!ok) {
+			return;
+		}
+		var text;
+		try {
+			text = encryptCommand(command);
+		} catch (err) {
+			setStatus("err", err.message);
+			return;
+		}
+		var result = await postTerminal(
+			{
+				mode: "command",
+				enc: state.crypto ? state.crypto.scheme : "rsa-pkcs1-v1_5",
+				text: text
+			},
+			"Running command in Terminal..."
+		);
+		if (result && result.ok) {
+			setStatus(
+				"ok",
+				"Command opened in a new tab. Tap Save command as script to reuse it."
+			);
+		}
+	}
+
+	async function saveTerminalCommand() {
+		if (state.role !== "admin") {
+			setStatus("err", "The master token is required to save commands.");
+			return;
+		}
+		var command = els.terminalCommand.value;
+		if (!command.trim()) {
+			setStatus("err", "Run or enter a command first.");
+			return;
+		}
+		var label = await openDialog({
+			title: "Save command as script",
+			message:
+				"Give this command a button name. It will be saved on the Mac and appear under Saved scripts. Any approved phone can run it in a terminal.",
+			input: true,
+			placeholder: "Check disk space",
+			ok: "Save script"
+		});
+		if (!label || !label.trim()) {
+			return;
+		}
+		var text;
+		try {
+			text = encryptCommand(command);
+		} catch (err) {
+			setStatus("err", err.message);
+			return;
+		}
+		try {
+			var data = await api("/terminal/save", {
+				method: "POST",
+				body: JSON.stringify({
+					enc: state.crypto ? state.crypto.scheme : "rsa-pkcs1-v1_5",
+					text: text,
+					label: label.trim()
+				})
+			});
+			var scripts = await api("/scripts");
+			renderTerminalScripts(
+				Array.isArray(scripts.scripts) ? scripts.scripts : []
+			);
+			await loadActions();
+			setStatus("ok", data.message || "Saved as a script.");
+		} catch (err) {
+			setStatus("err", err.message);
+		}
+	}
+
+	async function postTerminal(body, busyStatus) {
+		if (terminalBusy) {
+			return null;
+		}
+		terminalBusy = true;
+		setStatus("busy", busyStatus);
+		try {
+			var data = await api("/terminal", {
+				method: "POST",
+				body: JSON.stringify(body)
+			});
+			setStatus("ok", data.message || "Opened in Terminal.");
+			return data;
+		} catch (err) {
+			setStatus("err", err.message);
+			return null;
+		} finally {
+			terminalBusy = false;
+		}
+	}
+
+	function encryptCommand(value) {
+		var info = state.crypto || {};
+		if (!info.n || !info.e || typeof BigInt === "undefined") {
+			throw new Error("Encryption is unavailable. Reload the panel.");
+		}
+		var modulus = BigInt("0x" + info.n);
+		var size = Math.ceil(modulus.toString(2).length / 8);
+		var maxBytes = size - 11;
+		if (maxBytes < 1) {
+			throw new Error("Encryption is unavailable. Reload the panel.");
+		}
+		var encoder = new TextEncoder();
+		var parts = [];
+		var chunk = "";
+		var used = 0;
+		for (var i = 0; i < value.length; ) {
+			var point = value.codePointAt(i);
+			var letter = String.fromCodePoint(point);
+			var width = encoder.encode(letter).length;
+			if (used + width > maxBytes) {
+				parts.push(chunk);
+				chunk = "";
+				used = 0;
+			}
+			chunk += letter;
+			used += width;
+			i += letter.length;
+		}
+		if (chunk) {
+			parts.push(chunk);
+		}
+		return parts.map(encryptSecret);
+	}
+
+	async function refreshScriptsManager() {
+		var data = await api("/scripts");
+		state.scripts = Array.isArray(data.scripts)
+			? data.scripts.slice()
+			: [];
+		renderSavedScripts(state.scripts);
+		await loadActions();
+	}
+
+	async function openScriptsManager() {
+		els.scriptsModal.hidden = false;
+		resetScriptForm();
+		setScriptsMessage(
+			"Scripts run with your Mac user privileges. Any approved device can edit them.",
+			""
+		);
+		try {
+			await refreshScriptsManager();
+		} catch (err) {
+			setScriptsMessage(
+				err.message || "Could not load scripts.",
+				"err"
+			);
+		}
+	}
+
+	function editScript(filename) {
+		var item = null;
+		state.scripts.forEach(function (candidate) {
+			if (candidate.name === filename) {
+				item = candidate;
+			}
+		});
+		if (!item) {
+			setScriptsMessage(
+				"That script is no longer on the Mac.",
+				"err"
+			);
+			return;
+		}
+		els.scriptName.readOnly = true;
+		els.scriptName.value = item.name || "";
+		els.scriptContent.value = item.content || "";
+		els.scriptLabel.value = item.label || "";
+		els.scriptGroup.value =
+			item.group === "Scripts" ? "" : item.group || "";
+		els.scriptIcon.value =
+			item.icon === "\u26a1\ufe0f" ? "" : item.icon || "";
+		els.scriptNote.value = (item.note || "").startsWith(
+			"Runs your script "
+		)
+			? ""
+			: item.note || "";
+		els.scriptTimeout.value =
+			item.timeout && item.timeout !== 60
+				? String(item.timeout)
+				: "";
+		els.scriptConfirm.checked = !!item.confirm;
+		setScriptsMessage(
+			"Editing " + item.name + ". Save to update it.",
+			""
+		);
+		els.scriptName.scrollIntoView({
+			block: "start",
+			behavior: "smooth"
+		});
+		els.scriptContent.focus();
+	}
+
+	async function saveScript() {
+		var filename = els.scriptName.value.trim();
+		var content = els.scriptContent.value;
+		if (!filename) {
+			setScriptsMessage(
+				"Enter a filename ending in .sh or .py.",
+				"err"
+			);
+			els.scriptName.focus();
+			return;
+		}
+		if (!content.trim()) {
+			setScriptsMessage(
+				"Paste the script contents first.",
+				"err"
+			);
+			els.scriptContent.focus();
+			return;
+		}
+		els.scriptSaveBtn.disabled = true;
+		setScriptsMessage("Saving...", "");
+		try {
+			await api("/scripts", {
+				method: "POST",
+				body: JSON.stringify({
+					filename: filename,
+					content: content,
+					label: els.scriptLabel.value.trim(),
+					group: els.scriptGroup.value.trim(),
+					icon: els.scriptIcon.value.trim(),
+					note: els.scriptNote.value.trim(),
+					timeout: els.scriptTimeout.value,
+					confirm: els.scriptConfirm.checked
+				})
+			});
+			resetScriptForm();
+			setScriptsMessage(
+				"Saved. The button is ready.",
+				"ok"
+			);
+			await refreshScriptsManager();
+		} catch (err) {
+			setScriptsMessage(
+				err.message || "Could not save the script.",
+				"err"
+			);
+		} finally {
+			els.scriptSaveBtn.disabled = false;
+		}
+	}
+
+	async function deleteScript(filename) {
+		setScriptsMessage("Removing...", "");
+		try {
+			await api("/scripts/delete", {
+				method: "POST",
+				body: JSON.stringify({ filename: filename })
+			});
+			resetScriptForm();
+			setScriptsMessage("Removed " + filename + ".", "ok");
+			await refreshScriptsManager();
+		} catch (err) {
+			setScriptsMessage(
+				err.message || "Could not remove the script.",
+				"err"
+			);
+		}
+	}
+
+	async function requestAccess() {
+		var name = els.deviceName.value.trim();
+		if (!name) {
+			els.lockError.textContent =
+				"Enter a name for this device.";
+			els.deviceName.focus();
+			return;
+		}
+		var secret = getDeviceSecret();
+		saveDeviceName(name);
+		els.requestBtn.disabled = true;
+		els.lockError.textContent = "Sending request...";
+		try {
+			var data = await api("/pair/request", {
+				method: "POST",
+				body: JSON.stringify({ secret: secret, name: name })
+			});
+			saveToken(secret);
+			if (data.status === "approved") {
+				els.lockError.textContent = "Connecting...";
+				await loadActions();
+				return;
+			}
+			showWaiting(
+				"Request sent. Approve it on your Mac and this page will open by itself."
+			);
+			startPairPolling();
+		} catch (err) {
+			els.requestBtn.disabled = false;
+			els.lockError.textContent =
+				err.message || "Could not send the request.";
+		}
+	}
+
+	function renderDeviceRows(node, items, actions) {
+		clear(node);
+		if (!items.length) {
+			var empty = document.createElement("p");
+			empty.className = "apps-msg";
+			empty.textContent = "None.";
+			node.appendChild(empty);
+			return;
+		}
+		items.forEach(function (item) {
+			var row = document.createElement("div");
+			row.className = "saved-item";
+			var info = document.createElement("div");
+			info.className = "saved-info";
+			var name = document.createElement("div");
+			name.className = "saved-name";
+			name.textContent = item.name || "Unnamed device";
+			var meta = document.createElement("div");
+			meta.className = "saved-meta";
+			var when = item.at
+				? new Date(item.at * 1000).toLocaleDateString()
+				: "";
+			meta.textContent =
+				item.masked + (when ? " · " + when : "");
+			info.appendChild(name);
+			info.appendChild(meta);
+			row.appendChild(info);
+			actions.forEach(function (action) {
+				var button = document.createElement("button");
+				button.type = "button";
+				button.className =
+					"saved-remove" +
+					(action.kind === "approve" ? " add" : "");
+				button.textContent = action.label;
+				button.addEventListener("click", function () {
+					deviceAction(action.kind, item.secret);
+				});
+				row.appendChild(button);
+			});
+			node.appendChild(row);
+		});
+	}
+
+	async function loadDevices() {
+		els.devicesMsg.textContent = "Loading...";
+		els.devicesMsg.className = "apps-msg";
+		try {
+			var data = await api("/devices");
+			renderDeviceRows(
+				els.pendingList,
+				data.pending || [],
+				[
+					{ kind: "approve", label: "Approve" },
+					{ kind: "deny", label: "Deny" }
+				]
+			);
+			renderDeviceRows(
+				els.approvedList,
+				data.approved || [],
+				[{ kind: "revoke", label: "Revoke" }]
+			);
+			els.devicesMsg.textContent =
+				"Only approved devices can connect to this Mac.";
+			els.devicesMsg.className = "apps-msg";
+		} catch (err) {
+			els.devicesMsg.textContent =
+				err.message || "Could not load devices.";
+			els.devicesMsg.className = "apps-msg err";
+		}
+	}
+
+	async function deviceAction(kind, secret) {
+		els.devicesMsg.textContent = "Working...";
+		els.devicesMsg.className = "apps-msg";
+		try {
+			var data = await api("/pair/" + kind, {
+				method: "POST",
+				body: JSON.stringify({ secret: secret })
+			});
+			els.devicesMsg.textContent =
+				"Done: " + (data.status || kind) + ".";
+			els.devicesMsg.className = "apps-msg ok";
+			await loadDevices();
+		} catch (err) {
+			els.devicesMsg.textContent =
+				err.message || "Could not update the device.";
+			els.devicesMsg.className = "apps-msg err";
+		}
+	}
+
+	async function unlock() {
+		var value = els.tokenInput.value.trim();
+		if (!value) {
+			els.lockError.textContent =
+				"Enter the token printed in the Terminal.";
+			return;
+		}
+		saveToken(value);
+		els.unlockBtn.disabled = true;
+		els.lockError.textContent = "Connecting...";
+		var ok = await loadActions();
+		els.unlockBtn.disabled = false;
+		if (ok) {
+			saveToken(value);
+		}
+	}
+
+	async function boot() {
+		var fromUrl = tokenFromUrl();
+		if (fromUrl) {
+			saveToken(fromUrl);
+		} else {
+			try {
+				state.token = localStorage.getItem(TOKEN_KEY) || "";
+			} catch (err) {
+				state.token = "";
+			}
+		}
+		if (!state.token) {
+			showLock("");
+			return;
+		}
+		els.lockError.textContent = "Connecting...";
+		await loadCrypto();
+		await loadActions();
+	}
+
+	function groupColor(group) {
+		var index = state.groups.indexOf(group);
+		return PALETTE[
+			(index < 0 ? 0 : index) % PALETTE.length
+		];
+	}
+
+	function isHidden(name) {
+		return state.layout.hidden.indexOf(name) >= 0;
+	}
+
+	function isPinned(name) {
+		return state.layout.pinned.indexOf(name) >= 0;
+	}
+
+	function makeInfoBadge(action) {
+		var badge = document.createElement("span");
+		badge.className = "tile-info";
+		badge.textContent = "i";
+		badge.setAttribute("role", "button");
+		badge.setAttribute("tabindex", "0");
+		badge.setAttribute(
+			"aria-label",
+			"About " + action.label
+		);
+		badge.title = action.note || action.label;
+		function open(event) {
+			if (event) {
+				event.stopPropagation();
+				event.preventDefault();
+			}
+			showActionInfo(action);
+		}
+		badge.addEventListener("click", open);
+		badge.addEventListener("keydown", function (event) {
+			if (event.key === "Enter" || event.key === " ") {
+				open(event);
+			}
+		});
+		return badge;
+	}
+
+	// ---- Extra pages ------------------------------------------------------
+	function makeNode(tag, className, text) {
+		var node = document.createElement(tag);
+		if (className) {
+			node.className = className;
+		}
+		if (text !== undefined && text !== null) {
+			node.textContent = text;
+		}
+		return node;
+	}
+
+	function findAction(name) {
+		for (var i = 0; i < state.actions.length; i++) {
+			if (state.actions[i].name === name) {
+				return state.actions[i];
+			}
+		}
+		return null;
+	}
+
+	function isSpecialPage(id) {
+		return SPECIAL_PAGES.some(function (page) {
+			return page.id === id;
+		});
+	}
+
+	function pageButton(label, kind, handler) {
+		var button = makeNode(
+			"button",
+			"btn " + (kind || "ghost"),
+			label
+		);
+		button.type = "button";
+		button.addEventListener("click", handler);
+		return button;
+	}
+
+	function pageHero(kicker, title, subtitle, buttons) {
+		var hero = makeNode("div", "page-hero");
+		hero.appendChild(
+			makeNode("span", "page-kicker", kicker)
+		);
+		hero.appendChild(makeNode("h2", "page-title", title));
+		hero.appendChild(makeNode("p", "page-sub", subtitle));
+		if (buttons && buttons.length) {
+			var row = makeNode("div", "page-actions");
+			buttons.forEach(function (button) {
+				row.appendChild(button);
+			});
+			hero.appendChild(row);
+		}
+		return hero;
+	}
+
+	function selectPage(id) {
+		if (state.filter) {
+			state.filter = "";
+			els.filterInput.value = "";
+		}
+		els.filterCount.hidden = true;
+		els.filterClear.hidden = true;
+		if (state.group === id) {
+			renderGrid();
+			renderNav();
+			return;
+		}
+		state.group = id;
+		if (!isSpecialPage(id)) {
+			state.lastGroup = id;
+		}
+		try {
+			localStorage.setItem(GROUP_KEY, id);
+		} catch (err) {}
+		renderTabs();
+		renderGrid();
+		var scroller = document.querySelector("main");
+		if (scroller) {
+			scroller.scrollTop = 0;
+		}
+	}
+
+	function renderSpecialPage(id) {
+		if (id === "@home") {
+			renderHomePage();
+		} else if (id === "@scenes") {
+			renderScenesPage();
+		} else if (id === "@sound") {
+			renderSoundPage();
+		} else if (id === "@find") {
+			renderFindPage();
+		} else if (id === "@system") {
+			renderSystemPage();
+		} else if (id === "@clipboard") {
+			renderClipboardPage();
+		} else if (id === "@stats") {
+			renderStatsPage();
+		} else if (id === "@backup") {
+			renderBackupPage();
+		} else if (id === "@history") {
+			renderHistoryPage();
+		}
+	}
+
+	function renderHomePage() {
+		var clock = makeNode("div", "home-clock");
+		var time = makeNode("div", "home-time");
+		var date = makeNode("div", "home-date");
+		clock.appendChild(time);
+		clock.appendChild(date);
+		clock.appendChild(
+			makeNode(
+				"div",
+				"home-hello",
+				"Your Mac, within reach"
+			)
+		);
+		els.grid.appendChild(clock);
+		function tick() {
+			var now = new Date();
+			time.textContent = now.toLocaleTimeString([], {
+				hour: "numeric",
+				minute: "2-digit"
+			});
+			date.textContent = now.toLocaleDateString([], {
+				weekday: "long",
+				month: "long",
+				day: "numeric"
+			});
+		}
+		tick();
+		state.clockTimer = setInterval(tick, 1000);
+
+		var status = state.status || {};
+		var online =
+			typeof status.volume === "number" ||
+			typeof status.battery === "number" ||
+			typeof status.muted === "boolean";
+		var cards = makeNode("div", "stat-grid");
+		cards.appendChild(
+			statCard(
+				"Mac",
+				online ? "Online" : "Connecting",
+				"LAN control is running",
+				null
+			)
+		);
+		cards.appendChild(
+			statCard(
+				"Volume",
+				typeof status.volume === "number"
+					? status.volume + "%"
+					: "--",
+				status.muted ? "Muted" : "Sound on",
+				typeof status.volume === "number"
+					? status.volume
+					: null
+			)
+		);
+		cards.appendChild(
+			statCard(
+				"Battery",
+				typeof status.battery === "number"
+					? status.battery + "%"
+					: "--",
+				status.charging
+					? "Charging"
+					: typeof status.battery === "number"
+						? "On battery"
+						: "Desktop Mac",
+				typeof status.battery === "number"
+					? status.battery
+					: null
+			)
+		);
+		cards.appendChild(
+			statCard(
+				"Scenes",
+				String(state.scenes.length),
+				"ready to run",
+				null
+			)
+		);
+		els.grid.appendChild(cards);
+
+		els.grid.appendChild(
+			pageHero(
+				"Quick",
+				"One-tap controls",
+				state.view.quick
+					? "These are the pinned buttons you arranged. Hide them here for a quieter Home."
+					: "Pinned buttons are hidden on this phone. Bring them back whenever you want.",
+				[
+					pageButton(
+						state.view.quick ? "Hide pinned" : "Show pinned",
+						"ghost",
+						function () {
+							setViewFlag("quick", !state.view.quick);
+						}
+					)
+				]
+			)
+		);
+		if (state.view.quick) {
+			var pinned = [];
+			state.layout.pinned.forEach(function (name) {
+				var action = findAction(name);
+				if (action && !isHidden(name) && pinned.length < 6) {
+					pinned.push(action);
+				}
+			});
+			if (!pinned.length) {
+				["lock", "ping_mac", "wifi_toggle"].forEach(
+					function (name) {
+						var action = findAction(name);
+						if (action) {
+							pinned.push(action);
+						}
+					}
+				);
+			}
+			if (pinned.length) {
+				var tiles = makeNode("div", "home-grid");
+				pinned.forEach(function (action) {
+					var tile = makeNode("button", "home-tile");
+					tile.type = "button";
+					tile.appendChild(
+						makeNode("span", "", action.icon || "\u2022")
+					);
+					tile.appendChild(
+						document.createTextNode(
+							QUICK_LABELS[action.name] || action.label
+						)
+					);
+					tile.addEventListener("click", function () {
+						runAction(action, tile);
+					});
+					tiles.appendChild(tile);
+				});
+				els.grid.appendChild(tiles);
+			}
+		}
+
+		var links = makeNode("div", "clip-actions");
+		links.appendChild(
+			pageButton("\u2728 Scenes", "ghost", function () {
+				selectPage("@scenes");
+			})
+		);
+		links.appendChild(
+			pageButton("🖥️ System", "ghost", function () {
+				selectPage("@system");
+			})
+		);
+		links.appendChild(
+			pageButton("🔔 Ping Mac", "primary", function () {
+				var ping = findAction("ping_mac");
+				if (ping) {
+					runAction(ping, this);
+				}
+			})
+		);
+		els.grid.appendChild(links);
+	}
+
+	function dayKey(date) {
+		return (
+			date.getFullYear() +
+			"-" +
+			String(date.getMonth() + 1).padStart(2, "0") +
+			"-" +
+			String(date.getDate()).padStart(2, "0")
+		);
+	}
+
+	function barRow(label, count, max) {
+		var row = makeNode("div", "bar-row");
+		var head = makeNode("div", "bar-head");
+		head.appendChild(makeNode("span", "", label));
+		head.appendChild(
+			makeNode("span", "bar-count", String(count))
+		);
+		row.appendChild(head);
+		var track = makeNode("div", "stat-bar");
+		var fill = makeNode("div", "stat-fill");
+		var pct = max > 0 ? Math.round((count / max) * 100) : 0;
+		fill.style.width =
+			Math.max(0, Math.min(100, pct)) + "%";
+		track.appendChild(fill);
+		row.appendChild(track);
+		return row;
+	}
+
+	async function renderStatsPage() {
+		els.grid.appendChild(
+			pageHero(
+				"Usage",
+				"Stats",
+				"Counts from the last 100 runs saved on this Mac. Typed text is never stored.",
+				[
+					pageButton("Refresh", "ghost", function () {
+						renderStatsPage();
+					})
+				]
+			)
+		);
+		var target = state.group;
+		try {
+			var data = await api("/activity");
+			if (state.group !== target) {
+				return;
+			}
+			var entries = Array.isArray(data.activity)
+				? data.activity
+				: [];
+			var ok = entries.filter(function (item) {
+				return !!item.ok;
+			}).length;
+			var pct = entries.length
+				? Math.round((ok / entries.length) * 100)
+				: 0;
+			var cards = makeNode("div", "stat-grid");
+			cards.appendChild(
+				statCard(
+					"Runs",
+					String(entries.length),
+					"actions and scenes",
+					null
+				)
+			);
+			cards.appendChild(
+				statCard(
+					"Successful",
+					entries.length ? pct + "%" : "--",
+					ok + " completed",
+					entries.length ? pct : null
+				)
+			);
+			els.grid.appendChild(cards);
+
+			var byName = {};
+			var byDay = {};
+			entries.forEach(function (item) {
+				var name = item.name || "Unknown";
+				byName[name] = (byName[name] || 0) + 1;
+				var key = dayKey(new Date((item.at || 0) * 1000));
+				byDay[key] = (byDay[key] || 0) + 1;
+			});
+			var names = Object.keys(byName)
+				.sort(function (a, b) {
+					return byName[b] - byName[a];
+				})
+				.slice(0, 8);
+			var top = makeNode("div", "page-card");
+			top.appendChild(makeNode("h3", "", "Most used"));
+			if (!names.length) {
+				top.appendChild(
+					makeNode(
+						"div",
+						"bar-count",
+						"Nothing logged yet."
+					)
+				);
+			}
+			var nameMax = names.length ? byName[names[0]] : 1;
+			names.forEach(function (name) {
+				top.appendChild(
+					barRow(name, byName[name], nameMax)
+				);
+			});
+			els.grid.appendChild(top);
+
+			var week = makeNode("div", "page-card");
+			week.appendChild(makeNode("h3", "", "Last 7 days"));
+			var keys = [];
+			var base = new Date();
+			base.setHours(12, 0, 0, 0);
+			for (var i = 6; i >= 0; i--) {
+				var day = new Date(base.getTime());
+				day.setDate(day.getDate() - i);
+				keys.push(dayKey(day));
+			}
+			var dayMax = Math.max.apply(
+				null,
+				keys
+					.map(function (key) {
+						return byDay[key] || 0;
+					})
+					.concat([1])
+			);
+			keys.forEach(function (key) {
+				var parts = key.split("-");
+				var label = new Date(
+					Number(parts[0]),
+					Number(parts[1]) - 1,
+					Number(parts[2]),
+					12
+				).toLocaleDateString([], { weekday: "short" });
+				week.appendChild(
+					barRow(label, byDay[key] || 0, dayMax)
+				);
+			});
+			els.grid.appendChild(week);
+		} catch (err) {
+			if (state.group === target) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"Could not load stats: " +
+							(err.message || "unknown error")
+					)
+				);
+			}
+		}
+	}
+
+	function renderScenesPage() {
+		clear(els.grid);
+		els.grid.appendChild(
+			pageHero(
+				"One tap",
+				"Scenes",
+				"A scene runs a short list of already-approved buttons. Nothing arbitrary is sent from the phone.",
+				[
+					pageButton(
+						"\u2795 Make a scene",
+						"primary",
+						function () {
+							renderSceneEditor(null);
+						}
+					)
+				]
+			)
+		);
+		if (!state.scenes.length) {
+			els.grid.appendChild(
+				makeNode(
+					"div",
+					"page-card",
+					"No scenes yet. Make one above."
+				)
+			);
+			return;
+		}
+		state.scenes.forEach(function (scene) {
+			var card = makeNode("button", "scene-card");
+			card.type = "button";
+			card.setAttribute("data-scene", scene.name);
+			card.appendChild(
+				makeNode(
+					"div",
+					"scene-icon",
+					scene.icon || "\u2728"
+				)
+			);
+			card.appendChild(
+				makeNode("div", "scene-title", scene.label)
+			);
+			card.appendChild(
+				makeNode("div", "scene-note", scene.note || "")
+			);
+			card.appendChild(
+				makeNode(
+					"div",
+					"scene-steps",
+					(scene.steps || []).join(" \u2192 ")
+				)
+			);
+			card.addEventListener("click", function () {
+				runScene(scene, card);
+			});
+			els.grid.appendChild(card);
+			if (scene.custom) {
+				var row = makeNode("div", "clip-actions");
+				row.appendChild(
+					pageButton("Edit", "ghost", function () {
+						renderSceneEditor(scene);
+					})
+				);
+				row.appendChild(
+					pageButton("Delete", "danger", async function () {
+						var yes = await openDialog({
+							title: "Delete " + scene.label + "?",
+							message:
+								"Remove this scene from the Mac? This cannot be undone.",
+							ok: "Delete",
+							danger: true
+						});
+						if (!yes) {
+							return;
+						}
+						try {
+							await api("/scene/delete", {
+								method: "POST",
+								body: JSON.stringify({ name: scene.name })
+							});
+							setStatus("ok", "Scene deleted.");
+							refreshScenes();
+						} catch (err) {
+							setStatus(
+								"err",
+								err.message || "Could not delete scene."
+							);
+						}
+					})
+				);
+				els.grid.appendChild(row);
+			}
+		});
+	}
+
+	async function refreshScenes() {
+		try {
+			var data = await api("/actions");
+			state.actions = Array.isArray(data.actions)
+				? data.actions
+				: state.actions;
+			state.scenes = Array.isArray(data.scenes)
+				? data.scenes
+				: [];
+			state.role = data.role || state.role;
+			renderScenesPage();
+		} catch (err) {
+			setStatus(
+				"err",
+				err.message || "Could not refresh scenes."
+			);
+		}
+	}
+
+	function renderSceneEditor(existing) {
+		clear(els.grid);
+		els.grid.appendChild(
+			pageHero(
+				"Scene builder",
+				existing ? "Edit scene" : "Make a scene",
+				"Pick up to 8 safe buttons already on this Mac. Text, sleep, restart, shut down, empty trash, and reload are not allowed."
+			)
+		);
+		var form = makeNode("div", "page-card");
+		var fields = [
+			[
+				"Label",
+				"sceneLabel",
+				existing ? existing.label : "",
+				"e.g. Movie time"
+			],
+			[
+				"Name (letters, numbers, - or _)",
+				"sceneName",
+				existing ? existing.name : "",
+				"e.g. movie_time"
+			],
+			[
+				"Icon (emoji)",
+				"sceneIcon",
+				existing ? existing.icon : "\u2728",
+				""
+			],
+			[
+				"Note",
+				"sceneNote",
+				existing ? existing.note : "",
+				"What this scene does"
+			]
+		];
+		var inputs = {};
+		fields.forEach(function (field) {
+			var label = makeNode("label", "field");
+			label.appendChild(makeNode("span", "", field[0]));
+			var input = makeNode("input", "edit-input");
+			input.id = field[1];
+			input.type = "text";
+			input.autocomplete = "off";
+			input.placeholder = field[3];
+			input.value = field[2] || "";
+			label.appendChild(input);
+			form.appendChild(label);
+			inputs[field[1]] = input;
+		});
+		els.grid.appendChild(form);
+
+		var stepsCard = makeNode("div", "page-card");
+		stepsCard.appendChild(
+			makeNode("h3", "", "Buttons in this scene")
+		);
+		var chosen =
+			existing && Array.isArray(existing.step_names)
+				? existing.step_names.slice()
+				: [];
+		var chosenList = makeNode("div");
+		var hint = makeNode(
+			"div",
+			"bar-count",
+			chosen.length + " of 8 selected"
+		);
+		function paintChips() {
+			clear(chosenList);
+			chosen.forEach(function (name) {
+				var action = findAction(name);
+				var chip = makeNode(
+					"button",
+					"step-chip on",
+					(action ? action.icon + " " : "") +
+						(action ? action.label : name)
+				);
+				chip.type = "button";
+				chip.title = "Remove";
+				chip.addEventListener("click", function () {
+					chosen = chosen.filter(function (item) {
+						return item !== name;
+					});
+					paintChips();
+				});
+				chosenList.appendChild(chip);
+			});
+			hint.textContent = chosen.length + " of 8 selected";
+		}
+		paintChips();
+		stepsCard.appendChild(chosenList);
+		stepsCard.appendChild(hint);
+		stepsCard.appendChild(
+			makeNode("h3", "", "Available buttons")
+		);
+		var available = makeNode("div");
+		state.actions.forEach(function (action) {
+			if (
+				action.input ||
+				CUSTOM_SCENE_DENY.indexOf(action.name) >= 0
+			) {
+				return;
+			}
+			var chip = makeNode(
+				"button",
+				"step-chip",
+				action.icon + " " + action.label
+			);
+			chip.type = "button";
+			chip.addEventListener("click", function () {
+				if (chosen.indexOf(action.name) >= 0) {
+					chosen = chosen.filter(function (item) {
+						return item !== action.name;
+					});
+				} else if (chosen.length < 8) {
+					chosen.push(action.name);
+				} else {
+					setStatus(
+						"err",
+						"A scene can hold up to 8 buttons."
+					);
+					return;
+				}
+				paintChips();
+			});
+			available.appendChild(chip);
+		});
+		stepsCard.appendChild(available);
+		els.grid.appendChild(stepsCard);
+
+		var actions = makeNode("div", "clip-actions");
+		actions.appendChild(
+			pageButton(
+				"Save scene",
+				"primary",
+				async function () {
+					var label = inputs.sceneLabel.value.trim();
+					var name = inputs.sceneName.value
+						.trim()
+						.toLowerCase()
+						.replace(/[^a-z0-9_-]+/g, "_");
+					if (!label || !name || !chosen.length) {
+						setStatus(
+							"err",
+							"Add a label, a name, and at least one button."
+						);
+						return;
+					}
+					try {
+						var data = await api("/scene/save", {
+							method: "POST",
+							body: JSON.stringify({
+								name: name,
+								label: label,
+								icon: inputs.sceneIcon.value.trim(),
+								note: inputs.sceneNote.value.trim(),
+								steps: chosen
+							})
+						});
+						setStatus("ok", data.message || "Scene saved.");
+						refreshScenes();
+					} catch (err) {
+						setStatus(
+							"err",
+							err.message || "Could not save scene."
+						);
+					}
+				}
+			)
+		);
+		actions.appendChild(
+			pageButton("Cancel", "ghost", function () {
+				renderScenesPage();
+			})
+		);
+		els.grid.appendChild(actions);
+	}
+
+	async function runScene(scene, card) {
+		if (state.busy) {
+			return;
+		}
+		if (scene.confirm) {
+			var ok = await openDialog({
+				title: scene.label,
+				message:
+					scene.confirm_text ||
+					scene.note + "\n\nRun this scene on the Mac?",
+				ok: scene.confirm_ok || "Run",
+				danger: true
+			});
+			if (!ok) {
+				return;
+			}
+		}
+		state.busy = true;
+		card.classList.add("busy");
+		card.setAttribute("aria-busy", "true");
+		setStatus("busy", scene.label + "...");
+		try {
+			var data = await api(
+				"/scene/" + encodeURIComponent(scene.name),
+				{
+					method: "POST",
+					body: "{}"
+				}
+			);
+			setStatus(
+				data.ok ? "ok" : "err",
+				scene.label + " - " + (data.message || "Done")
+			);
+			if (!data.ok) {
+				var failed = (data.results || []).filter(
+					function (item) {
+						return !item.ok;
+					}
+				)[0];
+				openDialog({
+					title: scene.label,
+					message:
+						(failed && failed.message) ||
+						"The scene stopped early.",
+					ok: "OK",
+					cancel: false
+				});
+			}
+		} catch (err) {
+			if (err.status === 401) {
+				forgetToken();
+				els.tokenInput.value = "";
+				showLock(
+					"That token was not accepted. Check the Terminal on your Mac."
+				);
+				return;
+			}
+			setStatus("err", err.message || "Failed");
+			openDialog({
+				title: "Could not run " + scene.label,
+				message: err.message || "Failed",
+				ok: "OK",
+				cancel: false
+			});
+		} finally {
+			state.busy = false;
+			card.classList.remove("busy");
+			card.removeAttribute("aria-busy");
+		}
+	}
+
+	function openPlayerControls() {
+		clear(els.playerList);
+		var data = state.nowPlaying || {};
+		els.playerTrack.textContent = data.playing
+			? [
+					data.title || "Playing",
+					data.artist,
+					data.source
+				]
+					.filter(Boolean)
+					.join(" \u00b7 ")
+			: "Nothing playing right now.";
+		[
+			["play_pause", "primary"],
+			["next_track", "ghost"],
+			["previous_track", "ghost"]
+		].forEach(function (entry) {
+			var action = findAction(entry[0]);
+			if (!action) {
+				return;
+			}
+			var button = pageButton(
+				action.icon + " " + action.label,
+				entry[1],
+				function () {
+					runAction(action, this);
+				}
+			);
+			els.playerList.appendChild(button);
+		});
+		els.playerModal.hidden = false;
+	}
+
+	function closePlayerControls() {
+		els.playerModal.hidden = true;
+	}
+
+	function renderNowCard(data) {
+		var card = document.createElement("button");
+		card.type = "button";
+		card.className = "now-card";
+		card.id = "nowCard";
+		card.setAttribute("aria-label", "Open playback controls");
+		card.addEventListener("click", openPlayerControls);
+		var playing = data && data.playing;
+		card.appendChild(
+			makeNode("div", "now-art", playing ? "🎵" : "🎧")
+		);
+		card.appendChild(
+			makeNode(
+				"div",
+				"now-title",
+				playing
+					? data.title || "Playing"
+					: "Nothing playing"
+			)
+		);
+		card.appendChild(
+			makeNode(
+				"div",
+				"now-artist",
+				playing
+					? [data.artist, data.album, data.source]
+							.filter(Boolean)
+							.join(" \u00b7 ")
+					: "Open Spotify or Music on the Mac"
+			)
+		);
+		var progress = makeNode("div", "now-progress");
+		var current =
+			playing && data.duration > 0
+				? Math.min(
+						100,
+						Math.round(
+							(data.position / data.duration) * 100
+						)
+					)
+				: 0;
+		var elapsed =
+			playing && data.position
+				? Math.floor(data.position / 60) +
+					":" +
+					String(data.position % 60).padStart(2, "0")
+				: "0:00";
+		var total =
+			playing && data.duration
+				? Math.floor(data.duration / 60) +
+					":" +
+					String(data.duration % 60).padStart(2, "0")
+				: "0:00";
+		progress.appendChild(makeNode("span", "", elapsed));
+		var track = makeNode("div", "now-track");
+		var fill = makeNode("div", "now-fill");
+		fill.style.width = current + "%";
+		track.appendChild(fill);
+		progress.appendChild(track);
+		progress.appendChild(makeNode("span", "", total));
+		card.appendChild(progress);
+		return card;
+	}
+
+	var nowBusy = false;
+	async function pollNowPlaying() {
+		if (nowBusy || !state.token || els.app.hidden) {
+			return;
+		}
+		nowBusy = true;
+		try {
+			var data = await api("/now-playing");
+			state.nowPlaying = data;
+			var old = document.getElementById("nowCard");
+			if (old && old.parentNode) {
+				old.parentNode.replaceChild(
+					renderNowCard(data),
+					old
+				);
+			}
+		} catch (err) {
+			// The status strip already shows connection problems; stay quiet here.
+		} finally {
+			nowBusy = false;
+		}
+	}
+
+	async function renderSoundPage() {
+		clear(els.grid);
+		var buttons = [];
+		var volume = findAction("volume_set");
+		var nextOutput = findAction("audio_output_next");
+		if (volume) {
+			buttons.push(
+				pageButton("Set volume", "primary", function () {
+					runAction(volume, this);
+				})
+			);
+		}
+		if (nextOutput) {
+			buttons.push(
+				pageButton("Next output", "ghost", function () {
+					runAction(nextOutput, this);
+				})
+			);
+		}
+		els.grid.appendChild(
+			pageHero(
+				"Audio",
+				"Sound",
+				"Pick an output by name. SwitchAudioSource (brew install switchaudio-osx) is needed for this page.",
+				buttons
+			)
+		);
+		var target = state.group;
+		try {
+			var data = await api("/audio-outputs");
+			if (state.group !== target) {
+				return;
+			}
+			state.outputs = Array.isArray(data.outputs)
+				? data.outputs
+				: [];
+			state.currentOutput = data.current || "";
+			if (!state.outputs.length) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"No audio outputs were found. Install switchaudio-osx on the Mac, then reload this page."
+					)
+				);
+				return;
+			}
+			state.outputs.forEach(function (name) {
+				var row = makeNode(
+					"button",
+					"output-row" +
+						(name === state.currentOutput
+							? " current"
+							: ""),
+					""
+				);
+				row.type = "button";
+				row.appendChild(
+					makeNode(
+						"span",
+						"output-icon",
+						name === state.currentOutput ? "\u2713" : "\U0001f50a"
+					)
+				);
+				row.appendChild(makeNode("span", "output-name", name));
+				row.appendChild(
+					makeNode(
+						"span",
+						"output-meta",
+						name === state.currentOutput
+							? "Current output"
+							: "Tap to switch"
+					)
+				);
+				row.addEventListener("click", function () {
+					selectAudioOutput(name, row);
+				});
+				els.grid.appendChild(row);
+			});
+		} catch (err) {
+			if (state.group === target) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"Could not read audio outputs: " +
+							(err.message || "unknown error")
+					)
+				);
+			}
+		}
+	}
+
+	async function selectAudioOutput(name, row) {
+		if (state.busy) {
+			return;
+		}
+		state.busy = true;
+		row.classList.add("busy");
+		setStatus("busy", "Switching output...");
+		try {
+			var data = await api("/action/audio_output_select", {
+				method: "POST",
+				body: JSON.stringify({ text: name })
+			});
+			setStatus(
+				data.ok ? "ok" : "err",
+				data.message || "Output switch"
+			);
+			if (data.ok) {
+				state.currentOutput = name;
+				renderSoundPage();
+			} else {
+				openDialog({
+					title: "Could not switch output",
+					message: data.message || "Failed",
+					ok: "OK",
+					cancel: false
+				});
+			}
+		} catch (err) {
+			setStatus("err", err.message || "Failed");
+			openDialog({
+				title: "Could not switch output",
+				message: err.message || "Failed",
+				ok: "OK",
+				cancel: false
+			});
+		} finally {
+			state.busy = false;
+			row.classList.remove("busy");
+		}
+	}
+
+	function renderFindPage() {
+		clear(els.grid);
+		var ping = findAction("ping_mac");
+		var note = findAction("notify_mac");
+		var buttons = [];
+		if (note) {
+			buttons.push(
+				pageButton("Write a note", "ghost", function () {
+					runAction(note, this);
+				})
+			);
+		}
+		els.grid.appendChild(
+			pageHero(
+				"Locate",
+				"Find my Mac",
+				"Plays a short sound and pops a notification on the Mac. Nothing is unlocked or changed.",
+				buttons
+			)
+		);
+		if (ping) {
+			var big = makeNode(
+				"button",
+				"find-button",
+				"🔔  Ping my Mac"
+			);
+			big.type = "button";
+			big.setAttribute("aria-label", "Ping my Mac");
+			big.addEventListener("click", function () {
+				runAction(ping, big);
+			});
+			els.grid.appendChild(big);
+		} else {
+			els.grid.appendChild(
+				makeNode(
+					"div",
+					"page-card",
+					"The ping action is not available on this server."
+				)
+			);
+		}
+		var card = makeNode("div", "guide-card");
+		card.appendChild(makeNode("h3", "", "Good to know"));
+		var list = makeNode("ul");
+		[
+			"The sound repeats three times. If volume is muted, the notification still appears.",
+			"Write a note sends a short message to the Mac screen.",
+			"MacSide must still be running on the Mac and on the same Wi-Fi."
+		].forEach(function (text) {
+			list.appendChild(makeNode("li", "", text));
+		});
+		card.appendChild(list);
+		els.grid.appendChild(card);
+	}
+
+	function fmtBytes(value) {
+		if (!value || value < 0) {
+			return "Unknown";
+		}
+		if (value >= 1073741824) {
+			return (value / 1073741824).toFixed(1) + " GB";
+		}
+		return Math.round(value / 1048576) + " MB";
+	}
+
+	function fmtUptime(seconds) {
+		if (
+			seconds === null ||
+			seconds === undefined ||
+			seconds < 0
+		) {
+			return "Unknown";
+		}
+		var minutes = Math.floor(seconds / 60);
+		var days = Math.floor(minutes / 1440);
+		var hours = Math.floor((minutes % 1440) / 60);
+		if (days) {
+			return days + "d " + hours + "h";
+		}
+		var mins = minutes % 60;
+		return hours ? hours + "h " + mins + "m" : mins + "m";
+	}
+
+	function statCard(label, value, detail, percent) {
+		var card = makeNode("div", "stat-card");
+		card.appendChild(makeNode("div", "stat-label", label));
+		card.appendChild(makeNode("div", "stat-value", value));
+		if (detail) {
+			card.appendChild(
+				makeNode("div", "stat-detail", detail)
+			);
+		}
+		if (typeof percent === "number") {
+			var bar = makeNode("div", "stat-bar");
+			var fill = makeNode("div", "stat-fill");
+			fill.style.width =
+				Math.max(0, Math.min(100, percent)) + "%";
+			bar.appendChild(fill);
+			card.appendChild(bar);
+		}
+		return card;
+	}
+
+	function infoRow(label, value) {
+		var row = makeNode("div", "info-row");
+		row.appendChild(makeNode("span", "info-label", label));
+		row.appendChild(
+			makeNode("span", "info-value", value || "Unknown")
+		);
+		return row;
+	}
+
+	async function renderSystemPage() {
+		clear(els.grid);
+		els.grid.appendChild(
+			pageHero(
+				"At a glance",
+				"Mac system",
+				"Read-only numbers from this Mac. Tap Refresh for a new snapshot.",
+				[
+					pageButton("Refresh", "ghost", function () {
+						renderSystemPage();
+					})
+				]
+			)
+		);
+		var target = state.group;
+		try {
+			var info = await api("/system-info");
+			if (state.group !== target) {
+				return;
+			}
+			state.systemInfo = info;
+			var load = Array.isArray(info.cpu_load)
+				? info.cpu_load.join(" / ")
+				: "";
+			var grid = makeNode("div", "stat-grid");
+			grid.appendChild(
+				statCard(
+					"CPU",
+					(info.cpu_percent || 0) + "%",
+					(info.cpu_cores || 0) + " cores, load " + load,
+					info.cpu_percent
+				)
+			);
+			grid.appendChild(
+				statCard(
+					"Memory",
+					fmtBytes(info.memory_used),
+					"of " + fmtBytes(info.memory_total),
+					info.memory_percent
+				)
+			);
+			grid.appendChild(
+				statCard(
+					"Disk free",
+					fmtBytes(info.disk_free),
+					"of " + fmtBytes(info.disk_total),
+					info.disk_percent
+				)
+			);
+			grid.appendChild(
+				statCard(
+					"Uptime",
+					fmtUptime(info.uptime_seconds),
+					"since last boot",
+					null
+				)
+			);
+			els.grid.appendChild(grid);
+
+			var details = makeNode("div", "page-card");
+			details.appendChild(infoRow("macOS", info.macos));
+			details.appendChild(
+				infoRow("Computer", info.computer)
+			);
+			details.appendChild(
+				infoRow("LAN address", info.lan_ip)
+			);
+			details.appendChild(
+				infoRow("Audio output", info.audio_output)
+			);
+			details.appendChild(
+				infoRow(
+					"Battery",
+					typeof info.battery === "number"
+						? info.battery +
+								"%" +
+								(info.charging ? " (charging)" : "")
+						: "No battery"
+				)
+			);
+			els.grid.appendChild(details);
+		} catch (err) {
+			if (state.group === target) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"Could not read system info: " +
+							(err.message || "unknown error")
+					)
+				);
+			}
+		}
+	}
+
+	async function renderClipboardPage() {
+		clear(els.grid);
+		var buttons = [];
+		var show = findAction("clipboard_get");
+		if (show) {
+			buttons.push(
+				pageButton(
+					"Show Mac clipboard",
+					"ghost",
+					function () {
+						runAction(show, this);
+					}
+				)
+			);
+		}
+		if (state.role === "admin") {
+			buttons.push(
+				pageButton(
+					"Clear list",
+					"danger",
+					async function () {
+						var ok = await openDialog({
+							title: "Clear clip list?",
+							message:
+								"Remove every saved clip from this Mac? This cannot be undone.",
+							ok: "Clear",
+							danger: true
+						});
+						if (!ok) {
+							return;
+						}
+						try {
+							await api("/clipboard/clear", {
+								method: "POST",
+								body: "{}"
+							});
+							renderClipboardPage();
+							setStatus("ok", "Clip list cleared.");
+						} catch (err) {
+							setStatus(
+								"err",
+								err.message || "Could not clear clips."
+							);
+						}
+					}
+				)
+			);
+		}
+		els.grid.appendChild(
+			pageHero(
+				"Saved on the Mac",
+				"Clipboard list",
+				"Keep short notes here and copy them back with one tap. Stored privately on the Mac; do not save passwords or codes.",
+				buttons
+			)
+		);
+
+		var composer = makeNode("div", "page-card");
+		var textarea = makeNode("textarea", "clip-composer");
+		textarea.id = "clipComposer";
+		textarea.placeholder =
+			"Type or paste text to keep here";
+		textarea.setAttribute("aria-label", "Text to save");
+		composer.appendChild(textarea);
+		var saveButton = pageButton(
+			"Save text",
+			"primary",
+			async function () {
+				var text = textarea.value.trim();
+				if (!text) {
+					setStatus("err", "Type something first.");
+					return;
+				}
+				saveButton.disabled = true;
+				try {
+					var data = await api("/clipboard", {
+						method: "POST",
+						body: JSON.stringify({ text: text })
+					});
+					setStatus(
+						data.ok ? "ok" : "err",
+						data.message || "Clip saved."
+					);
+					textarea.value = "";
+					renderClipboardPage();
+				} catch (err) {
+					setStatus(
+						"err",
+						err.message || "Could not save clip."
+					);
+				} finally {
+					saveButton.disabled = false;
+				}
+			}
+		);
+		var composerActions = makeNode("div", "clip-actions");
+		composerActions.appendChild(saveButton);
+		composer.appendChild(composerActions);
+		els.grid.appendChild(composer);
+
+		var target = state.group;
+		try {
+			var data = await api("/clipboard");
+			if (state.group !== target) {
+				return;
+			}
+			state.clips = Array.isArray(data.clips)
+				? data.clips
+				: [];
+			if (!state.clips.length) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"No clips yet. Save some text above."
+					)
+				);
+				return;
+			}
+			state.clips.forEach(function (item) {
+				var card = makeNode("div", "page-card clip-row");
+				card.appendChild(
+					makeNode("div", "history-icon", "📋")
+				);
+				var body = makeNode("div", "clip-body");
+				body.appendChild(
+					makeNode("div", "clip-text", item.text || "")
+				);
+				body.appendChild(
+					makeNode(
+						"div",
+						"history-meta",
+						new Date((item.at || 0) * 1000).toLocaleString()
+					)
+				);
+				var actions = makeNode("div", "clip-actions");
+				actions.appendChild(
+					pageButton(
+						"Copy to Mac",
+						"primary",
+						async function () {
+							if (state.busy) {
+								return;
+							}
+							state.busy = true;
+							try {
+								var result = await api(
+									"/action/clipboard_set",
+									{
+										method: "POST",
+										body: JSON.stringify({
+											text: item.text || ""
+										})
+									}
+								);
+								setStatus(
+									result.ok ? "ok" : "err",
+									result.message || "Clipboard updated."
+								);
+							} catch (err) {
+								setStatus(
+									"err",
+									err.message || "Could not copy clip."
+								);
+							} finally {
+								state.busy = false;
+							}
+						}
+					)
+				);
+				actions.appendChild(
+					pageButton("Delete", "ghost", async function () {
+						try {
+							var result = await api("/clipboard/delete", {
+								method: "POST",
+								body: JSON.stringify({ id: item.id })
+							});
+							setStatus(
+								"ok",
+								result.message || "Clip deleted."
+							);
+							renderClipboardPage();
+						} catch (err) {
+							setStatus(
+								"err",
+								err.message || "Could not delete clip."
+							);
+						}
+					})
+				);
+				body.appendChild(actions);
+				card.appendChild(body);
+				els.grid.appendChild(card);
+			});
+		} catch (err) {
+			if (state.group === target) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"Could not load clips: " +
+							(err.message || "unknown error")
+					)
+				);
+			}
+		}
+	}
+
+	async function renderBackupPage() {
+		els.grid.appendChild(
+			pageHero(
+				"Safe copy",
+				"Backup & restore",
+				"Your buttons, scenes, clips, and scripts are saved on this Mac every time they change.",
+				[
+					pageButton("Refresh", "ghost", function () {
+						renderBackupPage();
+					})
+				]
+			)
+		);
+		var target = state.group;
+		try {
+			var data = await api("/backup");
+			if (state.group !== target) {
+				return;
+			}
+			var backup = data.backup || {};
+			var scripts = Array.isArray(backup.scripts)
+				? backup.scripts.length
+				: 0;
+			var apps =
+				backup.custom_apps &&
+				typeof backup.custom_apps === "object"
+					? Object.keys(backup.custom_apps).length
+					: 0;
+			var scenes = Array.isArray(backup.custom_scenes)
+				? backup.custom_scenes.length
+				: 0;
+			var clips = Array.isArray(backup.clips)
+				? backup.clips.length
+				: 0;
+
+			var info = makeNode("div", "page-card");
+			info.appendChild(
+				makeNode("h3", "", "Automatic backup on this Mac")
+			);
+			var saved = data.auto_at
+				? new Date(data.auto_at * 1000).toLocaleString()
+				: "Not saved yet";
+			info.appendChild(backupLine("Last saved", saved));
+			info.appendChild(
+				backupLine(
+					"Saved buttons",
+					scripts + " scripts, " + apps + " apps"
+				)
+			);
+			info.appendChild(
+				backupLine(
+					"Saved extras",
+					scenes + " scenes, " + clips + " clips"
+				)
+			);
+			var snaps = Array.isArray(data.snapshots)
+				? data.snapshots
+				: [];
+			info.appendChild(
+				backupLine(
+					"Older copies",
+					snaps.length +
+						" saved" +
+						(snaps.length === 1 ? "" : "s")
+				)
+			);
+			info.appendChild(
+				makeNode(
+					"div",
+					"bar-count",
+					"Stored privately in ~/.macside/. App updates never touch it."
+				)
+			);
+			els.grid.appendChild(info);
+
+			var tools = makeNode("div", "page-card");
+			tools.appendChild(makeNode("h3", "", "Keep a copy"));
+			var note = makeNode("div", "bar-count");
+			note.textContent =
+				"Download a file you can keep somewhere safe.";
+			tools.appendChild(note);
+			var download = makeNode("div", "clip-actions");
+			download.appendChild(
+				pageButton(
+					"Download backup",
+					"primary",
+					async function () {
+						try {
+							var fresh = await api("/backup");
+							var blob = new Blob(
+								[JSON.stringify(fresh.backup, null, 2)],
+								{
+									type: "application/json"
+								}
+							);
+							var url = URL.createObjectURL(blob);
+							var link = document.createElement("a");
+							link.href = url;
+							link.download =
+								"macside-backup-" +
+								new Date().toISOString().slice(0, 10) +
+								".json";
+							document.body.appendChild(link);
+							link.click();
+							document.body.removeChild(link);
+							URL.revokeObjectURL(url);
+							setStatus("ok", "Backup downloaded.");
+						} catch (err) {
+							setStatus(
+								"err",
+								err.message || "Could not download backup."
+							);
+						}
+					}
+				)
+			);
+			tools.appendChild(download);
+			tools.appendChild(
+				makeNode("h3", "", "Bring it back")
+			);
+			tools.appendChild(
+				makeNode(
+					"div",
+					"bar-count",
+					"Restoring replaces these lists on the Mac. Your token, approved devices, and history are not changed."
+				)
+			);
+			var restore = makeNode("div", "clip-actions");
+			if (state.role === "admin") {
+				restore.appendChild(
+					pageButton(
+						"Restore auto backup",
+						"ghost",
+						async function () {
+							await restoreBackup(
+								{ source: "auto" },
+								"Restore the automatic backup?"
+							);
+						}
+					)
+				);
+				var fileInput = makeNode("input", "hidden-file");
+				fileInput.type = "file";
+				fileInput.accept = ".json,application/json";
+				fileInput.setAttribute(
+					"aria-label",
+					"Backup file to import"
+				);
+				fileInput.addEventListener(
+					"change",
+					async function () {
+						var file =
+							fileInput.files && fileInput.files[0];
+						if (!file) {
+							return;
+						}
+						try {
+							var text = await file.text();
+							var parsed = JSON.parse(text);
+							await restoreBackup(
+								{ backup: parsed },
+								'Import "' +
+									file.name +
+									'" and replace your saved items?'
+							);
+						} catch (err) {
+							setStatus(
+								"err",
+								err.status
+									? err.message || "Could not import file."
+									: "That file is not valid JSON."
+							);
+						} finally {
+							fileInput.value = "";
+						}
+					}
+				);
+				tools.appendChild(fileInput);
+				restore.appendChild(
+					pageButton("Import file", "primary", function () {
+						fileInput.click();
+					})
+				);
+			} else {
+				restore.appendChild(
+					makeNode(
+						"div",
+						"bar-count",
+						"Use the master-token device to restore."
+					)
+				);
+			}
+			tools.appendChild(restore);
+			els.grid.appendChild(tools);
+
+			if (state.role === "admin" && snaps.length) {
+				var history = makeNode("div", "page-card");
+				history.appendChild(
+					makeNode("h3", "", "Earlier copies")
+				);
+				history.appendChild(
+					makeNode(
+						"div",
+						"bar-count",
+						"Pick the moment just before you deleted something."
+					)
+				);
+				snaps.forEach(function (snap) {
+					var row = makeNode("div", "backup-line");
+					row.appendChild(
+						makeNode(
+							"span",
+							"",
+							new Date(snap.at * 1000).toLocaleString()
+						)
+					);
+					row.appendChild(
+						pageButton("Restore", "ghost", function () {
+							restoreBackup(
+								{ source: "history", name: snap.name },
+								"Restore the copy from " +
+									new Date(
+										snap.at * 1000
+									).toLocaleString() +
+									"?"
+							);
+						})
+					);
+					history.appendChild(row);
+				});
+				els.grid.appendChild(history);
+			}
+		} catch (err) {
+			if (state.group === target) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"Could not load backup info: " +
+							(err.message || "unknown error")
+					)
+				);
+			}
+		}
+	}
+
+	function backupLine(label, value) {
+		var line = makeNode("div", "backup-line");
+		line.appendChild(makeNode("span", "", label));
+		line.appendChild(makeNode("span", "", value || "--"));
+		return line;
+	}
+
+	async function restoreBackup(payload, message) {
+		var yes = await openDialog({
+			title: "Restore backup?",
+			message:
+				message +
+				"\n\nAny changes made since that backup will be replaced.",
+			ok: "Restore",
+			danger: true
+		});
+		if (!yes) {
+			return;
+		}
+		try {
+			var data = await api("/backup/restore", {
+				method: "POST",
+				body: JSON.stringify(payload)
+			});
+			setStatus("ok", data.message || "Backup restored.");
+			await loadActions();
+		} catch (err) {
+			setStatus(
+				"err",
+				err.message || "Could not restore backup."
+			);
+		}
+	}
+
+	async function renderHistoryPage() {
+		clear(els.grid);
+		var buttons = [];
+		if (state.role === "admin") {
+			buttons.push(
+				pageButton(
+					"Clear history",
+					"danger",
+					async function () {
+						var ok = await openDialog({
+							title: "Clear history?",
+							message:
+								"Remove all recent activity from this Mac? This cannot be undone.",
+							ok: "Clear",
+							danger: true
+						});
+						if (!ok) {
+							return;
+						}
+						try {
+							await api("/activity/clear", {
+								method: "POST",
+								body: "{}"
+							});
+							renderHistoryPage();
+							setStatus("ok", "Activity history cleared.");
+						} catch (err) {
+							setStatus(
+								"err",
+								err.message || "Could not clear history."
+							);
+						}
+					}
+				)
+			);
+		}
+		els.grid.appendChild(
+			pageHero(
+				"Recent",
+				"Activity history",
+				"The last 100 button and scene runs, with the approved device name. Text you typed is never saved."
+			)
+		);
+		var target = state.group;
+		try {
+			var data = await api("/activity");
+			if (state.group !== target) {
+				return;
+			}
+			var entries = Array.isArray(data.activity)
+				? data.activity
+				: [];
+			if (!entries.length) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"Nothing here yet. Tap a button or run a scene to see it logged."
+					)
+				);
+				return;
+			}
+			entries
+				.slice()
+				.reverse()
+				.forEach(function (entry) {
+					var row = makeNode(
+						"div",
+						"history-row " + (entry.ok ? "ok" : "err")
+					);
+					row.appendChild(
+						makeNode(
+							"div",
+							"history-icon",
+							entry.ok ? "\u2713" : "!"
+						)
+					);
+					var main = makeNode("div");
+					main.appendChild(
+						makeNode(
+							"div",
+							"history-name",
+							entry.name || "Action"
+						)
+					);
+					var when = new Date(
+						(entry.at || 0) * 1000
+					).toLocaleString();
+					main.appendChild(
+						makeNode("div", "history-meta", when)
+					);
+					row.appendChild(main);
+					row.appendChild(
+						makeNode(
+							"div",
+							"history-meta",
+							entry.device || "Unknown"
+						)
+					);
+					els.grid.appendChild(row);
+				});
+		} catch (err) {
+			if (state.group === target) {
+				els.grid.appendChild(
+					makeNode(
+						"div",
+						"page-card",
+						"Could not load history: " +
+							(err.message || "unknown error")
+					)
+				);
+			}
+		}
+	}
+
+	function renderGuideInto(container) {
+		clear(container);
+		container.appendChild(
+			pageHero(
+				"Start here",
+				"MacSide guide",
+				"A plain-language checklist for setting up and using the panel.",
+				[
+					pageButton(
+						"🔔  Ping my Mac",
+						"primary",
+						function () {
+							var ping = findAction("ping_mac");
+							if (ping) {
+								runAction(ping, this);
+							}
+						}
+					)
+				]
+			)
+		);
+
+		function card(title, bodyNode) {
+			var item = makeNode("div", "guide-card");
+			item.appendChild(makeNode("h3", "", title));
+			item.appendChild(bodyNode);
+			container.appendChild(item);
+			return item;
+		}
+
+		var steps = makeNode("ol");
+		[
+			"Download MacSide.zip on the Mac and open the MacSide folder.",
+			"Double-click MacSide.app. If macOS warns, control-click it and choose Open.",
+			"A terminal opens with a web address and QR code. Keep this window open.",
+			"On the phone, scan the QR code or open the printed address.",
+			"Type a device name, tap Request access, then approve it on the Mac with the Settings button."
+		].forEach(function (text) {
+			steps.appendChild(makeNode("li", "", text));
+		});
+		card("First-time setup", steps);
+
+		var noRex = makeNode("div");
+		noRex.appendChild(
+			makeNode(
+				"p",
+				"",
+				"Rex is not required. MacSide prefers Rex when installed. Otherwise it opens the first available terminal: Ghostty, kitty, iTerm, then Terminal.app."
+			)
+		);
+		var fallback = document.createElement("details");
+		fallback.appendChild(
+			makeNode(
+				"summary",
+				"",
+				"What if the phone cannot connect?"
+			)
+		);
+		var list = makeNode("ol");
+		[
+			"Make sure the phone and Mac are on the same Wi-Fi or LAN.",
+			"Check that the terminal with MacSide is still open.",
+			"Use the exact address from that terminal. A new IP, port, or QR means rescanning.",
+			"Approve the device on the Mac, then reload the phone page.",
+			"If the Mac has a firewall, allow local network connections for the terminal app."
+		].forEach(function (text) {
+			list.appendChild(makeNode("li", "", text));
+		});
+		fallback.appendChild(list);
+		noRex.appendChild(fallback);
+		card("No Rex? Already handled", noRex);
+
+		var safety = makeNode("div");
+		safety.appendChild(
+			makeNode(
+				"p",
+				"",
+				"Only approved phones can connect. Buttons are fixed on the Mac; the phone never gets a shell. Approved phones can add scripts that run as your macOS user, so approve only devices you trust."
+			)
+		);
+		card("Safety", safety);
+
+		var tips = makeNode("div");
+		var tipList = makeNode("ol");
+		[
+			"Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.",
+			"Tap i on any tile for notes, favorites, and hiding.",
+			"Use More for Scenes, Backup, and the other panels. Settings holds rare actions, devices, apps, scripts, and themes. The Help button opens this popup.",
+			"Send note is a normal notification; Force note shows a dialog even during Do Not Disturb.",
+			"Use Settings > Arrange buttons to pin any buttons to Home. There is no pin limit.",
+			"Use Settings > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
+			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
+			"Add a shortcut: iPhone Safari Share > Add to Home Screen, or Android Chrome menu > Install app. It opens full-screen and keeps you signed in."
+		].forEach(function (text) {
+			tipList.appendChild(makeNode("li", "", text));
+		});
+		tips.appendChild(tipList);
+		card("Everyday tips", tips);
+	}
+
+	function renderQuick() {
+		clear(els.quick);
+		var items = [];
+		state.layout.pinned.forEach(function (name) {
+			for (var i = 0; i < state.actions.length; i++) {
+				if (
+					state.actions[i].name === name &&
+					!isHidden(name)
+				) {
+					items.push(state.actions[i]);
+					break;
+				}
+			}
+		});
+		els.quick.classList.toggle("minimal", state.view.minimal);
+		els.quick.hidden = !state.view.minimal || !items.length;
+		items.forEach(function (action) {
+			var button = document.createElement("button");
+			button.type = "button";
+			button.className = "quick-btn";
+			button.setAttribute("data-action", action.name);
+			button.title = action.label;
+			button.setAttribute("aria-label", action.label);
+			var icon = document.createElement("span");
+			icon.className = "ico";
+			icon.setAttribute("aria-hidden", "true");
+			icon.textContent = action.icon || "\u2022";
+			var label = document.createElement("span");
+			label.textContent =
+				QUICK_LABELS[action.name] || action.label;
+			button.appendChild(icon);
+			button.appendChild(label);
+			button.appendChild(makeInfoBadge(action));
+			button.addEventListener("click", function () {
+				runAction(action, button);
+			});
+			els.quick.appendChild(button);
+		});
+	}
+
+	function renderTabs() {
+		clear(els.tabs);
+		var visibleGroups = visibleActionGroups();
+		if (
+			visibleGroups.length &&
+			!isSpecialPage(state.group) &&
+			visibleGroups.indexOf(state.group) < 0
+		) {
+			state.group = visibleGroups[0];
+		}
+		visibleGroups.forEach(function (group) {
+			var tab = document.createElement("button");
+			tab.type = "button";
+			tab.className =
+				"tab" + (group === state.group ? " active" : "");
+			tab.textContent = group;
+			tab.style.setProperty("--accent", groupColor(group));
+			tab.setAttribute("role", "tab");
+			tab.setAttribute(
+				"aria-selected",
+				group === state.group ? "true" : "false"
+			);
+			tab.addEventListener("click", function () {
+				selectPage(group);
+			});
+			els.tabs.appendChild(tab);
+		});
+		[HOME_PAGE].forEach(function (page, index) {
+			var tab = document.createElement("button");
+			tab.type = "button";
+			tab.className =
+				"tab" + (page.id === state.group ? " active" : "");
+			tab.textContent = page.icon + " " + page.label;
+			tab.style.setProperty(
+				"--accent",
+				PALETTE[(index + 2) % PALETTE.length]
+			);
+			tab.setAttribute("role", "tab");
+			tab.setAttribute(
+				"aria-selected",
+				page.id === state.group ? "true" : "false"
+			);
+			tab.addEventListener("click", function () {
+				selectPage(page.id);
+			});
+			els.tabs.appendChild(tab);
+		});
+		scrollActiveTabIntoView();
+		renderNav();
+	}
+
+	function scrollActiveTabIntoView() {
+		var active = els.tabs.querySelector(".tab.active");
+		if (!active) {
+			return;
+		}
+		var target =
+			active.offsetLeft -
+			els.tabs.offsetLeft -
+			(els.tabs.clientWidth - active.offsetWidth) / 2;
+		var max = els.tabs.scrollWidth - els.tabs.clientWidth;
+		if (target < 0) {
+			target = 0;
+		}
+		if (target > max) {
+			target = max;
+		}
+		els.tabs.scrollLeft = target;
+	}
+
+	function setFilter(value) {
+		state.filter = value || "";
+		els.filterInput.value = state.filter;
+		renderGrid();
+		var main = document.querySelector("main");
+		if (main) {
+			main.scrollTop = 0;
+		}
+	}
+
+	function renderGrid() {
+		if (state.clockTimer) {
+			clearInterval(state.clockTimer);
+			state.clockTimer = null;
+		}
+		applyViewState();
+		clear(els.grid);
+		if (state.view.minimal) {
+			renderNav();
+			return;
+		}
+		if (isSpecialPage(state.group)) {
+			els.filterbar.hidden = true;
+			els.filterCount.hidden = true;
+			els.filterClear.hidden = true;
+			renderSpecialPage(state.group);
+			renderNav();
+			return;
+		}
+		els.filterbar.hidden = false;
+		renderNav();
+		var query = state.filter.trim().toLowerCase();
+		var actions;
+		if (query) {
+			// Search every group, including pinned buttons, but never hidden ones.
+			actions = state.actions.filter(function (action) {
+				if (
+					isHidden(action.name) ||
+					(!isGroupVisible(action.group) && !isPinned(action.name))
+				) {
+					return false;
+				}
+				var haystack = [
+					action.label,
+					action.name,
+					action.group,
+					action.note || ""
+				]
+					.join(" ")
+					.toLowerCase();
+				return haystack.indexOf(query) >= 0;
+			});
+			els.filterCount.textContent =
+				actions.length +
+				(actions.length === 1 ? " match" : " matches");
+			els.filterCount.hidden = false;
+			els.filterClear.hidden = false;
+		} else {
+			actions = state.actions.filter(function (action) {
+				return (
+					action.group === state.group &&
+					!isHidden(action.name) &&
+					!isPinned(action.name) &&
+					(state.showAll || !isMenuAction(action.name))
+				);
+			});
+			els.filterCount.hidden = true;
+			els.filterClear.hidden = true;
+		}
+		if (!query && state.group === "Media") {
+			els.grid.appendChild(renderNowCard(state.nowPlaying));
+		}
+		if (!actions.length) {
+			var empty = document.createElement("p");
+			empty.className = "empty";
+			empty.textContent = query
+				? 'No buttons match "' + state.filter.trim() + '".'
+				: "No buttons here. Open Settings for more actions, or unhide one in Arrange.";
+			els.grid.appendChild(empty);
+			return;
+		}
+		actions.forEach(function (action) {
+			var button = document.createElement("button");
+			button.type = "button";
+			button.className = "action";
+			button.style.setProperty(
+				"--accent",
+				groupColor(action.group)
+			);
+			button.setAttribute("data-action", action.name);
+
+			var icon = document.createElement("span");
+			icon.className = "ico";
+			icon.setAttribute("aria-hidden", "true");
+			icon.textContent = action.icon || "\u2022";
+
+			var label = document.createElement("span");
+			label.className = "lbl";
+			label.textContent = action.label;
+
+			button.appendChild(icon);
+			button.appendChild(label);
+			if (query) {
+				var tag = document.createElement("span");
+				tag.className = "group-tag";
+				tag.textContent = action.group;
+				button.appendChild(tag);
+			}
+			button.appendChild(makeInfoBadge(action));
+			button.addEventListener("click", function () {
+				runAction(action, button);
+			});
+			els.grid.appendChild(button);
+		});
+	}
+
+	function setStatus(kind, text) {
+		els.statusText.textContent = text;
+		els.statusText.className = "status-text " + kind;
+		els.conn.className = "dot " + kind;
+		els.conn.title = text;
+		els.statusTime.textContent =
+			new Date().toLocaleTimeString([], {
+				hour: "2-digit",
+				minute: "2-digit"
+			});
+	}
+
+	var dialogResolve = null;
+	var dialogHasInput = false;
+	var dialogUseSecret = false;
+	var dialogRange = false;
+
+	function openDialog(options) {
+		return new Promise(function (resolve) {
+			if (dialogResolve) {
+				var previous = dialogResolve;
+				dialogResolve = null;
+				previous(null);
+			}
+			dialogResolve = resolve;
+			dialogHasInput = !!options.input;
+			dialogUseSecret = !!options.input && !!options.secret;
+			dialogRange = !!options.range;
+			els.mTitle.textContent = options.title || "";
+			els.mMsg.textContent = options.message || "";
+			els.mMsg.hidden = !options.message;
+			els.mInput.hidden =
+				dialogRange || dialogUseSecret || !options.input;
+			els.mInput.value = "";
+			els.mInput.placeholder = options.placeholder || "";
+			els.mInput.rows = options.multiline ? 5 : 1;
+			els.mSecret.hidden = !dialogUseSecret;
+			els.mSecret.value = "";
+			els.mSecret.placeholder = options.placeholder || "";
+			els.mRangeWrap.hidden = !dialogRange;
+			if (dialogRange) {
+				var bounds = options.range || {};
+				var low =
+					typeof bounds.min === "number" ? bounds.min : 0;
+				var high =
+					typeof bounds.max === "number" ? bounds.max : 100;
+				var initial =
+					typeof bounds.value === "number"
+						? bounds.value
+						: low;
+				els.mRange.min = String(low);
+				els.mRange.max = String(high);
+				els.mRange.value = String(initial);
+				els.mRangeValue.textContent = String(initial);
+			}
+			els.mOutput.hidden = !options.output;
+			els.mOutput.value = options.output || "";
+			els.mCancel.hidden = options.cancel === false;
+			els.mAlt2.hidden = !options.alt2;
+			els.mAlt2.textContent =
+				options.alt2 || "Add to favorites";
+			els.mAlt.hidden = !options.alt;
+			els.mAlt.textContent =
+				options.alt || "Hide this button";
+			els.mOk.textContent = options.ok || "OK";
+			els.mOk.className =
+				"btn " + (options.danger ? "danger" : "primary");
+			els.modal.hidden = false;
+			setTimeout(function () {
+				if (dialogRange) {
+					els.mRange.focus();
+				} else if (dialogUseSecret) {
+					els.mSecret.focus();
+				} else if (options.input) {
+					els.mInput.focus();
+				} else {
+					els.mOk.focus();
+				}
+			}, 40);
+		});
+	}
+
+	function closeDialog(value) {
+		els.modal.hidden = true;
+		if (dialogUseSecret) {
+			els.mSecret.value = "";
+		}
+		var resolve = dialogResolve;
+		dialogResolve = null;
+		if (resolve) {
+			resolve(value);
+		}
+	}
+
+	function submitDialog() {
+		if (!dialogHasInput) {
+			closeDialog(true);
+			return;
+		}
+		if (dialogRange) {
+			closeDialog(els.mRange.value);
+			return;
+		}
+		var field = dialogUseSecret ? els.mSecret : els.mInput;
+		var value = field.value;
+		if (!value.trim()) {
+			field.classList.remove("shake");
+			void field.offsetWidth;
+			field.classList.add("shake");
+			field.focus();
+			return;
+		}
+		closeDialog(value);
+	}
+
+	async function hideAction(action) {
+		if (state.busy) {
+			return;
+		}
+		if (isHidden(action.name)) {
+			return;
+		}
+		state.layout.hidden.push(action.name);
+		await saveLayout(
+			action.label + " hidden. Restore it in Arrange."
+		);
+	}
+
+	async function favoriteAction(action) {
+		if (state.busy) {
+			return;
+		}
+		var index = state.layout.pinned.indexOf(action.name);
+		if (index >= 0) {
+			state.layout.pinned.splice(index, 1);
+			await saveLayout(
+				action.label + " removed from favorites."
+			);
+			return;
+		}
+		state.layout.pinned.push(action.name);
+		await saveLayout(action.label + " added to favorites.");
+	}
+
+	async function showActionInfo(action) {
+		if (state.busy) {
+			return;
+		}
+		var message =
+			action.note || "Runs this button on your Mac.";
+		var choice = await openDialog({
+			title: action.label,
+			message: message + "\n\nRun it now?",
+			ok: "Run",
+			alt2: isPinned(action.name)
+				? "\u2605 Remove from favorites"
+				: "\u2606 Add to favorites",
+			alt: "Hide this button"
+		});
+		if (choice === "alt2") {
+			await favoriteAction(action);
+			return;
+		}
+		if (choice === "alt") {
+			await hideAction(action);
+			return;
+		}
+		if (!choice) {
+			return;
+		}
+		var button =
+			els.grid.querySelector(
+				'[data-action="' + action.name + '"]'
+			) ||
+			els.quick.querySelector(
+				'[data-action="' + action.name + '"]'
+			);
+		await runAction(
+			action,
+			button || document.createElement("button")
+		);
+	}
+
+	function releaseShotImage() {
+		if (state.shotUrl) {
+			if (state.shotUrl.indexOf("blob:") === 0) {
+				URL.revokeObjectURL(state.shotUrl);
+			}
+			state.shotUrl = "";
+			els.shotImage.removeAttribute("src");
+		}
+	}
+
+	function closeScreenshotOptions() {
+		els.shotModal.hidden = true;
+		releaseShotImage();
+	}
+
+	function setShotChoicesEnabled(enabled) {
+		[
+			els.shotCopy,
+			els.shotSave,
+			els.shotPhone,
+			els.shotDelete
+		].forEach(function (button) {
+			button.disabled = !enabled;
+		});
+	}
+
+	function openScreenshotOptions() {
+		releaseShotImage();
+		setShotChoicesEnabled(true);
+		els.shotMsg.textContent =
+			"Screenshot captured. Choose what to do with it.";
+		els.shotChoices.hidden = false;
+		els.shotPhoneActions.hidden = true;
+		els.shotPhoneView.hidden = true;
+		els.shotModal.hidden = false;
+	}
+
+	async function screenshotChoice(path, fallback) {
+		try {
+			var data = await api(path, {
+				method: "POST",
+				body: "{}"
+			});
+			setStatus("ok", data.message || fallback);
+			els.shotMsg.textContent = data.message || fallback;
+			if (path === "/screenshot/delete") {
+				setShotChoicesEnabled(false);
+				els.shotPhoneView.hidden = true;
+				els.shotPhoneActions.hidden = true;
+			}
+		} catch (err) {
+			setStatus("err", err.message || fallback);
+			els.shotMsg.textContent = err.message || fallback;
+		}
+	}
+
+	async function showShotOnPhone() {
+		try {
+			if (!state.shotUrl) {
+				var response = await fetch("/screenshot/image", {
+					headers: await authHeaders(),
+					cache: "no-store"
+				});
+				if (!response.ok) {
+					var detail = await response
+						.json()
+						.catch(function () {
+							return null;
+						});
+					throw new Error(
+						(detail && detail.message) ||
+							"Could not load the screenshot."
+					);
+				}
+				var blob = await response.blob();
+				// The panel CSP allows data: images but not blob: images, so convert
+				// the authenticated fetch result into a data URL before displaying it.
+				state.shotUrl = await new Promise(function (
+					resolve,
+					reject
+				) {
+					var reader = new FileReader();
+					reader.onload = function () {
+						resolve(reader.result);
+					};
+					reader.onerror = function () {
+						reject(
+							new Error("Could not display the screenshot.")
+						);
+					};
+					reader.readAsDataURL(blob);
+				});
+			}
+			els.shotImage.src = state.shotUrl;
+			els.shotChoices.hidden = true;
+			els.shotPhoneActions.hidden = false;
+			els.shotPhoneView.hidden = false;
+		} catch (err) {
+			els.shotMsg.textContent =
+				err.message || "Could not load the screenshot.";
+		}
+	}
+
+	function bytesToBase64(bytes) {
+		var binary = "";
+		for (var i = 0; i < bytes.length; i += 8192) {
+			binary += String.fromCharCode.apply(
+				null,
+				bytes.subarray(i, Math.min(i + 8192, bytes.length))
+			);
+		}
+		return btoa(binary);
+	}
+
+	function bytesToBigInt(bytes) {
+		var hex = "";
+		for (var i = 0; i < bytes.length; i++) {
+			hex += ("0" + bytes[i].toString(16)).slice(-2);
+		}
+		return BigInt("0x" + hex);
+	}
+
+	function bigIntToBytes(value, length) {
+		var hex = value.toString(16);
+		if (hex.length % 2) {
+			hex = "0" + hex;
+		}
+		if (hex.length > length * 2) {
+			hex = hex.slice(-length * 2);
+		}
+		while (hex.length < length * 2) {
+			hex = "0" + hex;
+		}
+		var out = new Uint8Array(length);
+		for (var i = 0; i < length; i++) {
+			out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+		}
+		return out;
+	}
+
+	function modPow(base, exponent, modulus) {
+		var result = 1n;
+		base %= modulus;
+		while (exponent > 0n) {
+			if (exponent & 1n) {
+				result = (result * base) % modulus;
+			}
+			exponent >>= 1n;
+			base = (base * base) % modulus;
+		}
+		return result;
+	}
+
+	// Tiny RSA PKCS#1 v1.5 encryptor. WebCrypto's subtle API is not available on
+	// a plain-HTTP LAN page, so this uses BigInt and getRandomValues instead.
+	function encryptSecret(value) {
+		var info = state.crypto || {};
+		if (
+			typeof BigInt === "undefined" ||
+			!window.crypto ||
+			!window.crypto.getRandomValues ||
+			!info.n ||
+			!info.e
+		) {
+			throw new Error(
+				"Encryption is unavailable. Reload the panel."
+			);
+		}
+		var modulus = BigInt("0x" + info.n);
+		var exponent = BigInt("0x" + info.e);
+		var size = Math.ceil(modulus.toString(2).length / 8);
+		var message = new TextEncoder().encode(value);
+		if (message.length > size - 11) {
+			throw new Error("That value is too long to encrypt.");
+		}
+
+		var paddingLength = size - message.length - 3;
+		var padding = new Uint8Array(paddingLength);
+		var filled = 0;
+		while (filled < paddingLength) {
+			var chunk = new Uint8Array(
+				Math.min(256, paddingLength - filled)
+			);
+			window.crypto.getRandomValues(chunk);
+			for (var i = 0; i < chunk.length; i++) {
+				if (chunk[i] !== 0) {
+					padding[filled++] = chunk[i];
+				}
+			}
+		}
+
+		var encoded = new Uint8Array(size);
+		encoded[0] = 0;
+		encoded[1] = 2;
+		encoded.set(padding, 2);
+		encoded[2 + paddingLength] = 0;
+		encoded.set(message, 3 + paddingLength);
+
+		var cipher = modPow(
+			bytesToBigInt(encoded),
+			exponent,
+			modulus
+		);
+		return bytesToBase64(bigIntToBytes(cipher, size));
+	}
+
+	async function runAction(action, button) {
+		if (state.busy) {
+			return;
+		}
+
+		if (action.confirm) {
+			var message =
+				action.confirm_text ||
+				(action.note ? action.note + "\n\n" : "") +
+					"Run this on the Mac?";
+			var confirmed = await openDialog({
+				title: action.label,
+				message: message,
+				ok: action.confirm_ok || "Run",
+				danger: true
+			});
+			if (!confirmed) {
+				return;
+			}
+		}
+
+		var text = null;
+		if (action.name === "audio_output_select") {
+			text = await openOutputPicker(action);
+			if (text === null) {
+				return;
+			}
+		} else if (action.input) {
+			var value = await openDialog({
+				title: action.label,
+				message:
+					(action.input.label || "Enter text:") +
+					(action.note ? "\n\n" + action.note : ""),
+				input: true,
+				secret: !!action.input.secret,
+				multiline: !!action.input.multiline,
+				placeholder: action.input.placeholder || "",
+				range: action.input.range || null,
+				ok: "Send"
+			});
+			if (value === null) {
+				return;
+			}
+			text = value;
+		}
+
+		var body = { text: text };
+		if (
+			action.input &&
+			action.input.secret &&
+			text !== null
+		) {
+			try {
+				body.text = encryptSecret(text);
+				body.enc = state.crypto
+					? state.crypto.scheme
+					: "rsa-pkcs1-v1_5";
+			} catch (err) {
+				setStatus("err", err.message);
+				return;
+			}
+		}
+
+		state.busy = true;
+		button.classList.add("busy");
+		button.setAttribute("aria-busy", "true");
+		setStatus("busy", action.label + "...");
+
+		try {
+			var data = await api(
+				"/action/" + encodeURIComponent(action.name),
+				{
+					method: "POST",
+					body: JSON.stringify(body)
+				}
+			);
+			if (data.ok) {
+				setStatus(
+					"ok",
+					action.label + " - " + (data.message || "Done")
+				);
+				pollStatus();
+				if (action.name === "screenshot") {
+					openScreenshotOptions();
+					return;
+				}
+				if (data.output) {
+					openDialog({
+						title: action.label,
+						output: data.output,
+						ok: "Done",
+						cancel: false
+					});
+				}
+			} else {
+				setStatus(
+					"err",
+					action.label + " - " + (data.message || "Failed")
+				);
+				openDialog({
+					title: action.label,
+					message: data.message || "The action failed.",
+					ok: "OK",
+					cancel: false
+				});
+			}
+		} catch (err) {
+			if (err.status === 401) {
+				forgetToken();
+				els.tokenInput.value = "";
+				showLock(
+					"That token was not accepted. Check the Terminal on your Mac."
+				);
+				return;
+			}
+			setStatus("err", err.message || "Failed");
+			openDialog({
+				title: "Could not run " + action.label,
+				message: err.message || "Failed",
+				ok: "OK",
+				cancel: false
+			});
+		} finally {
+			state.busy = false;
+			button.classList.remove("busy");
+			button.removeAttribute("aria-busy");
+		}
+	}
+
+	// ---- Button arrangement ------------------------------------------------
+	function layoutButton(
+		text,
+		title,
+		disabled,
+		activeClass,
+		handler
+	) {
+		var button = document.createElement("button");
+		button.type = "button";
+		button.className =
+			"layout-btn" + (activeClass ? " " + activeClass : "");
+		button.textContent = text;
+		button.title = title;
+		button.setAttribute("aria-label", title);
+		if (disabled) {
+			button.disabled = true;
+		}
+		button.addEventListener("click", handler);
+		return button;
+	}
+
+	function renderLayout() {
+		clear(els.layoutList);
+		state.actions.forEach(function (action, index) {
+			var row = document.createElement("div");
+			row.className = "layout-row";
+
+			var info = document.createElement("div");
+			info.className = "layout-info";
+			var name = document.createElement("strong");
+			name.className = "layout-name";
+			name.textContent = action.icon + "  " + action.label;
+			var note = document.createElement("span");
+			note.className = "layout-note";
+			note.textContent =
+				action.group +
+				(action.note ? " \u2014 " + action.note : "");
+			info.appendChild(name);
+			info.appendChild(note);
+
+			var controls = document.createElement("div");
+			controls.className = "layout-actions";
+			controls.appendChild(
+				layoutButton(
+					"\u2191",
+					"Move " + action.label + " up",
+					index === 0,
+					"",
+					function () {
+						moveAction(action.name, -1);
+					}
+				)
+			);
+			controls.appendChild(
+				layoutButton(
+					"\u2193",
+					"Move " + action.label + " down",
+					index === state.actions.length - 1,
+					"",
+					function () {
+						moveAction(action.name, 1);
+					}
+				)
+			);
+			var pinned = isPinned(action.name);
+			controls.appendChild(
+				layoutButton(
+					pinned ? "\u2605" : "\u2606",
+					pinned
+						? "Unpin " + action.label
+						: "Pin " + action.label,
+					false,
+					pinned ? "pinned" : "",
+					function () {
+						togglePin(action.name);
+					}
+				)
+			);
+			var hidden = isHidden(action.name);
+			controls.appendChild(
+				layoutButton(
+					hidden ? "Show" : "Hide",
+					hidden
+						? "Show " + action.label
+						: "Hide " + action.label,
+					false,
+					hidden ? "is-hidden" : "",
+					function () {
+						toggleHidden(action.name);
+					}
+				)
+			);
+
+			row.appendChild(info);
+			row.appendChild(controls);
+			els.layoutList.appendChild(row);
+		});
+	}
+
+	function moveAction(name, direction) {
+		var index = -1;
+		for (var i = 0; i < state.actions.length; i++) {
+			if (state.actions[i].name === name) {
+				index = i;
+				break;
+			}
+		}
+		var target = index + direction;
+		if (
+			index < 0 ||
+			target < 0 ||
+			target >= state.actions.length
+		) {
+			return;
+		}
+		var moved = state.actions.splice(index, 1)[0];
+		state.actions.splice(target, 0, moved);
+		saveLayout();
+	}
+
+	function togglePin(name) {
+		var index = state.layout.pinned.indexOf(name);
+		if (index >= 0) {
+			state.layout.pinned.splice(index, 1);
+		} else {
+			state.layout.pinned.push(name);
+		}
+		saveLayout();
+	}
+
+	function toggleHidden(name) {
+		var index = state.layout.hidden.indexOf(name);
+		if (index >= 0) {
+			state.layout.hidden.splice(index, 1);
+		} else {
+			state.layout.hidden.push(name);
+		}
+		saveLayout();
+	}
+
+	function applyLocalLayout() {
+		renderQuick();
+		renderTabs();
+		renderGrid();
+		renderLayout();
+	}
+
+	async function saveLayout(successMessage) {
+		var payload = {
+			order: state.actions.map(function (action) {
+				return action.name;
+			}),
+			hidden: state.layout.hidden.slice(),
+			pinned: state.layout.pinned.slice()
+		};
+		applyLocalLayout();
+		try {
+			var data = await api("/layout", {
+				method: "POST",
+				body: JSON.stringify(payload)
+			});
+			if (data.layout) {
+				state.layout = {
+					order: Array.isArray(data.layout.order)
+						? data.layout.order.slice()
+						: [],
+					hidden: Array.isArray(data.layout.hidden)
+						? data.layout.hidden.slice()
+						: [],
+					pinned: Array.isArray(data.layout.pinned)
+						? data.layout.pinned.slice()
+						: []
+				};
+			}
+			setStatus("ok", successMessage || "Layout saved.");
+		} catch (err) {
+			setStatus(
+				"err",
+				err.message || "Could not save layout."
+			);
+			loadActions().then(renderLayout);
+		}
+	}
+
+	els.bottomNav.addEventListener("click", function (event) {
+		var button = event.target.closest(".nav-btn");
+		if (!button) {
+			return;
+		}
+		var section = button.getAttribute("data-nav");
+		if (section === "home") {
+			selectPage("@home");
+		} else if (section === "buttons") {
+			goToButtons();
+		} else if (section === "pages") {
+			openPages();
+		} else if (section === "guide") {
+			openGuide();
+		} else if (section === "menu") {
+			openMenu();
+		}
+	});
+	els.pagesClose.addEventListener("click", closePages);
+	els.pagesModal.addEventListener("click", function (event) {
+		if (event.target === els.pagesModal) {
+			closePages();
+		}
+	});
+	els.viewMinimal.addEventListener("click", function () {
+		setViewFlag("minimal", !state.view.minimal);
+	});
+	els.viewQuick.addEventListener("click", function () {
+		setViewFlag("quick", !state.view.quick);
+	});
+	els.viewStatus.addEventListener("click", function () {
+		setViewFlag("status", !state.view.status);
+	});
+	els.viewAll.addEventListener("click", showAllGroups);
+	els.viewClose.addEventListener("click", closeView);
+	els.viewModal.addEventListener("click", function (event) {
+		if (event.target === els.viewModal) {
+			closeView();
+		}
+	});
+	els.playerClose.addEventListener("click", closePlayerControls);
+	els.playerModal.addEventListener("click", function (event) {
+		if (event.target === els.playerModal) {
+			closePlayerControls();
+		}
+	});
+	els.outputPickerClose.addEventListener("click", function () {
+		closeOutputPicker(null);
+	});
+	els.outputPickerModal.addEventListener("click", function (event) {
+		if (event.target === els.outputPickerModal) {
+			closeOutputPicker(null);
+		}
+	});
+	els.guideClose.addEventListener("click", closeGuide);
+	els.guideModal.addEventListener("click", function (event) {
+		if (event.target === els.guideModal) {
+			closeGuide();
+		}
+	});
+	els.menuView.addEventListener("click", function () {
+		closeMenu();
+		openView();
+	});
+	els.menuClose.addEventListener("click", closeMenu);
+	els.menuModal.addEventListener("click", function (event) {
+		if (event.target === els.menuModal) {
+			closeMenu();
+		}
+	});
+	els.menuLayout.addEventListener("click", function () {
+		closeMenu();
+		renderLayout();
+		els.layoutModal.hidden = false;
+	});
+	els.menuApps.addEventListener("click", function () {
+		closeMenu();
+		openAppsManager();
+	});
+	els.menuScripts.addEventListener("click", function () {
+		closeMenu();
+		openScriptsManager();
+	});
+	els.menuTheme.addEventListener("click", function () {
+		closeMenu();
+		openThemePicker();
+	});
+	els.menuShowAll.addEventListener("click", toggleShowAll);
+	els.menuTerminal.addEventListener("click", toggleTerminalSetting);
+	els.menuReset.addEventListener("click", async function () {
+		var yes = await openDialog({
+			title: "Reset everything?",
+			message:
+				"All custom apps, scripts, scenes, clips, and your button layout" +
+				" will be removed from this Mac.\n\n" +
+				"A restore point is saved first, so you can undo this in Backup.",
+			ok: "Reset to default",
+			danger: true
+		});
+		if (!yes) {
+			return;
+		}
+		els.menuReset.disabled = true;
+		try {
+			var data = await api("/reset", { method: "POST" });
+			closeMenu();
+			await loadActions();
+			normalizeGroup();
+			renderGrid();
+			renderNav(state.group);
+			renderQuick();
+			setStatus("ok", data.message || "Reset to default.");
+		} catch (err) {
+			setStatus("err", err.message || "Could not reset MacSide.");
+		} finally {
+			els.menuReset.disabled = false;
+		}
+	});
+	els.layoutClose.addEventListener("click", function () {
+		els.layoutModal.hidden = true;
+	});
+	els.layoutModal.addEventListener(
+		"click",
+		function (event) {
+			if (event.target === els.layoutModal) {
+				els.layoutModal.hidden = true;
+			}
+		}
+	);
+	els.layoutReset.addEventListener(
+		"click",
+		async function () {
+			try {
+				await api("/layout", {
+					method: "POST",
+					body: JSON.stringify({
+						order: [],
+						hidden: [],
+						pinned: DEFAULT_PINNED.slice()
+					})
+				});
+				await loadActions();
+				renderLayout();
+				setStatus("ok", "Layout reset to default.");
+			} catch (err) {
+				setStatus(
+					"err",
+					err.message || "Could not reset layout."
+				);
+			}
+		}
+	);
+
+	els.filterInput.addEventListener("input", function () {
+		setFilter(els.filterInput.value);
+	});
+	els.filterInput.addEventListener(
+		"keydown",
+		function (event) {
+			if (event.key === "Escape") {
+				setFilter("");
+				els.filterInput.blur();
+			}
+		}
+	);
+	els.filterClear.addEventListener("click", function () {
+		setFilter("");
+		els.filterInput.focus();
+	});
+	els.themeBtn.addEventListener("click", openThemePicker);
+	els.themeClose.addEventListener("click", closeThemePicker);
+	els.themeModal.addEventListener("click", function (event) {
+		if (event.target === els.themeModal) {
+			closeThemePicker();
+		}
+	});
+	els.mRange.addEventListener("input", function () {
+		els.mRangeValue.textContent = els.mRange.value;
+	});
+
+	window.addEventListener("online", function () {
+		if (!els.app.hidden) {
+			pollStatus();
+		}
+	});
+
+	els.unlockBtn.addEventListener("click", unlock);
+	els.tokenInput.addEventListener(
+		"keydown",
+		function (event) {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				unlock();
+			}
+		}
+	);
+	els.requestBtn.addEventListener("click", requestAccess);
+	els.deviceName.addEventListener(
+		"keydown",
+		function (event) {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				requestAccess();
+			}
+		}
+	);
+
+	els.menuDevices.addEventListener("click", function () {
+		closeMenu();
+		els.devicesModal.hidden = false;
+		loadDevices();
+	});
+	els.devicesClose.addEventListener("click", function () {
+		els.devicesModal.hidden = true;
+	});
+	els.devicesRefresh.addEventListener("click", loadDevices);
+	els.devicesModal.addEventListener(
+		"click",
+		function (event) {
+			if (event.target === els.devicesModal) {
+				els.devicesModal.hidden = true;
+			}
+		}
+	);
+
+	els.appsClose.addEventListener("click", function () {
+		els.appsModal.hidden = true;
+	});
+	els.appsModal.addEventListener("click", function (event) {
+		if (event.target === els.appsModal) {
+			els.appsModal.hidden = true;
+		}
+	});
+	els.appAddBtn.addEventListener("click", addCustomApp);
+	els.appName.addEventListener("keydown", function (event) {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			addCustomApp();
+		}
+	});
+	els.appName.addEventListener(
+		"input",
+		renderAppSuggestions
+	);
+	els.appName.addEventListener(
+		"focus",
+		renderAppSuggestions
+	);
+	els.appName.addEventListener("blur", function () {
+		setTimeout(function () {
+			els.appSuggestions.hidden = true;
+		}, 150);
+	});
+
+	els.scriptsClose.addEventListener("click", function () {
+		els.scriptsModal.hidden = true;
+	});
+	els.scriptsModal.addEventListener(
+		"click",
+		function (event) {
+			if (event.target === els.scriptsModal) {
+				els.scriptsModal.hidden = true;
+			}
+		}
+	);
+	els.scriptSaveBtn.addEventListener("click", saveScript);
+	els.scriptNewBtn.addEventListener("click", function () {
+		resetScriptForm();
+		setScriptsMessage("Ready for a new script.", "");
+		els.scriptName.focus();
+	});
+	els.scriptName.addEventListener(
+		"keydown",
+		function (event) {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				els.scriptContent.focus();
+			}
+		}
+	);
+
+	els.mOk.addEventListener("click", submitDialog);
+	els.mCancel.addEventListener("click", function () {
+		closeDialog(null);
+	});
+	els.mAlt2.addEventListener("click", function () {
+		closeDialog("alt2");
+	});
+	els.mAlt.addEventListener("click", function () {
+		closeDialog("alt");
+	});
+	els.shotCopy.addEventListener("click", function () {
+		screenshotChoice(
+			"/screenshot/copy",
+			"Could not copy to the clipboard."
+		);
+	});
+	els.shotSave.addEventListener("click", function () {
+		screenshotChoice(
+			"/screenshot/save",
+			"Could not save to Downloads."
+		);
+	});
+	els.shotPhone.addEventListener("click", showShotOnPhone);
+	els.shotDelete.addEventListener("click", function () {
+		screenshotChoice(
+			"/screenshot/delete",
+			"Could not delete the screenshot."
+		);
+	});
+	els.shotBack.addEventListener("click", function () {
+		els.shotPhoneView.hidden = true;
+		els.shotPhoneActions.hidden = true;
+		els.shotChoices.hidden = false;
+	});
+	els.shotDone.addEventListener(
+		"click",
+		closeScreenshotOptions
+	);
+	els.shotClose.addEventListener(
+		"click",
+		closeScreenshotOptions
+	);
+	els.shotModal.addEventListener("click", function (event) {
+		if (event.target === els.shotModal) {
+			closeScreenshotOptions();
+		}
+	});
+	els.modal.addEventListener("click", function (event) {
+		if (event.target === els.modal) {
+			closeDialog(null);
+		}
+	});
+	document.addEventListener("keydown", function (event) {
+		if (!els.viewModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeView();
+			return;
+		}
+		if (!els.playerModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closePlayerControls();
+			return;
+		}
+		if (!els.outputPickerModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeOutputPicker(null);
+			return;
+		}
+		if (!els.guideModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeGuide();
+			return;
+		}
+		if (!els.pagesModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closePages();
+			return;
+		}
+		if (!els.menuModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeMenu();
+			return;
+		}
+		if (!els.shotModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeScreenshotOptions();
+			return;
+		}
+		if (
+			!els.devicesModal.hidden &&
+			event.key === "Escape"
+		) {
+			event.preventDefault();
+			els.devicesModal.hidden = true;
+			return;
+		}
+		if (!els.appsModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			els.appsModal.hidden = true;
+			return;
+		}
+		if (
+			!els.scriptsModal.hidden &&
+			event.key === "Escape"
+		) {
+			event.preventDefault();
+			els.scriptsModal.hidden = true;
+			return;
+		}
+		if (els.modal.hidden) {
+			return;
+		}
+		if (event.key === "Escape") {
+			event.preventDefault();
+			closeDialog(null);
+			return;
+		}
+		if (
+			event.key === "Enter" &&
+			(event.target === els.mInput ||
+				event.target === els.mSecret) &&
+			!event.target.hidden
+		) {
+			if (
+				event.metaKey ||
+				event.ctrlKey ||
+				event.target === els.mSecret ||
+				els.mInput.rows < 3
+			) {
+				event.preventDefault();
+				submitDialog();
+			}
+		}
+	});
+
+	els.topFullscreen.addEventListener("click", toggleFullscreen);
+	document.addEventListener("fullscreenchange", renderFullscreenButton);
+	renderFullscreenButton();
+
+	els.topTerminal.addEventListener("click", openTerminal);
+	els.terminalClose.addEventListener("click", closeTerminal);
+	els.terminalModal.addEventListener("click", function (event) {
+		if (event.target === els.terminalModal) {
+			closeTerminal();
+		}
+	});
+	els.terminalBlank.addEventListener("click", runBlankTerminal);
+	els.terminalRunCmd.addEventListener("click", runTerminalCommand);
+	els.terminalSaveCmd.addEventListener("click", saveTerminalCommand);
+	els.terminalCommand.addEventListener("input", updateTerminalCommandButtons);
+
+	var wakeLock = null;
+	var wakeFailed = false;
+	function requestWakeLock() {
+		if (wakeLock || wakeFailed) {
+			return;
+		}
+		try {
+			if (!navigator.wakeLock) {
+				return;
+			}
+			navigator.wakeLock
+				.request("screen")
+				.then(function (lock) {
+					wakeLock = lock;
+					lock.addEventListener("release", function () {
+						wakeLock = null;
+					});
+				})
+				.catch(function () {
+					wakeFailed = true;
+				});
+		} catch (err) {
+			wakeFailed = true;
+		}
+	}
+	window.addEventListener("pointerdown", requestWakeLock);
+	document.addEventListener(
+		"visibilitychange",
+		function () {
+			if (document.visibilityState === "visible") {
+				requestWakeLock();
+			}
+		}
+	);
+
+	/* ---- Responsive helpers (additive; no existing logic touched) ---------- */
+
+	// Rotating the phone or resizing the window changes tab widths and can even
+	// switch between the one-pane and two-pane layouts, so re-centre the active
+	// tab once the resize settles.
+	var resizeTimer = null;
+	function onViewportChange() {
+		if (resizeTimer) {
+			clearTimeout(resizeTimer);
+		}
+		resizeTimer = setTimeout(function () {
+			resizeTimer = null;
+			if (!els.app.hidden) {
+				scrollActiveTabIntoView();
+			}
+		}, 120);
+	}
+	window.addEventListener("resize", onViewportChange);
+	window.addEventListener(
+		"orientationchange",
+		onViewportChange
+	);
+
+	// On phones the on-screen keyboard can cover the field being typed in. When
+	// a dialog field gets focus, scroll it into the middle of its sheet once the
+	// keyboard has had time to appear.
+	document.addEventListener("focusin", function (event) {
+		var target = event.target;
+		if (
+			!target ||
+			!target.closest ||
+			!target.closest(".sheet")
+		) {
+			return;
+		}
+		if (!/^(INPUT|TEXTAREA)$/.test(target.tagName)) {
+			return;
+		}
+		setTimeout(function () {
+			try {
+				target.scrollIntoView({
+					block: "center",
+					behavior: "smooth"
+				});
+			} catch (err) {}
+		}, 300);
+	});
+
+	// Enable the installable "Add to Home Screen" path where supported.
+	// Browsers only allow service workers on HTTPS/localhost, so this is a
+	// no-op on a plain-HTTP LAN address; the shortcut still works there.
+	function registerServiceWorker() {
+		if (!("serviceWorker" in navigator)) {
+			return;
+		}
+		try {
+			navigator.serviceWorker
+				.register("/sw.js", { scope: "/" })
+				.catch(function () {});
+		} catch (err) {}
+	}
+	registerServiceWorker();
+
+	boot();
+})();
