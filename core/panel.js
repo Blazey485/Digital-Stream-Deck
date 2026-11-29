@@ -344,6 +344,9 @@
 			});
 
 		els.menuDevices.hidden = state.role !== "admin";
+		els.menuTerminal.textContent = state.terminal
+			? ">_\u00a0 Enabled \u2014 tap to disable"
+			: ">_\u00a0 Enable Run in Terminal";
 		els.menuShowAll.textContent = state.showAll
 			? "Hide extra buttons"
 			: "Show all buttons";
@@ -857,6 +860,7 @@
 		menuApps: $("#menuApps"),
 		menuScripts: $("#menuScripts"),
 		menuTheme: $("#menuTheme"),
+		menuTerminal: $("#menuTerminal"),
 		menuReset: $("#menuReset"),
 		menuShowAll: $("#menuShowAll"),
 		menuClose: $("#menuClose"),
@@ -1553,6 +1557,40 @@
 	}
 
 	/* ---- Run in Terminal -------------------------------------------------- */
+
+	async function toggleTerminalSetting() {
+		if (state.role !== "admin") {
+			setStatus("err", "The master token is required for this.");
+			return;
+		}
+		var turningOn = !state.terminal;
+		var message = turningOn
+			? "Enable Run in Terminal?\n\nWARNING: this lets the master token type commands that run as your macOS user. It is a remote shell and weakens MacSide's whitelist-only protection. Approved phones will also be able to run saved scripts in a visible Terminal window.\n\nKeep the master token private and use only on a trusted LAN."
+			: "Disable Run in Terminal?\n\nThe >_ button will disappear from the top bar. Saved script buttons will still work.";
+		var ok = await openDialog({
+			title: turningOn
+				? "Enable Terminal access?"
+				: "Disable Terminal access?",
+			message: message,
+			ok: turningOn ? "Enable anyway" : "Disable",
+			danger: true
+		});
+		if (!ok) {
+			return;
+		}
+		try {
+			var data = await api("/terminal/enable", {
+				method: "POST",
+				body: JSON.stringify({ enabled: turningOn })
+			});
+			await loadActions();
+			renderMenu();
+			closeMenu();
+			setStatus("ok", data.message || "Setting saved.");
+		} catch (err) {
+			setStatus("err", err.message);
+		}
+	}
 
 	var terminalBusy = false;
 
@@ -5056,6 +5094,7 @@
 		openThemePicker();
 	});
 	els.menuShowAll.addEventListener("click", toggleShowAll);
+	els.menuTerminal.addEventListener("click", toggleTerminalSetting);
 	els.menuReset.addEventListener("click", async function () {
 		var yes = await openDialog({
 			title: "Reset everything?",

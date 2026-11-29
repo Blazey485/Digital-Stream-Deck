@@ -957,6 +957,13 @@
     backdrop-filter: blur(6px);
   }
 
+  /* The confirm/input dialog can be opened while a sheet (Settings, Run in
+     Terminal, etc.) is still visible. It comes first in the markup, so give it
+     a higher layer or its buttons hide behind that sheet until it is closed. */
+  #modal {
+    z-index: 60;
+  }
+
   .sheet {
     width: 100%;
     max-width: var(--sheet-w);
@@ -2141,6 +2148,13 @@
     font-size: 12px;
     letter-spacing: .08em;
     text-transform: uppercase;
+  }
+
+  .terminal-warning {
+    margin: 10px 0 0;
+    color: var(--warn);
+    font-size: 12px;
+    line-height: 1.45;
   }
 
   .reset-all {

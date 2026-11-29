@@ -340,7 +340,12 @@ hidden unless Terminal access is enabled on the Mac.
   ordinary approved device. The command is encrypted in transit, confirmed on
   the phone, then typed into a visible Terminal window.
 
-**Off by default.** Enable with any one of:
+**Off by default.** Easiest path: on the phone open **Settings → Terminal
+access → Enable Run in Terminal** (master token required), read the warning, and
+confirm. The `>_` button appears immediately — no restart. Use the same button
+again to turn it off.
+
+You can also enable it from the Mac with any one of:
 
 ```bash
 python3 core/server.py --allow-terminal
@@ -348,8 +353,8 @@ MACSIDE_ALLOW_TERMINAL=1 zsh scripts/launch.sh
 touch .state/allow_terminal
 ```
 
-Restart MacSide after enabling, then reload the panel on the phone. The startup
-output prints `Terminal: ENABLED` when active.
+Those Mac-side methods need a restart; the startup output prints
+`Terminal: ENABLED` when active.
 
 **Warning:** typed commands are a remote shell. They defeat MacSide's
 whitelist-only guarantee for whoever holds the master token, and run as your

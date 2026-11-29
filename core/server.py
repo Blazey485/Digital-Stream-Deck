@@ -3359,6 +3359,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_custom
             and not is_scripts
             and not is_terminal
+            and not is_terminal_set
             and not is_layout
             and not is_reset
             and not is_activity
@@ -3461,6 +3462,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
         if is_scripts:
             self._handle_scripts_post(path, raw)
+            return
+
+        if is_terminal_set:
+            self._handle_terminal_setting_post(raw)
             return
 
         if is_terminal:
@@ -3806,6 +3811,56 @@ class MacSideHandler(BaseHTTPRequestHandler):
             self._custom_add(payload)
         else:
             self._custom_delete(payload)
+
+    def _handle_terminal_setting_post(self, raw):
+        if not self._require_admin():
+            return
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        enabled = payload.get("enabled")
+        if not isinstance(enabled, bool):
+            self._send_json(
+                400, {"ok": False, "message": '"enabled" must be true or false.'}
+            )
+            return
+        if TERMINAL_FLAG.is_symlink():
+            self._send_json(
+                400,
+                {
+                    "ok": False,
+                    "message": "The setting file is a symlink. Remove it on the Mac first.",
+                },
+            )
+            return
+        try:
+            if enabled:
+                TERMINAL_FLAG.touch(mode=0o600)
+            elif TERMINAL_FLAG.exists():
+                TERMINAL_FLAG.unlink()
+        except OSError as exc:
+            self._send_json(
+                500, {"ok": False, "message": "Could not save the setting: %s" % exc}
+            )
+            return
+        self.server.allow_terminal = enabled
+        self._log(
+            "%s %s Terminal access"
+            % (self._client_ip(), "enabled" if enabled else "disabled")
+        )
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "enabled": enabled,
+                "message": (
+                    "Terminal access enabled. Look for the >_ button at the top right."
+                    if enabled
+                    else "Terminal access disabled."
+                ),
+            },
+        )
 
     def _handle_terminal_post(self, raw):
         if not self.server.allow_terminal:
