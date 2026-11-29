@@ -60,8 +60,11 @@ python3 core/server.py
 
 ### One-line release download (macOS)
 
+**Copy and paste this entire line in Terminal.** It downloads, unzips, and opens
+MacSide — do not skip it by downloading the ZIP in a browser:
+
 ```bash
-curl -fL https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+curl -fL https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 ```
 
 Release ZIP keeps the phone-facing parts and docs at the top level
@@ -71,8 +74,8 @@ Release ZIP keeps the phone-facing parts and docs at the top level
 `LICENSE`).
 No Git history, no `.state/`.
 Non-technical users can open `INSTALL.txt` and double-click `MacSide.app`.
-`curl` avoids macOS quarantine; browser-downloaded ZIPs may be quarantined
-until opened once or `xattr -dr com.apple.quarantine /path/to/MacSide`.
+This `curl` command avoids macOS quarantine; browser-downloaded ZIPs may be
+quarantined until opened once or `xattr -dr com.apple.quarantine /path/to/MacSide`.
 
 ### Start
 

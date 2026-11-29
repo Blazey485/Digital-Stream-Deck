@@ -7,12 +7,21 @@ then scan the QR code on the phone. No Rex required.
 
 ## 1. Get it and install helpers
 
-Download **`MacSide.zip`** from the
-[latest release](https://github.com/Blazey485/Digital-Stream-Deck/releases/latest/download/MacSide.zip)
-and unzip it, or clone the repo. Then, on macOS:
+**Fastest: paste this whole line in Terminal on the Mac — do not skip it.** It
+downloads, unzips, and enters the folder without a browser quarantine:
 
 ```bash
-cd MacSide
+curl -fL https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
+```
+
+Or download **`MacSide.zip`** from the
+[latest release](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip)
+and unzip it, or clone the repo with
+`git clone https://github.com/Blazey485/MacSide.git`.
+
+Then, on macOS, install optional helpers:
+
+```bash
 brew bundle --file core/Brewfile
 ```
 

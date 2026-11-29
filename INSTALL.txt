@@ -1,8 +1,13 @@
 MACSIDE - EASY START (macOS)
 
-1. Download MacSide.zip and open it.
-   If macOS says the app is from an unknown developer, control-click
-   MacSide.app, choose Open, then choose Open again.
+1. Paste this entire line in Terminal on the Mac. It downloads, unzips, and
+   opens MacSide; do not skip it by downloading the ZIP in a browser:
+
+   curl -fL https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+
+   If you already have MacSide.zip, just open it instead. If macOS says the
+   app is from an unknown developer, control-click MacSide.app, choose Open,
+   then choose Open again.
 
 2. Double-click MacSide.app.
    Leave the window that opens running. That window prints the phone address
