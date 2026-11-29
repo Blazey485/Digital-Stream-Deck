@@ -7,6 +7,13 @@
 	var DEVICE_NAME_KEY = "macside.deviceName";
 	var THEME_KEY = "macside.theme";
 	var SHOW_ALL_KEY = "macside.showAll";
+	var VIEW_KEY = "macside.view";
+	var DEFAULT_VIEW = {
+		minimal: false,
+		quick: true,
+		status: true,
+		hiddenGroups: []
+	};
 	var THEMES = [
 		"standard",
 		"oled",
@@ -131,6 +138,12 @@
 		filter: "",
 		theme: "standard",
 		showAll: false,
+		view: {
+			minimal: false,
+			quick: true,
+			status: true,
+			hiddenGroups: []
+		},
 		shotUrl: "",
 		statusBusy: false,
 		busy: false,
@@ -397,7 +410,7 @@
 		clear(els.guideContent);
 		renderGuideInto(els.guideContent);
 		els.guideModal.hidden = false;
-		renderNav("menu");
+		renderNav("guide");
 	}
 
 	function closeGuide() {
@@ -437,8 +450,156 @@
 		}
 	}
 
+	function loadView() {
+		var view = {
+			minimal: false,
+			quick: true,
+			status: true,
+			hiddenGroups: DEFAULT_VIEW.hiddenGroups.slice()
+		};
+		try {
+			var raw = JSON.parse(
+				localStorage.getItem(VIEW_KEY) || "null"
+			);
+			if (raw && typeof raw === "object") {
+				view.minimal = !!raw.minimal;
+				view.quick = raw.quick !== false;
+				view.status = raw.status !== false;
+				if (Array.isArray(raw.hiddenGroups)) {
+					view.hiddenGroups = raw.hiddenGroups
+						.map(function (group) {
+							return String(group);
+						})
+						.slice(0, 50);
+				}
+			}
+		} catch (err) {}
+		return view;
+	}
+
+	function saveView() {
+		try {
+			localStorage.setItem(VIEW_KEY, JSON.stringify(state.view));
+		} catch (err) {}
+	}
+
+	function isGroupVisible(group) {
+		return state.view.hiddenGroups.indexOf(group) < 0;
+	}
+
+	function applyViewState() {
+		els.statusStrip.hidden = !state.view.status;
+		els.tabs.hidden =
+			state.view.minimal || isSpecialPage(state.group);
+		els.grid.hidden = state.view.minimal;
+		if (state.view.minimal) {
+			els.filterbar.hidden = true;
+		}
+	}
+
+	function normalizeGroup() {
+		if (
+			!isSpecialPage(state.group) &&
+			!isGroupVisible(state.group)
+		) {
+			var groups = visibleActionGroups();
+			state.group = groups[0] || "@home";
+			if (!isSpecialPage(state.group)) {
+				state.lastGroup = state.group;
+			}
+			try {
+				localStorage.setItem(GROUP_KEY, state.group);
+			} catch (err) {}
+		}
+	}
+
+	function setViewFlag(name, value) {
+		state.view[name] = !!value;
+		if (name === "minimal" && state.view.minimal) {
+			state.view.quick = true;
+			state.view.status = true;
+			state.group = "@home";
+			try {
+				localStorage.setItem(GROUP_KEY, "@home");
+			} catch (err) {}
+		}
+		saveView();
+		applyViewState();
+		renderQuick();
+		renderTabs();
+		renderGrid();
+		renderView();
+	}
+
+	function toggleGroup(group) {
+		var index = state.view.hiddenGroups.indexOf(group);
+		if (index >= 0) {
+			state.view.hiddenGroups.splice(index, 1);
+		} else {
+			state.view.hiddenGroups.push(group);
+		}
+		saveView();
+		normalizeGroup();
+		applyViewState();
+		renderQuick();
+		renderTabs();
+		renderGrid();
+		renderView();
+	}
+
+	function showAllGroups() {
+		state.view.hiddenGroups = [];
+		saveView();
+		normalizeGroup();
+		applyViewState();
+		renderQuick();
+		renderTabs();
+		renderGrid();
+		renderView();
+	}
+
+	function setToggle(button, on) {
+		button.classList.toggle("on", on);
+		button.setAttribute("aria-pressed", on ? "true" : "false");
+	}
+
+	function renderView() {
+		clear(els.viewGroups);
+		state.groups.forEach(function (group) {
+			var on = isGroupVisible(group);
+			var row = makeNode("button", "view-row" + (on ? " on" : ""), "");
+			row.type = "button";
+			row.setAttribute("aria-pressed", on ? "true" : "false");
+			row.appendChild(makeNode("span", "view-dot", ""));
+			row.appendChild(makeNode("span", "view-name", group));
+			row.appendChild(
+				makeNode("span", "view-state", on ? "Shown" : "Hidden")
+			);
+			row.addEventListener("click", function () {
+				toggleGroup(group);
+			});
+			els.viewGroups.appendChild(row);
+		});
+		setToggle(els.viewMinimal, state.view.minimal);
+		setToggle(els.viewQuick, state.view.quick);
+		setToggle(els.viewStatus, state.view.status);
+		els.viewAll.disabled = state.view.hiddenGroups.length === 0;
+	}
+
+	function openView() {
+		renderView();
+		els.viewModal.hidden = false;
+	}
+
+	function closeView() {
+		els.viewModal.hidden = true;
+	}
+
 	function visibleActionGroups() {
 		return state.groups.filter(function (group) {
+			if (!isGroupVisible(group)) {
+				return false;
+			}
 			return state.actions.some(function (action) {
 				return (
 					action.group === group &&
@@ -451,6 +612,9 @@
 	}
 
 	function goToButtons() {
+		if (state.view.minimal) {
+			setViewFlag("minimal", false);
+		}
 		var groups = visibleActionGroups();
 		var target =
 			state.lastGroup && groups.indexOf(state.lastGroup) >= 0
@@ -561,6 +725,7 @@
 		app: $("#app"),
 		lock: $("#lock"),
 		quick: $("#quick"),
+		statusStrip: $("#statusStrip"),
 		tabs: $("#tabs"),
 		grid: $("#grid"),
 		statusText: $("#statusText"),
@@ -585,6 +750,13 @@
 		deviceName: $("#deviceName"),
 		requestBtn: $("#requestBtn"),
 		bottomNav: $("#bottomNav"),
+		viewModal: $("#viewModal"),
+		viewGroups: $("#viewGroups"),
+		viewMinimal: $("#viewMinimal"),
+		viewQuick: $("#viewQuick"),
+		viewStatus: $("#viewStatus"),
+		viewAll: $("#viewAll"),
+		viewClose: $("#viewClose"),
 		playerModal: $("#playerModal"),
 		playerTrack: $("#playerTrack"),
 		playerList: $("#playerList"),
@@ -601,7 +773,7 @@
 		pagesClose: $("#pagesClose"),
 		menuModal: $("#menuModal"),
 		menuActions: $("#menuActions"),
-		menuGuide: $("#menuGuide"),
+		menuView: $("#menuView"),
 		menuDevices: $("#menuDevices"),
 		menuLayout: $("#menuLayout"),
 		menuApps: $("#menuApps"),
@@ -978,6 +1150,7 @@
 					}
 				});
 			}
+			state.view = loadView();
 			var saved = "";
 			try {
 				saved = localStorage.getItem(GROUP_KEY) || "";
@@ -990,6 +1163,7 @@
 				state.groups.indexOf(saved) >= 0
 					? saved
 					: "@home";
+			normalizeGroup();
 			if (!isSpecialPage(state.group)) {
 				state.lastGroup = state.group;
 			}
@@ -1820,45 +1994,58 @@
 			pageHero(
 				"Quick",
 				"One-tap controls",
-				"These are the same pinned buttons you arranged on the quick bar."
+				state.view.quick
+					? "These are the pinned buttons you arranged. Hide them here for a quieter Home."
+					: "Pinned buttons are hidden on this phone. Bring them back whenever you want.",
+				[
+					pageButton(
+						state.view.quick ? "Hide pinned" : "Show pinned",
+						"ghost",
+						function () {
+							setViewFlag("quick", !state.view.quick);
+						}
+					)
+				]
 			)
 		);
-		var pinned = [];
-		state.layout.pinned.forEach(function (name) {
-			var action = findAction(name);
-			if (action && !isHidden(name) && pinned.length < 6) {
-				pinned.push(action);
-			}
-		});
-		if (!pinned.length) {
-			["lock", "ping_mac", "wifi_toggle"].forEach(
-				function (name) {
-					var action = findAction(name);
-					if (action) {
-						pinned.push(action);
-					}
+		if (state.view.quick) {
+			var pinned = [];
+			state.layout.pinned.forEach(function (name) {
+				var action = findAction(name);
+				if (action && !isHidden(name) && pinned.length < 6) {
+					pinned.push(action);
 				}
-			);
-		}
-		if (pinned.length) {
-			var tiles = makeNode("div", "home-grid");
-			pinned.forEach(function (action) {
-				var tile = makeNode("button", "home-tile");
-				tile.type = "button";
-				tile.appendChild(
-					makeNode("span", "", action.icon || "\u2022")
-				);
-				tile.appendChild(
-					document.createTextNode(
-						QUICK_LABELS[action.name] || action.label
-					)
-				);
-				tile.addEventListener("click", function () {
-					runAction(action, tile);
-				});
-				tiles.appendChild(tile);
 			});
-			els.grid.appendChild(tiles);
+			if (!pinned.length) {
+				["lock", "ping_mac", "wifi_toggle"].forEach(
+					function (name) {
+						var action = findAction(name);
+						if (action) {
+							pinned.push(action);
+						}
+					}
+				);
+			}
+			if (pinned.length) {
+				var tiles = makeNode("div", "home-grid");
+				pinned.forEach(function (action) {
+					var tile = makeNode("button", "home-tile");
+					tile.type = "button";
+					tile.appendChild(
+						makeNode("span", "", action.icon || "\u2022")
+					);
+					tile.appendChild(
+						document.createTextNode(
+							QUICK_LABELS[action.name] || action.label
+						)
+					);
+					tile.addEventListener("click", function () {
+						runAction(action, tile);
+					});
+					tiles.appendChild(tile);
+				});
+				els.grid.appendChild(tiles);
+			}
 		}
 
 		var links = makeNode("div", "clip-actions");
@@ -3544,9 +3731,10 @@
 		[
 			"Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.",
 			"Tap i on any tile for notes, favorites, and hiding.",
-			"Use Pages for Scenes, Backup, and the other pages. Menu holds rare actions, devices, apps, scripts, themes, and this guide.",
+			"Use Pages for Scenes, Backup, and the other pages. Menu holds rare actions, devices, apps, scripts, and themes. The Guide button opens this popup.",
 			"Send note is a normal notification; Force note shows a dialog even during Do Not Disturb.",
 			"Use Menu > Arrange buttons to pin up to 12 buttons to the quick bar.",
+			"Use Menu > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
 			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
 			"Add the page to the phone Home Screen for a full-screen app-like layout."
 		].forEach(function (text) {
@@ -3570,7 +3758,7 @@
 				}
 			}
 		});
-		els.quick.hidden = !items.length;
+		els.quick.hidden = !state.view.minimal || !items.length;
 		items.forEach(function (action) {
 			var button = document.createElement("button");
 			button.type = "button";
@@ -3680,7 +3868,12 @@
 			clearInterval(state.clockTimer);
 			state.clockTimer = null;
 		}
+		applyViewState();
 		clear(els.grid);
+		if (state.view.minimal) {
+			renderNav();
+			return;
+		}
 		if (isSpecialPage(state.group)) {
 			els.filterbar.hidden = true;
 			els.filterCount.hidden = true;
@@ -3696,7 +3889,10 @@
 		if (query) {
 			// Search every group, including pinned buttons, but never hidden ones.
 			actions = state.actions.filter(function (action) {
-				if (isHidden(action.name)) {
+				if (
+					isHidden(action.name) ||
+					(!isGroupVisible(action.group) && !isPinned(action.name))
+				) {
 					return false;
 				}
 				var haystack = [
@@ -4503,6 +4699,8 @@
 			goToButtons();
 		} else if (section === "pages") {
 			openPages();
+		} else if (section === "guide") {
+			openGuide();
 		} else if (section === "menu") {
 			openMenu();
 		}
@@ -4511,6 +4709,22 @@
 	els.pagesModal.addEventListener("click", function (event) {
 		if (event.target === els.pagesModal) {
 			closePages();
+		}
+	});
+	els.viewMinimal.addEventListener("click", function () {
+		setViewFlag("minimal", !state.view.minimal);
+	});
+	els.viewQuick.addEventListener("click", function () {
+		setViewFlag("quick", !state.view.quick);
+	});
+	els.viewStatus.addEventListener("click", function () {
+		setViewFlag("status", !state.view.status);
+	});
+	els.viewAll.addEventListener("click", showAllGroups);
+	els.viewClose.addEventListener("click", closeView);
+	els.viewModal.addEventListener("click", function (event) {
+		if (event.target === els.viewModal) {
+			closeView();
 		}
 	});
 	els.playerClose.addEventListener("click", closePlayerControls);
@@ -4533,9 +4747,9 @@
 			closeGuide();
 		}
 	});
-	els.menuGuide.addEventListener("click", function () {
+	els.menuView.addEventListener("click", function () {
 		closeMenu();
-		openGuide();
+		openView();
 	});
 	els.menuClose.addEventListener("click", closeMenu);
 	els.menuModal.addEventListener("click", function (event) {
@@ -4771,6 +4985,11 @@
 		}
 	});
 	document.addEventListener("keydown", function (event) {
+		if (!els.viewModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeView();
+			return;
+		}
 		if (!els.playerModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closePlayerControls();

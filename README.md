@@ -141,10 +141,17 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 
 ## Using the panel
 
-- A bottom navbar keeps the phone UI simple: **Home · Buttons · Pages · Menu**.
-  Home has the clock, live status, and pinned buttons. Buttons has the action
-  group chips and filter. Pages puts **Scenes** and **Backup** first, with the
-  other pages under **More pages**. Menu holds setup tools and rare buttons.
+- A bottom navbar keeps the phone UI simple:
+  **Home · Buttons · Pages · Guide · Menu**. Home is its own full screen with the
+  clock, live status, and pinned buttons; use **Hide pinned** there or
+  **Menu → Customize view** to hide them. Buttons has the action group chips and
+  filter. Pages puts **Scenes** and **Backup** first, with the other pages under
+  **More pages**. Guide opens this help as a popup. Menu holds setup tools and
+  rare buttons.
+- **Menu → Customize view** is saved per phone. Turn on **Only pinned + status**
+  for a Home screen with just the quick buttons and live Mac status, or hide
+  individual groups such as **Apps**, **System**, and **Media**. Pinned buttons and
+  status chips each have their own toggle; **Show all groups** restores the tabs.
 - Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
   filter searches visible group/label/name/note; hidden excluded, pinned included.
 - **i** shows note, Run, favorite/unfavorite, hide. **Menu → Arrange buttons**
@@ -157,7 +164,7 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 - **Pages:** Scenes and Backup up front; Sound, Find, System, Clips, Stats, and
   History under **More pages**. Phones open Home by default.
   **Menu:** approve devices (master token), arrange, apps, scripts, theme,
-  fullscreen, **Open guide** (a popup), and **Show all buttons** (saved per phone).
+  fullscreen, **Customize view**, and **Show all buttons** (saved per phone).
   See [Extra pages](#extra-pages).
 - Confirm on Unlock, Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
   custom scripts can opt in. **Refresh scripts** lives in the menu.
@@ -241,8 +248,8 @@ the bottom **Pages** tab; the rest live under **More pages**:
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 
-The standalone guide lives in **Menu → Open guide**. It opens as a popup with
-setup, no-Rex behavior, a connection checklist, and everyday tips.
+The standalone guide lives on the bottom bar as **Guide**. It opens as a popup
+with setup, no-Rex behavior, a connection checklist, and everyday tips.
 
 `GET /actions` includes `scenes` with `step_names` and a `custom` flag.
 `GET /now-playing` powers the Media card with state, title, artist, album,

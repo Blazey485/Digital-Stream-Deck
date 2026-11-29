@@ -238,6 +238,15 @@
 					<button
 						class="nav-btn"
 						type="button"
+						data-nav="guide"
+						aria-label="Guide"
+					>
+						<span class="nav-icon" aria-hidden="true">&#10067;</span>
+						<span class="nav-label">Guide</span>
+					</button>
+					<button
+						class="nav-btn"
+						type="button"
 						data-nav="menu"
 						aria-label="Menu"
 					>
@@ -793,6 +802,72 @@
 		</div>
 
 		<div
+			id="viewModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="viewTitle"
+			>
+				<h2 id="viewTitle">Customize view</h2>
+				<p class="apps-msg">
+					Saved on this phone only. Other approved phones keep their own view.
+				</p>
+				<h3>Quick layout</h3>
+				<div class="menu-list">
+					<button
+						id="viewMinimal"
+						class="btn ghost"
+						type="button"
+						aria-pressed="false"
+					>
+						Only pinned + status
+					</button>
+					<button
+						id="viewQuick"
+						class="btn ghost"
+						type="button"
+						aria-pressed="true"
+					>
+						Show pinned on Home
+					</button>
+					<button
+						id="viewStatus"
+						class="btn ghost"
+						type="button"
+						aria-pressed="true"
+					>
+						Show status chips
+					</button>
+				</div>
+				<h3>Button groups</h3>
+				<div
+					id="viewGroups"
+					class="view-list"
+				></div>
+				<button
+					id="viewAll"
+					class="btn ghost menu-toggle"
+					type="button"
+				>
+					Show all groups
+				</button>
+				<div class="sheet-actions">
+					<button
+						id="viewClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
 			id="playerModal"
 			class="modal"
 			hidden
@@ -934,14 +1009,14 @@
 					id="menuActions"
 					class="menu-list"
 				></div>
-				<h3>Help</h3>
+				<h3>View</h3>
 				<div class="menu-list">
 					<button
-						id="menuGuide"
+						id="menuView"
 						class="btn primary"
 						type="button"
 					>
-						&#10067; Open guide
+						&#128065; Customize view
 					</button>
 				</div>
 				<h3>Manage</h3>

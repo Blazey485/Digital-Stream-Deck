@@ -85,12 +85,18 @@ Approved phones stay approved until you **Revoke** them.
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
-- The bottom bar has **Home · Buttons · Pages · Menu**. **Buttons** shows the
-  action groups and filter. **Pages** keeps Scenes and Backup up front; the other
-  pages are under **More pages**. **Menu** holds **More actions** (refresh scripts,
-  audio outputs, clipboard, power, and other rare buttons), **Manage** (devices,
-  arrange, apps, scripts, theme, fullscreen), and **Show all buttons**. The extra
-  buttons stay out of the grid until you turn that on.
+- The bottom bar has **Home · Buttons · Pages · Guide · Menu**. **Home** is a full
+  screen with status and pinned buttons, with a **Hide pinned** button on it.
+  **Buttons** shows the action groups and filter. **Pages** keeps Scenes and
+  Backup up front; the other pages are under **More pages**. **Guide** opens this
+  help as a popup. **Menu** holds **More actions** (refresh scripts,
+  audio outputs, clipboard, power, and other rare buttons), **View** (customize
+  what this phone shows), **Manage** (devices, arrange, apps, scripts, theme,
+  fullscreen), and **Show all buttons**. The extra buttons stay out of the grid
+  until you turn that on.
+- **Menu → Customize view** is per phone. Choose **Only pinned + status** to see
+  just the quick buttons and live Mac status, toggle pinned buttons or status
+  chips separately, and hide groups like **Apps**, **System**, or **Media**.
 - **Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down** and other
   destructive buttons ask for confirmation with a red button first.
 - **Send note** is a normal notification, so Do Not Disturb can hide it.
@@ -128,7 +134,7 @@ Approved phones stay approved until you **Revoke** them.
   **System** (CPU/memory/disk/uptime), **Clips** (short notes on the Mac),
   **Stats** (most-used buttons), and **History** (recent runs). Home is the
   landing page. Do not save passwords in Clips.
-- **Menu → Open guide** opens the setup guide as a popup.
+- The **Guide** button on the bottom bar opens the setup guide as a popup.
 - If you delete something by mistake, open **Backup** and tap **Restore auto
   backup**, or pick an **Earlier copy** dated just before the delete. Restoring
   replaces the current lists, so **Download backup** first if unsure. You can
