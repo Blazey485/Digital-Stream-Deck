@@ -12,4 +12,7 @@ cd "$APP_DIR" || exit 1
 # Ask for permissions in the background so the panel starts immediately.
 /bin/zsh "$APP_DIR/scripts/request-permissions.sh" &
 
-exec /usr/bin/python3 "$APP_DIR/core/server.py" "$@"
+# Install Python 3.9+ with Homebrew if it is missing, then use that Python.
+. "$APP_DIR/scripts/ensure-python.sh" || exit 1
+
+exec "${MACSIDE_PYTHON:-/usr/bin/python3}" "$APP_DIR/core/server.py" "$@"

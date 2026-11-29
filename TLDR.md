@@ -13,11 +13,12 @@ Mac — do not skip it.** It uses the
 unzips it, and enters the folder without a browser quarantine:
 
 ```bash
-curl -fL https://github.com/Blazey485/MacSide/releases/download/v1.0.13/MacSide.zip?get=macside13 -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
+curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.0.13/MacSide.zip?get=macside13' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
 ```
 
 This is pinned to `v1.0.13` because GitHub's `latest` redirect can be cached
-and give you the older PhoneSide ZIP.
+and give you the older PhoneSide ZIP. Keep the quotes around the URL: in zsh,
+an unquoted `?` is a wildcard and gives `no matches found`.
 
 Or download **`MacSide.zip`** from the
 [v1.0.13 release](https://github.com/Blazey485/MacSide/releases/download/v1.0.13/MacSide.zip?get=macside13)
@@ -40,7 +41,8 @@ Double-click **`MacSide.app`** — that's the normal launcher. MacSide is
 mainly tested with **Superlogical Rex**, but it is **not Rex-only**:
 `core/server.py` runs in any terminal. In Rex, turn on **Settings > General > Remote Control**
 once if you want the launcher to show the MacSide session and its QR code
-automatically.
+automatically. If Python 3.9+ is missing, the starter installs it with Homebrew
+(`brew install python`) before launching.
 
 `MacSide.app` is just a tiny launcher: it prefers Rex, replaces any old
 MacSide session, checks port 47829, and runs `scripts/launch.sh` (update check,

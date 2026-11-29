@@ -3,6 +3,9 @@
 # It prefers the Rex launcher app; if that is missing, it falls back to Terminal.
 cd "$(dirname "$0")" || exit 1
 
+# The server needs Python 3.9+. Install it with Homebrew if it is missing.
+. ./scripts/ensure-python.sh || exit 1
+
 if [ -d "MacSide.app" ]; then
     /usr/bin/open "MacSide.app"
 
