@@ -1131,7 +1131,8 @@ def execute_action(spec, text):
 def print_qr(url):
     qr = shutil.which("qrencode")
     if not qr:
-        print("  (Install qrencode for a scannable QR: brew install qrencode)")
+        print("  (No QR code: qrencode is missing. Open the URL above on the phone,")
+        print("   or run ./Brewfile with Homebrew to enable QR codes.)")
         return
     try:
         subprocess.run(

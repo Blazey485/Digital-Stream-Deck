@@ -51,8 +51,10 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 - `MacSide.app` launcher: `/bin/zsh`. Superlogical Rex is preferred; without
   Rex it falls back to Ghostty, kitty, iTerm, then Terminal.app. Not required if
   you run `core/server.py` or `scripts/launch.sh` yourself.
-- Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`. Run
-  `./Brewfile` to install them, or double-click `install-helpers.command`.
+- Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`. The
+  starter installs them from `Brewfile` automatically when Homebrew is present;
+  otherwise it skips them and prints the URL for manual entry. You can still run
+  `./Brewfile` or double-click `install-helpers.command` any time.
 
 ```bash
 cd MacSide

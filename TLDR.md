@@ -25,15 +25,16 @@ Or download **`MacSide.zip`** from the
 and unzip it, or clone the repo with
 `git clone https://github.com/Blazey485/MacSide.git`.
 
-Then, on macOS, install optional helpers by running the executable Brewfile
-(or double-click `install-helpers.command` in Finder):
+On macOS, the starter runs `Brewfile` for you when Homebrew is installed. It
+adds Bluetooth switching, audio-output switching, and QR codes. If Homebrew is
+missing, it skips the helpers; you can still open the printed URL, but there is
+no QR code. To install them manually, run:
 
 ```bash
 ./Brewfile
 ```
 
-This installs all optional helpers: Bluetooth switching, audio-output switching,
-and QR codes. Skip it if you do not use Homebrew; the rest still works.
+or double-click `install-helpers.command` in Finder.
 
 ## 2. Start the server
 

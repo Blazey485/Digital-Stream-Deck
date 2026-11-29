@@ -16,9 +16,10 @@ MACSIDE - EASY START (macOS)
    Leave the window that opens running. That window prints the phone address
    and QR code.
 
-   Optional: run ./Brewfile in this folder, or double-click
-   install-helpers.command, to install the Bluetooth, audio-output, and QR
-   helpers. Skip it if you do not use Homebrew; everything else still works.
+   Optional helpers (Bluetooth, audio, QR codes) install automatically from
+   Brewfile when Homebrew is present. If Homebrew is missing, they are skipped;
+   open the printed URL on the phone instead of scanning a QR code. You can
+   install them later with ./Brewfile or install-helpers.command.
    If Python 3 is missing, the starter installs it with Homebrew first.
 
 3. On the phone, join the same Wi-Fi network as the Mac.

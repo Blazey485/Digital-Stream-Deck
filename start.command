@@ -6,6 +6,9 @@ cd "$(dirname "$0")" || exit 1
 # The server needs Python 3.9+. Install it with Homebrew if it is missing.
 . ./scripts/ensure-python.sh || exit 1
 
+# Install the optional helpers from Brewfile when Homebrew is available.
+/bin/zsh ./scripts/install-helpers.sh || true
+
 if [ -d "MacSide.app" ]; then
     /usr/bin/open "MacSide.app"
 

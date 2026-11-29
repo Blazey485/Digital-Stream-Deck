@@ -15,4 +15,7 @@ cd "$APP_DIR" || exit 1
 # Install Python 3.9+ with Homebrew if it is missing, then use that Python.
 . "$APP_DIR/scripts/ensure-python.sh" || exit 1
 
+# Install the optional helpers from Brewfile when Homebrew is available.
+/bin/zsh "$APP_DIR/scripts/install-helpers.sh" || true
+
 exec "${MACSIDE_PYTHON:-/usr/bin/python3}" "$APP_DIR/core/server.py" "$@"
