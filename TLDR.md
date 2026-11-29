@@ -70,13 +70,13 @@ printed URL. Bookmark it or add it to the home screen.
 
 After the first approval, that browser saves a device secret. Reopening the
 same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
-a new phone/browser, a changed LAN IP or port, or admin access (**Menu → Approve devices**
+a new phone/browser, a changed LAN IP or port, or admin access (**Settings → Approve devices**
 for approving and revoking devices).
 
 ## 4. Approve the phone (first time)
 
 1. On the phone, type a device name and tap **Request access**.
-2. On the Mac, open the QR-code URL and tap **Menu → Approve devices**.
+2. On the Mac, open the QR-code URL and tap **Settings → Approve devices**.
 3. Tap **Approve**. The phone opens by itself.
 
 Approved phones stay approved until you **Revoke** them.
@@ -85,17 +85,18 @@ Approved phones stay approved until you **Revoke** them.
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
-- The bottom bar has **Home · Buttons · Pages · Guide · Menu**. **Home** is a full
+- The bottom bar has **Home · Actions · More · Help · Settings**. **Home** is a full
   screen with status and pinned buttons, with a **Hide pinned** button on it.
-  **Buttons** shows the action groups and filter. **Pages** keeps Scenes and
-  Backup up front; the other pages are under **More pages**. **Guide** opens this
-  help as a popup. **Menu** holds **More actions** (refresh scripts,
+  **Actions** shows the group chips and filter. **More** keeps Scenes and
+  Backup up front; the other panels are under **All panels**. **Help** opens this
+  guide as a popup. **Settings** holds **More actions** (refresh scripts,
   audio outputs, clipboard, power, and other rare buttons), **View** (customize
-  what this phone shows), **Manage** (devices, arrange, apps, scripts, theme,
-  fullscreen), and **Show all buttons**. The extra buttons stay out of the grid
-  until you turn that on.
-- **Menu → Customize view** is per phone. Choose **Only pinned + status** to see
-  full-width pinned buttons and live Mac status, using the whole screen in
+  what this phone shows), **Manage** (devices, arrange, apps, scripts, theme),
+  and **Show all buttons**. The extra buttons stay out of the grid until you turn
+  that on. The **⛶** button in the top bar toggles fullscreen; the navbar hides
+  there and the same button takes you back.
+- **Settings → Customize view** is per phone. Choose **Only pinned + status** to see
+  pinned buttons in a 3-column grid and live Mac status, using the whole screen in
   landscape. Toggle pinned buttons or status chips separately, and hide groups
   like **Apps**, **System**, or **Media**.
 - **Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down** and other
@@ -114,28 +115,32 @@ Approved phones stay approved until you **Revoke** them.
 - The token is encrypted before the phone sends it, so a Wi-Fi sniffer cannot
   reuse it; each request also has a one-time nonce.
 - Tap a button's **i** badge to run it, favorite/pin it to Home, hide it, or
-  cancel. **Menu → Arrange buttons** reorders, pins, hides, or restores
+  cancel. **Settings → Arrange buttons** reorders, pins, hides, or restores
   buttons too. Layout is shared and saved.
-- **Menu → Add or remove apps** adds installed apps as buttons. Drop `.sh` or `.py`
+- **Settings → Add or remove apps** adds installed apps as buttons. Drop `.sh` or `.py`
   files into `~/.macside/scripts` for your own script buttons; reload to pick
   them up.
-- **Menu → Manage scripts** writes, edits, and deletes `.sh`/`.py` scripts right on
+- **Settings → Manage scripts** writes, edits, and deletes `.sh`/`.py` scripts right on
   the phone, with optional label, tab, icon, note, timeout, and confirm. Any
   approved device can do this, so only approve phones you trust.
 - The filter field searches every action group, including the menu-only actions. The **◐**
   button cycles six themes: Standard, OLED, Contrast, Ocean, Sunset, Forest.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
-  They refresh immediately after an action, so Mute/unmute stays in sync.
-- In **Buttons → Media**, **Set volume** sits right after Next/Previous track.
+  A green dot next to "Mac online" lights up while the Mac is running. They
+  refresh immediately after an action, so Mute/unmute stays in sync.
+- In **Actions → Media**, **Set volume** sits right after Next/Previous track.
   Tap the now-playing card for a popup with Play/pause, Next, and Previous.
 - **Choose output** shows a button for each detected device; tap one to switch.
-- The bottom **Pages** tab keeps **Scenes** (routines built from safe buttons)
-  and **Backup** (a private copy after every change) up front. **More pages**
+- The bottom **More** tab keeps **Scenes** (routines built from safe buttons)
+  and **Backup** (a private copy after every change) up front. **All panels**
   holds **Sound** (audio outputs and volume), **Find** (ping or a short note),
   **System** (CPU/memory/disk/uptime), **Clips** (short notes on the Mac),
   **Stats** (most-used buttons), and **History** (recent runs). Home is the
   landing page. Do not save passwords in Clips.
-- The **Guide** button on the bottom bar opens the setup guide as a popup.
+- The **Help** button on the bottom bar opens the setup guide as a popup.
+- **Settings → Reset everything to default** is at the very bottom. It asks for
+  confirmation, saves a restore point, then clears custom apps, scripts, scenes,
+  clips, and your layout. Find it again in Backup.
 - If you delete something by mistake, open **Backup** and tap **Restore auto
   backup**, or pick an **Earlier copy** dated just before the delete. Restoring
   replaces the current lists, so **Download backup** first if unsure. You can

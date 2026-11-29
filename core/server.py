@@ -2327,13 +2327,24 @@ def audio_output_names():
     raw = short_output(["/bin/zsh", script, "list"], timeout=3)
     if raw is None:
         return []
-    return [line.strip() for line in raw.splitlines() if line.strip()]
+    result = []
+    for line in raw.splitlines():
+        name = line.strip()
+        if not name or name.isdigit():
+            continue
+        # SwitchAudioSource can append an index such as "Speakers (2)".
+        name = re.sub(r"\s*[\(\[]\d+[\)\]]\s*$", "", name).strip()
+        if name and name not in result:
+            result.append(name)
+    return result
 
 
 def audio_output_current_name():
     script = str(APP_DIR / "scripts" / "audio-output.sh")
     raw = short_output(["/bin/zsh", script, "current-name"], timeout=3)
-    return raw.strip() if raw else ""
+    if not raw:
+        return ""
+    return re.sub(r"\s*[\(\[]\d+[\)\]]\s*$", "", raw.strip()).strip()
 
 
 def public_action(name, spec):
@@ -2625,6 +2636,53 @@ class MacSideServer(ThreadingHTTPServer):
                 "clips": len(clean["clips"]),
             }
 
+    def reset_defaults(self):
+        """Restore factory content and layout, keeping a restore point first."""
+        with self._backup_lock:
+            # Keep the current state in the backup history before clearing it.
+            try:
+                write_auto_backup()
+            except (OSError, ValueError, TypeError):
+                pass
+
+            try:
+                for path in SCRIPT_DIR.iterdir():
+                    if path.is_file() or path.is_symlink():
+                        path.unlink()
+            except OSError:
+                pass
+            save_script_config({})
+            save_custom_apps({})
+            self.custom_apps = {}
+            with self._script_lock:
+                self.base_actions = {
+                    name: spec
+                    for name, spec in self.base_actions.items()
+                    if not name.startswith("script_")
+                }
+                self._script_sig = script_signature()
+                self.actions, self.groups = self.build_actions(self.custom_apps)
+
+            save_custom_scenes([])
+            save_clips([])
+
+            known = set(merge_custom_actions(self.base_actions, self.custom_apps))
+            layout = normalize_layout(default_layout(), known)
+            with self._layout_lock:
+                self.layout = layout
+                save_layout(layout)
+                self.actions, self.groups = self.build_actions(self.custom_apps)
+
+            try:
+                write_auto_backup()
+            except (OSError, ValueError, TypeError):
+                pass
+            return {
+                "ok": True,
+                "message": "Everything is back to the defaults.",
+                "pinned": len(layout["pinned"]),
+            }
+
     def pair_request(self, secret, name):
         """Add a pending request. Returns (status, created)."""
         with self._devices_lock:
@@ -2903,7 +2961,14 @@ class MacSideHandler(BaseHTTPRequestHandler):
         return header[7:].strip() if header[:7].lower() == "bearer " else ""
 
     def _auth_level(self):
-        """Return 'admin', 'device', or None (after sending an error)."""
+        """Return 'admin', 'device', or None (after sending an error).
+
+        The encrypted auth header has a one-time nonce, so a request may only
+        decrypt it once. Cache the result for handlers that check auth twice.
+        """
+        cached = getattr(self, "_auth_level_cached", None)
+        if cached is not None:
+            return cached
         ip = self._client_ip()
         wait = self.server.blocked_for(ip)
         if wait > 0:
@@ -2943,12 +3008,14 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if is_admin:
             self.server.clear_failures(ip)
             self._actor = "Mac admin"
+            self._auth_level_cached = "admin"
             return "admin"
 
         status = self.server.device_status(supplied)
         if status == "approved":
             self.server.clear_failures(ip)
             self._actor = self.server.device_name(supplied)
+            self._auth_level_cached = "device"
             return "device"
         if status == "pending":
             self._send_json(
@@ -3203,6 +3270,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
         is_scripts = path in ("/scripts", "/scripts/delete")
         is_layout = path == "/layout"
+        is_reset = path == "/reset"
         is_activity = path == "/activity/clear"
         is_clip = path in ("/clipboard", "/clipboard/delete")
         is_clip_clear = path == "/clipboard/clear"
@@ -3219,6 +3287,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_custom
             and not is_scripts
             and not is_layout
+            and not is_reset
             and not is_activity
             and not is_clip
             and not is_clip_clear
@@ -3273,6 +3342,12 @@ class MacSideHandler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             self._pair_admin(path, raw)
+            return
+
+        if is_reset:
+            if not self._require_admin():
+                return
+            self._send_json(200, self.server.reset_defaults())
             return
 
         if is_activity:

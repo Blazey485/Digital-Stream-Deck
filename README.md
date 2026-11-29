@@ -142,20 +142,20 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 ## Using the panel
 
 - A bottom navbar keeps the phone UI simple:
-  **Home · Buttons · Pages · Guide · Menu**. Home is its own full screen with the
+  **Home · Actions · More · Help · Settings**. Home is its own full screen with the
   clock, live status, and pinned buttons; use **Hide pinned** there or
-  **Menu → Customize view** to hide them. Buttons has the action group chips and
-  filter. Pages puts **Scenes** and **Backup** first, with the other pages under
-  **More pages**. Guide opens this help as a popup. Menu holds setup tools and
-  rare buttons.
-- **Menu → Customize view** is saved per phone. Turn on **Only pinned + status**
-  for a screen with full-width pinned buttons and live Mac status; in landscape
-  it uses the whole screen instead of the side rail. You can also hide individual
+  **Settings → Customize view** to hide them. Actions has the group chips and
+  filter. More puts **Scenes** and **Backup** first, with the other panels under
+  **All panels**. Help opens this guide as a popup. Settings holds setup tools
+  and rare actions.
+- **Settings → Customize view** is saved per phone. Turn on **Only pinned + status**
+  for a screen with a 3-column pinned grid and live Mac status; in landscape it
+  uses the whole screen instead of the side rail. You can also hide individual
   groups such as **Apps**, **System**, and **Media**. Pinned buttons and status
   chips each have their own toggle; **Show all groups** restores the tabs.
 - Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
   filter searches visible group/label/name/note; hidden excluded, pinned included.
-- **i** shows note, Run, favorite/unfavorite, hide. **Menu → Arrange buttons**
+- **i** shows note, Run, favorite/unfavorite, hide. **Settings → Arrange buttons**
   reorders, pins as many buttons as you like, hides/restores, reset default.
   Layout `.state/layout.json`, shared.
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
@@ -163,13 +163,15 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
   right away, so Mute/unmute and volume changes stay in sync. Media group adds a
   tappable now-playing card for Spotify/Music that opens playback controls.
   Browser screen wake lock when supported.
-- **Pages:** Scenes and Backup up front; Sound, Find, System, Clips, Stats, and
-  History under **More pages**. Phones open Home by default.
-  **Menu:** approve devices (master token), arrange, apps, scripts, theme,
-  fullscreen, **Customize view**, and **Show all buttons** (saved per phone).
+- **More:** Scenes and Backup up front; Sound, Find, System, Clips, Stats, and
+  History under **All panels**. Phones open Home by default.
+  **Settings:** approve devices (master token), arrange, apps, scripts, theme,
+  **Customize view**, and **Show all buttons** (saved per phone).
+  The **⛶** button in the top bar toggles fullscreen and hides the bottom navbar;
+  tap it again to return to normal.
   See [Extra pages](#extra-pages).
 - Confirm on Unlock, Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
-  custom scripts can opt in. **Refresh scripts** lives in the menu.
+  custom scripts can opt in. **Refresh scripts** lives in Settings.
 
 Default pinned on fresh installs: **Lock, Wi-Fi, Bluetooth, Sleep** (favorite
 more in **i** or Arrange; saved layouts keep your choices).
@@ -178,7 +180,7 @@ more in **i** or Arrange; saved layouts keep your choices).
 
 Shipped `ACTIONS`: **41 buttons**. Restart server after editing `core/server.py`;
 reload page. Internal names in `GET /actions`. Buttons marked **(menu)** are
-available from **Menu → More actions** and hidden from the button grid by default.
+available from **Settings → More actions** and hidden from the grid by default.
 
 - **Apps (5):** VSCodium, Spotify, Discord, Firefox, Terminal (first installed
   Rex/kitty/Ghostty/iTerm/Terminal; no new session).
@@ -213,10 +215,10 @@ running afterward. **Empty trash** permanent. Actions run as your macOS user.
 ### Extra pages
 
 Home is the landing page. **Scenes** and **Backup** are the two front pages in
-the bottom **Pages** tab; the rest live under **More pages**:
+the bottom **More** tab; the rest live under **All panels**:
 
-- **Home:** clock, live status cards, up to six pinned buttons, and one-tap links
-  to Scenes, System, and Ping.
+- **Home:** clock, live status cards, as many pinned buttons as you like, and
+  one-tap links to Scenes, System, and Ping.
 - **Scenes:** whitelisted mini-routines defined in `core/server.py`, plus scenes
   built on the phone. A scene may only call existing actions and never accepts
   commands from the phone. Built in: Movie time, Focus mode, Presenting,
@@ -247,10 +249,13 @@ the bottom **Pages** tab; the rest live under **More pages**:
   the Mac; **Import file** brings one back. The master token is required to
   restore. Tokens, approved devices, and activity history are never backed up
   or changed.
+- **Settings → Reset everything to default** is a confirmed, admin-only button at
+  the bottom of the Settings popup. It saves a restore point first, then clears
+  custom apps, scripts, scenes, clips, and the saved layout. Undo it from Backup.
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
 
-The standalone guide lives on the bottom bar as **Guide**. It opens as a popup
+The standalone guide lives on the bottom bar as **Help**. It opens as a popup
 with setup, no-Rex behavior, a connection checklist, and everyday tips.
 
 `GET /actions` includes `scenes` with `step_names` and a `custom` flag.
@@ -402,6 +407,7 @@ assets are fixed files only; no arbitrary file server.
 | `GET/POST` | `/scripts` | list / save script + metadata |
 | `POST` | `/scripts/delete` | remove script + metadata |
 | `POST` | `/layout` | `order`, `hidden`, `pinned` |
+| `POST` | `/reset` | **admin** back up, then clear custom content and reset layout |
 | `GET` | `/devices` | **admin** pending+approved |
 | `POST` | `/pair/approve`, `/pair/deny`, `/pair/revoke` | **admin** `{secret}` (+`name?`) |
 | `GET` | `/screenshot/image` | staged PNG |

@@ -28,7 +28,8 @@ Press Ctrl+C in the terminal window that MacSide opened, or close that
 window. The phone page will then show Offline.
 
 MORE HELP
-Open the Guide button in the phone panel's bottom bar, or read README.md and
-TLDR.md in this folder. To show only pinned buttons and Mac status, use Menu >
+Open the Help button in the phone panel's bottom bar, or read README.md and
+TLDR.md in this folder. To show only pinned buttons and Mac status, use Settings >
 Customize view > Only pinned + status. The setting is saved on that phone.
-Home also has a Hide pinned button for a quieter full-screen Home.
+The pinned buttons fill a 3-column grid, and the top-bar fullscreen button hides
+the navbar. Home also has a Hide pinned button for a quieter full-screen Home.

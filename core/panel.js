@@ -219,10 +219,19 @@
 		renderMenu();
 	}
 
-	function fullscreenLabel() {
-		return document.fullscreenElement
-			? "\u2922 Exit fullscreen"
-			: "\u26f6 Fullscreen";
+	function renderFullscreenButton() {
+		els.topFullscreen.hidden =
+			!document.documentElement.requestFullscreen;
+		els.topFullscreen.textContent = document.fullscreenElement
+			? "\u2922"
+			: "\u26f6";
+		els.topFullscreen.title = document.fullscreenElement
+			? "Exit fullscreen"
+			: "Fullscreen";
+		els.topFullscreen.setAttribute(
+			"aria-label",
+			els.topFullscreen.title
+		);
 	}
 
 	function toggleFullscreen() {
@@ -265,12 +274,6 @@
 			});
 
 		els.menuDevices.hidden = state.role !== "admin";
-		els.menuFullscreen.hidden =
-			!document.documentElement.requestFullscreen;
-		els.menuFullscreen.textContent = fullscreenLabel();
-		els.menuFullscreen.title = document.fullscreenElement
-			? "Exit fullscreen"
-			: "Fullscreen";
 		els.menuShowAll.textContent = state.showAll
 			? "Hide extra buttons"
 			: "Show all buttons";
@@ -744,6 +747,7 @@
 		filterbar: $("#filterbar"),
 		themeBtn: $("#themeBtn"),
 		conn: $("#conn"),
+		topFullscreen: $("#topFullscreen"),
 		lockError: $("#lockError"),
 		tokenInput: $("#tokenInput"),
 		unlockBtn: $("#unlockBtn"),
@@ -779,7 +783,7 @@
 		menuApps: $("#menuApps"),
 		menuScripts: $("#menuScripts"),
 		menuTheme: $("#menuTheme"),
-		menuFullscreen: $("#menuFullscreen"),
+		menuReset: $("#menuReset"),
 		menuShowAll: $("#menuShowAll"),
 		menuClose: $("#menuClose"),
 		devicesModal: $("#devicesModal"),
@@ -2762,12 +2766,20 @@
 						(name === state.currentOutput
 							? " current"
 							: ""),
-					name
+					""
 				);
 				row.type = "button";
 				row.appendChild(
 					makeNode(
-						"div",
+						"span",
+						"output-icon",
+						name === state.currentOutput ? "\u2713" : "\U0001f50a"
+					)
+				);
+				row.appendChild(makeNode("span", "output-name", name));
+				row.appendChild(
+					makeNode(
+						"span",
 						"output-meta",
 						name === state.currentOutput
 							? "Current output"
@@ -3680,7 +3692,7 @@
 			"Double-click MacSide.app. If macOS warns, control-click it and choose Open.",
 			"A terminal opens with a web address and QR code. Keep this window open.",
 			"On the phone, scan the QR code or open the printed address.",
-			"Type a device name, tap Request access, then approve it on the Mac with the Menu button."
+			"Type a device name, tap Request access, then approve it on the Mac with the Settings button."
 		].forEach(function (text) {
 			steps.appendChild(makeNode("li", "", text));
 		});
@@ -3731,10 +3743,10 @@
 		[
 			"Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.",
 			"Tap i on any tile for notes, favorites, and hiding.",
-			"Use Pages for Scenes, Backup, and the other pages. Menu holds rare actions, devices, apps, scripts, and themes. The Guide button opens this popup.",
+			"Use More for Scenes, Backup, and the other panels. Settings holds rare actions, devices, apps, scripts, and themes. The Help button opens this popup.",
 			"Send note is a normal notification; Force note shows a dialog even during Do Not Disturb.",
-			"Use Menu > Arrange buttons to pin any buttons to Home. There is no pin limit.",
-			"Use Menu > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
+			"Use Settings > Arrange buttons to pin any buttons to Home. There is no pin limit.",
+			"Use Settings > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
 			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
 			"Add the page to the phone Home Screen for a full-screen app-like layout."
 		].forEach(function (text) {
@@ -3931,7 +3943,7 @@
 			empty.className = "empty";
 			empty.textContent = query
 				? 'No buttons match "' + state.filter.trim() + '".'
-				: "No buttons here. Open Menu for more actions, or unhide one in Arrange.";
+				: "No buttons here. Open Settings for more actions, or unhide one in Arrange.";
 			els.grid.appendChild(empty);
 			return;
 		}
@@ -4761,6 +4773,35 @@
 		cycleTheme();
 	});
 	els.menuShowAll.addEventListener("click", toggleShowAll);
+	els.menuReset.addEventListener("click", async function () {
+		var yes = await openDialog({
+			title: "Reset everything?",
+			message:
+				"All custom apps, scripts, scenes, clips, and your button layout" +
+				" will be removed from this Mac.\n\n" +
+				"A restore point is saved first, so you can undo this in Backup.",
+			ok: "Reset to default",
+			danger: true
+		});
+		if (!yes) {
+			return;
+		}
+		els.menuReset.disabled = true;
+		try {
+			var data = await api("/reset", { method: "POST" });
+			closeMenu();
+			await loadActions();
+			normalizeGroup();
+			renderGrid();
+			renderNav(state.group);
+			renderQuick();
+			setStatus("ok", data.message || "Reset to default.");
+		} catch (err) {
+			setStatus("err", err.message || "Could not reset MacSide.");
+		} finally {
+			els.menuReset.disabled = false;
+		}
+	});
 	els.layoutClose.addEventListener("click", function () {
 		els.layoutModal.hidden = true;
 	});
@@ -5053,23 +5094,9 @@
 		}
 	});
 
-	els.menuFullscreen.addEventListener("click", function () {
-		closeMenu();
-		toggleFullscreen();
-	});
-	document.addEventListener(
-		"fullscreenchange",
-		function () {
-			els.menuFullscreen.textContent = fullscreenLabel();
-			els.menuFullscreen.title = document.fullscreenElement
-				? "Exit fullscreen"
-				: "Fullscreen";
-			els.menuFullscreen.setAttribute(
-				"aria-label",
-				els.menuFullscreen.title
-			);
-		}
-	);
+	els.topFullscreen.addEventListener("click", toggleFullscreen);
+	document.addEventListener("fullscreenchange", renderFullscreenButton);
+	renderFullscreenButton();
 
 	var wakeLock = null;
 	var wakeFailed = false;

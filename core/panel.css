@@ -428,6 +428,25 @@
     border-color: var(--line-strong);
   }
 
+  #chipReach .chip-icon {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--line-strong);
+    font-size: 0;
+    line-height: 0;
+  }
+
+  #chipReach.on .chip-icon {
+    background: var(--ok);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--ok) 22%, transparent);
+  }
+
+  #chipReach.off .chip-icon {
+    background: var(--err);
+  }
+
   /* ==========================================================================
      Tabs and filter
      ========================================================================== */
@@ -517,6 +536,12 @@
     background: var(--accent);
     border-color: var(--accent);
     box-shadow: 0 6px 18px -8px var(--accent);
+  }
+
+  /* The top-bar button toggles fullscreen, so the navbar is not needed there. */
+  html:fullscreen .bottom-nav,
+  html:-webkit-full-screen .bottom-nav {
+    display: none;
   }
 
   .filterbar {
@@ -2014,6 +2039,29 @@
     font-size: 12px;
   }
 
+  .reset-zone {
+    margin: 16px 0 4px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .reset-zone h3 {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .reset-all {
+    width: 100%;
+    min-height: 58px;
+    font-size: 15px;
+    font-weight: 750;
+    text-align: center;
+    touch-action: manipulation;
+  }
+
   .menu-toggle {
     width: 100%;
     margin-top: 12px;
@@ -2461,13 +2509,13 @@
     }
   }
 
-  /* Minimal view: every pinned button spans the full screen width. */
+  /* Minimal view: pinned buttons use a roomy 3-column grid. */
   .quick.minimal {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     align-content: start;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     padding-bottom: 14px;
   }

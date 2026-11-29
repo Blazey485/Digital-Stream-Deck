@@ -66,6 +66,16 @@
 							title="Connection status"
 						></span>
 					</div>
+					<button
+						id="topFullscreen"
+						class="icon-btn"
+						type="button"
+						title="Fullscreen"
+						aria-label="Fullscreen"
+						hidden
+					>
+						&#9974;
+					</button>
 				</header>
 				<div
 					id="quick"
@@ -221,37 +231,37 @@
 						class="nav-btn"
 						type="button"
 						data-nav="buttons"
-						aria-label="Buttons"
+						aria-label="Actions"
 					>
 						<span class="nav-icon" aria-hidden="true">&#9638;</span>
-						<span class="nav-label">Buttons</span>
+						<span class="nav-label">Actions</span>
 					</button>
 					<button
 						class="nav-btn"
 						type="button"
 						data-nav="pages"
-						aria-label="Pages"
+						aria-label="More"
 					>
 						<span class="nav-icon" aria-hidden="true">&#9671;</span>
-						<span class="nav-label">Pages</span>
+						<span class="nav-label">More</span>
 					</button>
 					<button
 						class="nav-btn"
 						type="button"
 						data-nav="guide"
-						aria-label="Guide"
+						aria-label="Help"
 					>
 						<span class="nav-icon" aria-hidden="true">&#10067;</span>
-						<span class="nav-label">Guide</span>
+						<span class="nav-label">Help</span>
 					</button>
 					<button
 						class="nav-btn"
 						type="button"
 						data-nav="menu"
-						aria-label="Menu"
+						aria-label="Settings"
 					>
-						<span class="nav-icon" aria-hidden="true">&#8943;</span>
-						<span class="nav-label">Menu</span>
+						<span class="nav-icon" aria-hidden="true">&#9881;</span>
+						<span class="nav-label">Settings</span>
 					</button>
 				</nav>
 			</div>
@@ -938,7 +948,7 @@
 				aria-modal="true"
 				aria-labelledby="pagesTitle"
 			>
-				<h2 id="pagesTitle">Pages</h2>
+				<h2 id="pagesTitle">More</h2>
 				<p class="apps-msg">
 					Scenes and Backup stay up front. Everything else is one tap away.
 				</p>
@@ -946,7 +956,7 @@
 					id="pagesQuick"
 					class="page-picks"
 				></div>
-				<h3>More pages</h3>
+				<h3>All panels</h3>
 				<div
 					id="pagesMore"
 					class="menu-list"
@@ -999,7 +1009,7 @@
 				aria-modal="true"
 				aria-labelledby="menuTitle"
 			>
-				<h2 id="menuTitle">Menu</h2>
+				<h2 id="menuTitle">Settings</h2>
 				<p class="apps-msg">
 					Rare buttons and setup tools live here instead of cluttering
 					the button grid.
@@ -1057,13 +1067,6 @@
 					>
 						&#9680; Change theme
 					</button>
-					<button
-						id="menuFullscreen"
-						class="btn ghost"
-						type="button"
-					>
-						&#9974; Fullscreen
-					</button>
 				</div>
 				<button
 					id="menuShowAll"
@@ -1072,6 +1075,16 @@
 				>
 					Show all buttons
 				</button>
+				<div class="reset-zone">
+					<h3>Reset</h3>
+					<button
+						id="menuReset"
+						class="btn danger reset-all"
+						type="button"
+					>
+						&#9888; Reset everything to default
+					</button>
+				</div>
 				<div class="sheet-actions">
 					<button
 						id="menuClose"
