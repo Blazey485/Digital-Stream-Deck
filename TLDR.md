@@ -118,12 +118,15 @@ Approved phones stay approved until you **Revoke** them.
 - The filter field searches every action group, including the menu-only actions. The **◐**
   button cycles six themes: Standard, OLED, Contrast, Ocean, Sunset, Forest.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
+  They refresh immediately after an action, so Mute/unmute stays in sync.
+- **Choose output** shows a button for each detected device; tap one to switch.
 - The bottom **Pages** tab keeps **Scenes** (routines built from safe buttons)
   and **Backup** (a private copy after every change) up front. **More pages**
   holds **Sound** (audio outputs and volume), **Find** (ping or a short note),
   **System** (CPU/memory/disk/uptime), **Clips** (short notes on the Mac),
-  **Stats** (most-used buttons), **History** (recent runs), and **Guide** (setup
-  help). Home is the landing page. Do not save passwords in Clips.
+  **Stats** (most-used buttons), and **History** (recent runs). Home is the
+  landing page. Do not save passwords in Clips.
+- **Menu → Open guide** opens the setup guide as a popup.
 - If you delete something by mistake, open **Backup** and tap **Restore auto
   backup**, or pick an **Earlier copy** dated just before the delete. Restoring
   replaces the current lists, so **Download backup** first if unsure. You can

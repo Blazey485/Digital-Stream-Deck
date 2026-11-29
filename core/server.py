@@ -498,8 +498,8 @@ ACTIONS = {
         "icon": "\U0001f5a3\ufe0f",
         "cmd": ["/bin/zsh", "{app}/scripts/audio-output.sh", "set"],
         "input": {
-            "label": "Exact output name",
-            "placeholder": "Copy from the Sound page or Audio output list",
+            "label": "Choose an output",
+            "placeholder": "Select an output from the list",
             "target": "arg",
         },
         "done": "Switched audio output.",
@@ -786,7 +786,7 @@ ACTION_NOTES = {
     "audio_output_next": "Cycles to the next audio output: speakers, headphones, AirPlay, or virtual devices. Needs SwitchAudioSource.",
     "audio_output_current": "Shows the current audio output and every available output device.",
     "audio_output_list": "Lists audio outputs by name. Use a name with Choose output. Needs SwitchAudioSource.",
-    "audio_output_select": "Switches to the exact output name typed on the phone. Copy a name from the Sound page or Output list. Needs SwitchAudioSource.",
+    "audio_output_select": "Shows a button for each audio output and switches to the one you tap. Needs SwitchAudioSource.",
     "clipboard_get": "Shows the current Mac clipboard text. Clipboards often hold passwords or codes; anyone with panel access can read this.",
     "clipboard_set": "Replaces the Mac clipboard with text from the phone. The previous clipboard contents are lost.",
     "volume_mute": "Toggles output mute on or off without changing the volume level.",
@@ -2158,6 +2158,13 @@ def system_status():
     return dict(data)
 
 
+def invalidate_status_cache():
+    """Make the next /status call read the Mac again instead of cached data."""
+    with _status_lock:
+        _status_cache["at"] = 0.0
+        _status_cache["data"] = None
+
+
 _NOW_TTL = 5.0
 _now_cache = {"at": 0.0, "data": None}
 _now_lock = threading.Lock()
@@ -3411,6 +3418,8 @@ class MacSideHandler(BaseHTTPRequestHandler):
                     return
 
         result = execute_action(spec, text)
+        if result["ok"]:
+            invalidate_status_cache()
         self._log(
             "%s POST %s -> %s (%d ms)"
             % (

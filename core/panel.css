@@ -1545,6 +1545,7 @@
   }
 
   .output-row {
+    width: 100%;
     cursor: pointer;
     touch-action: manipulation;
     text-align: left;
@@ -1936,6 +1937,14 @@
     text-align: left;
     font-size: 15px;
     font-weight: 700;
+  }
+
+  .output-picker {
+    margin-top: 8px;
+  }
+
+  .output-picker .page-card {
+    margin-top: 8px;
   }
 
   .menu-toggle {

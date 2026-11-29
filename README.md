@@ -150,12 +150,14 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 - **i** shows note, Run, favorite/unfavorite, hide. **Menu → Arrange buttons**
   reorders, pins up to 12, hides/restores, reset default. Layout `.state/layout.json`, shared.
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
-  2.5s server cache. Media group adds a now-playing card for Spotify/Music.
-  Browser screen wake lock requested when supported.
-- **Pages:** Scenes and Backup up front; Sound, Find, System, Clips, Stats,
-  History, and Guide under **More pages**. Phones open Home by default.
+  2.5s server cache. A successful action clears the cache and refreshes the chips
+  right away, so Mute/unmute and volume changes stay in sync. Media group adds a
+  now-playing card for Spotify/Music. Browser screen wake lock when supported.
+- **Pages:** Scenes and Backup up front; Sound, Find, System, Clips, Stats, and
+  History under **More pages**. Phones open Home by default.
   **Menu:** approve devices (master token), arrange, apps, scripts, theme,
-  fullscreen, and **Show all buttons** (saved per phone). See [Extra pages](#extra-pages).
+  fullscreen, **Open guide** (a popup), and **Show all buttons** (saved per phone).
+  See [Extra pages](#extra-pages).
 - Confirm on Unlock, Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
   custom scripts can opt in. **Refresh scripts** lives in the menu.
 
@@ -180,7 +182,8 @@ available from **Menu → More actions** and hidden from the button grid by defa
   No direct Desktop-N switching.
 - **Media (11):** Play/pause, Next, Previous, Next output (menu), Current output
   (menu), Output list (menu), Choose output (menu), Mute/unmute, Volume up/down,
-  Set volume. Spotify/Music/iTunes else media keys; audio output needs
+  Set volume. **Choose output** opens a button for each detected device; no name
+  typing. Spotify/Music/iTunes else media keys; audio output needs
   `switchaudio-osx`; volume ±10% or exact 0–100 via slider.
 - **Clipboard (2):** Read clipboard and Send to clipboard (both menu). Clipboard
   may contain secrets; Send to clipboard replaces it. No shell interpretation.
@@ -235,8 +238,9 @@ the bottom **Pages** tab; the rest live under **More pages**:
   or changed.
 - **History:** last 100 button/scene runs with device name, time, and success.
   Text you typed is never stored. Master token can clear it.
-- **Guide:** plain-language setup, no-Rex behavior, connection checklist, and
-  everyday tips. Open it from **Pages → More pages** whenever you need it.
+
+The standalone guide lives in **Menu → Open guide**. It opens as a popup with
+setup, no-Rex behavior, a connection checklist, and everyday tips.
 
 `GET /actions` includes `scenes` with `step_names` and a `custom` flag.
 `GET /now-playing` powers the Media card with state, title, artist, album,

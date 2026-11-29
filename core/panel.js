@@ -59,8 +59,7 @@
 		{ id: "@clipboard", label: "Clips", icon: "📋" },
 		{ id: "@stats", label: "Stats", icon: "📊" },
 		{ id: "@backup", label: "Backup", icon: "💾" },
-		{ id: "@history", label: "History", icon: "🕒" },
-		{ id: "@guide", label: "Guide", icon: "\u2753" }
+		{ id: "@history", label: "History", icon: "🕒" }
 	];
 	var SPECIAL_PAGES = [HOME_PAGE].concat(MENU_PAGES);
 	var MENU_ACTIONS = [
@@ -134,7 +133,8 @@
 		showAll: false,
 		shotUrl: "",
 		statusBusy: false,
-		busy: false
+		busy: false,
+		outputPickerResolve: null
 	};
 
 	function $(selector) {
@@ -311,6 +311,97 @@
 
 	function closePages() {
 		els.pagesModal.hidden = true;
+		renderNav();
+	}
+
+	function openOutputPicker(action) {
+		return new Promise(function (resolve) {
+			state.outputPickerResolve = resolve;
+			clear(els.outputPickerList);
+			els.outputPickerModal.hidden = false;
+			els.outputPickerList.appendChild(
+				makeNode("div", "page-card", "Loading audio outputs...")
+			);
+			api("/audio-outputs")
+				.then(function (data) {
+					clear(els.outputPickerList);
+					var outputs = Array.isArray(data.outputs)
+						? data.outputs
+						: [];
+					if (!outputs.length) {
+						els.outputPickerList.appendChild(
+							makeNode(
+								"div",
+								"page-card",
+								"No audio outputs were found. Install switchaudio-osx on the Mac, then reload this page."
+							)
+						);
+						return;
+					}
+					var current = data.current || "";
+					outputs.forEach(function (name) {
+						var row = makeNode(
+							"button",
+							"output-row" +
+								(name === current ? " current" : ""),
+							""
+						);
+						row.type = "button";
+						row.appendChild(
+							makeNode(
+								"span",
+								"output-icon",
+								name === current ? "\u2713" : "\U0001f50a"
+							)
+						);
+						row.appendChild(
+							makeNode("span", "output-name", name)
+						);
+						row.appendChild(
+							makeNode(
+								"span",
+								"output-meta",
+								name === current ? "Current" : "Switch"
+							)
+						);
+						row.addEventListener("click", function () {
+							closeOutputPicker(name);
+						});
+						els.outputPickerList.appendChild(row);
+					});
+				})
+				.catch(function (err) {
+					clear(els.outputPickerList);
+					els.outputPickerList.appendChild(
+						makeNode(
+							"div",
+							"page-card",
+							"Could not read audio outputs: " +
+								(err.message || "unknown error")
+						)
+					);
+				});
+		});
+	}
+
+	function closeOutputPicker(value) {
+		els.outputPickerModal.hidden = true;
+		var resolve = state.outputPickerResolve;
+		state.outputPickerResolve = null;
+		if (resolve) {
+			resolve(value === undefined ? null : value);
+		}
+	}
+
+	function openGuide() {
+		clear(els.guideContent);
+		renderGuideInto(els.guideContent);
+		els.guideModal.hidden = false;
+		renderNav("menu");
+	}
+
+	function closeGuide() {
+		els.guideModal.hidden = true;
 		renderNav();
 	}
 
@@ -494,12 +585,19 @@
 		deviceName: $("#deviceName"),
 		requestBtn: $("#requestBtn"),
 		bottomNav: $("#bottomNav"),
+		outputPickerModal: $("#outputPickerModal"),
+		outputPickerList: $("#outputPickerList"),
+		outputPickerClose: $("#outputPickerClose"),
+		guideModal: $("#guideModal"),
+		guideContent: $("#guideContent"),
+		guideClose: $("#guideClose"),
 		pagesModal: $("#pagesModal"),
 		pagesQuick: $("#pagesQuick"),
 		pagesMore: $("#pagesMore"),
 		pagesClose: $("#pagesClose"),
 		menuModal: $("#menuModal"),
 		menuActions: $("#menuActions"),
+		menuGuide: $("#menuGuide"),
 		menuDevices: $("#menuDevices"),
 		menuLayout: $("#menuLayout"),
 		menuApps: $("#menuApps"),
@@ -1630,8 +1728,6 @@
 			renderBackupPage();
 		} else if (id === "@history") {
 			renderHistoryPage();
-		} else if (id === "@guide") {
-			renderGuidePage();
 		}
 	}
 
@@ -2437,8 +2533,6 @@
 					name
 				);
 				row.type = "button";
-				row.style.textAlign = "left";
-				row.style.width = "100%";
 				row.appendChild(
 					makeNode(
 						"div",
@@ -3318,9 +3412,9 @@
 		}
 	}
 
-	function renderGuidePage() {
-		clear(els.grid);
-		els.grid.appendChild(
+	function renderGuideInto(container) {
+		clear(container);
+		container.appendChild(
 			pageHero(
 				"Start here",
 				"MacSide guide",
@@ -3344,7 +3438,7 @@
 			var item = makeNode("div", "guide-card");
 			item.appendChild(makeNode("h3", "", title));
 			item.appendChild(bodyNode);
-			els.grid.appendChild(item);
+			container.appendChild(item);
 			return item;
 		}
 
@@ -3354,7 +3448,7 @@
 			"Double-click MacSide.app. If macOS warns, control-click it and choose Open.",
 			"A terminal opens with a web address and QR code. Keep this window open.",
 			"On the phone, scan the QR code or open the printed address.",
-			"Type a device name, tap Request access, then approve it on the Mac with the ... menu."
+			"Type a device name, tap Request access, then approve it on the Mac with the Menu button."
 		].forEach(function (text) {
 			steps.appendChild(makeNode("li", "", text));
 		});
@@ -3405,9 +3499,9 @@
 		[
 			"Use the big buttons at the top for Lock, Wi-Fi, Bluetooth, and Sleep.",
 			"Tap i on any tile for notes, favorites, and hiding.",
-			"Open the ... menu for extra pages, rare actions, devices, apps, scripts, and themes.",
+			"Use Pages for Scenes, Backup, and the other pages. Menu holds rare actions, devices, apps, scripts, themes, and this guide.",
 			"Send note is a normal notification; Force note shows a dialog even during Do Not Disturb.",
-			"Use ... > Arrange buttons to pin up to 12 buttons to the quick bar.",
+			"Use Menu > Arrange buttons to pin up to 12 buttons to the quick bar.",
 			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
 			"Add the page to the phone Home Screen for a full-screen app-like layout."
 		].forEach(function (text) {
@@ -4052,7 +4146,12 @@
 		}
 
 		var text = null;
-		if (action.input) {
+		if (action.name === "audio_output_select") {
+			text = await openOutputPicker(action);
+			if (text === null) {
+				return;
+			}
+		} else if (action.input) {
 			var value = await openDialog({
 				title: action.label,
 				message:
@@ -4106,6 +4205,7 @@
 					"ok",
 					action.label + " - " + (data.message || "Done")
 				);
+				pollStatus();
 				if (action.name === "screenshot") {
 					openScreenshotOptions();
 					return;
@@ -4368,6 +4468,24 @@
 			closePages();
 		}
 	});
+	els.outputPickerClose.addEventListener("click", function () {
+		closeOutputPicker(null);
+	});
+	els.outputPickerModal.addEventListener("click", function (event) {
+		if (event.target === els.outputPickerModal) {
+			closeOutputPicker(null);
+		}
+	});
+	els.guideClose.addEventListener("click", closeGuide);
+	els.guideModal.addEventListener("click", function (event) {
+		if (event.target === els.guideModal) {
+			closeGuide();
+		}
+	});
+	els.menuGuide.addEventListener("click", function () {
+		closeMenu();
+		openGuide();
+	});
 	els.menuClose.addEventListener("click", closeMenu);
 	els.menuModal.addEventListener("click", function (event) {
 		if (event.target === els.menuModal) {
@@ -4602,6 +4720,16 @@
 		}
 	});
 	document.addEventListener("keydown", function (event) {
+		if (!els.outputPickerModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeOutputPicker(null);
+			return;
+		}
+		if (!els.guideModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeGuide();
+			return;
+		}
 		if (!els.pagesModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closePages();
