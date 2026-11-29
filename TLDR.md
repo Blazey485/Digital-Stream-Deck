@@ -119,6 +119,8 @@ Approved phones stay approved until you **Revoke** them.
   button cycles six themes: Standard, OLED, Contrast, Ocean, Sunset, Forest.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
   They refresh immediately after an action, so Mute/unmute stays in sync.
+- In **Buttons → Media**, **Set volume** sits right after Next/Previous track.
+  Tap the now-playing card for a popup with Play/pause, Next, and Previous.
 - **Choose output** shows a button for each detected device; tap one to switch.
 - The bottom **Pages** tab keeps **Scenes** (routines built from safe buttons)
   and **Backup** (a private copy after every change) up front. **More pages**

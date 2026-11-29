@@ -152,7 +152,8 @@ Startup prints URL, token, bind, counts, QR, firewall notes. Never commit
 - Live chips: online/offline, volume, mute, battery/charging; 3s UI poll,
   2.5s server cache. A successful action clears the cache and refreshes the chips
   right away, so Mute/unmute and volume changes stay in sync. Media group adds a
-  now-playing card for Spotify/Music. Browser screen wake lock when supported.
+  tappable now-playing card for Spotify/Music that opens playback controls.
+  Browser screen wake lock when supported.
 - **Pages:** Scenes and Backup up front; Sound, Find, System, Clips, Stats, and
   History under **More pages**. Phones open Home by default.
   **Menu:** approve devices (master token), arrange, apps, scripts, theme,
@@ -166,7 +167,7 @@ more in **i** or Arrange; saved layouts keep your choices).
 
 ### Built-in actions
 
-Shipped `ACTIONS`: **43 buttons**. Restart server after editing `core/server.py`;
+Shipped `ACTIONS`: **41 buttons**. Restart server after editing `core/server.py`;
 reload page. Internal names in `GET /actions`. Buttons marked **(menu)** are
 available from **Menu → More actions** and hidden from the button grid by default.
 
@@ -180,11 +181,12 @@ available from **Menu → More actions** and hidden from the button grid by defa
 - **Spaces (3):** Previous, Next, Mission Control. Prev/next use built-in
   Move left/right a space (Ctrl+Left/Right default); enable in System Settings.
   No direct Desktop-N switching.
-- **Media (11):** Play/pause, Next, Previous, Next output (menu), Current output
-  (menu), Output list (menu), Choose output (menu), Mute/unmute, Volume up/down,
-  Set volume. **Choose output** opens a button for each detected device; no name
-  typing. Spotify/Music/iTunes else media keys; audio output needs
-  `switchaudio-osx`; volume ±10% or exact 0–100 via slider.
+- **Media (9):** Play/pause, Next track, Previous track, **Set volume** (fourth),
+  Next output (menu), Current output (menu), Output list (menu), Choose output
+  (menu), Mute/unmute. **Choose output** opens a button for each detected device.
+  Tap the now-playing card in Media to open a popup with Play/pause, Next, and
+  Previous. Spotify/Music/iTunes else media keys; audio output needs
+  `switchaudio-osx`; exact volume 0–100 via slider.
 - **Clipboard (2):** Read clipboard and Send to clipboard (both menu). Clipboard
   may contain secrets; Send to clipboard replaces it. No shell interpretation.
 

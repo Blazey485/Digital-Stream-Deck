@@ -585,6 +585,10 @@
 		deviceName: $("#deviceName"),
 		requestBtn: $("#requestBtn"),
 		bottomNav: $("#bottomNav"),
+		playerModal: $("#playerModal"),
+		playerTrack: $("#playerTrack"),
+		playerList: $("#playerList"),
+		playerClose: $("#playerClose"),
 		outputPickerModal: $("#outputPickerModal"),
 		outputPickerList: $("#outputPickerList"),
 		outputPickerClose: $("#outputPickerClose"),
@@ -2393,9 +2397,50 @@
 		}
 	}
 
+	function openPlayerControls() {
+		clear(els.playerList);
+		var data = state.nowPlaying || {};
+		els.playerTrack.textContent = data.playing
+			? [
+					data.title || "Playing",
+					data.artist,
+					data.source
+				]
+					.filter(Boolean)
+					.join(" \u00b7 ")
+			: "Nothing playing right now.";
+		[
+			["play_pause", "primary"],
+			["next_track", "ghost"],
+			["previous_track", "ghost"]
+		].forEach(function (entry) {
+			var action = findAction(entry[0]);
+			if (!action) {
+				return;
+			}
+			var button = pageButton(
+				action.icon + " " + action.label,
+				entry[1],
+				function () {
+					runAction(action, this);
+				}
+			);
+			els.playerList.appendChild(button);
+		});
+		els.playerModal.hidden = false;
+	}
+
+	function closePlayerControls() {
+		els.playerModal.hidden = true;
+	}
+
 	function renderNowCard(data) {
-		var card = makeNode("div", "now-card");
+		var card = document.createElement("button");
+		card.type = "button";
+		card.className = "now-card";
 		card.id = "nowCard";
+		card.setAttribute("aria-label", "Open playback controls");
+		card.addEventListener("click", openPlayerControls);
 		var playing = data && data.playing;
 		card.appendChild(
 			makeNode("div", "now-art", playing ? "🎵" : "🎧")
@@ -4468,6 +4513,12 @@
 			closePages();
 		}
 	});
+	els.playerClose.addEventListener("click", closePlayerControls);
+	els.playerModal.addEventListener("click", function (event) {
+		if (event.target === els.playerModal) {
+			closePlayerControls();
+		}
+	});
 	els.outputPickerClose.addEventListener("click", function () {
 		closeOutputPicker(null);
 	});
@@ -4720,6 +4771,11 @@
 		}
 	});
 	document.addEventListener("keydown", function (event) {
+		if (!els.playerModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closePlayerControls();
+			return;
+		}
 		if (!els.outputPickerModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closeOutputPicker(null);
