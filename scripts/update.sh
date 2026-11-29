@@ -17,14 +17,15 @@ if [ "${1:-}" = "--apply" ]; then
     [ -d "$SRC" ] && [ -d "$DST" ] || exit 0
 
     /bin/mkdir -p "$DST/core"
-    for name in server.py panel.html panel.css panel.js Logo.png Brewfile LICENSE; do
+    for name in server.py panel.html panel.css panel.js Logo.png LICENSE; do
         [ -f "$SRC/core/$name" ] && /bin/cp "$SRC/core/$name" "$DST/core/$name"
     done
-    for name in README.md TLDR.md INSTALL.txt; do
-        [ -f "$SRC/$name" ] && /bin/cp "$SRC/$name" "$DST/$name"
+    for name in README.md TLDR.md INSTALL.txt Brewfile install-helpers.command; do
+        [ -f "$SRC/$name" ] && /bin/cp -p "$SRC/$name" "$DST/$name"
     done
-    # Older releases kept docs in core/. Remove those stale copies on upgrade.
-    /bin/rm -f "$DST/core/README.md" "$DST/core/TLDR.md" "$DST/core/INSTALL.txt"
+    # Older releases kept docs and the Brewfile in core/. Clean up on upgrade.
+    /bin/rm -f "$DST/core/README.md" "$DST/core/TLDR.md" "$DST/core/INSTALL.txt" \
+        "$DST/core/Brewfile"
     /bin/cp "$SRC/start.command" "$SRC/update.command" "$DST/"
     if [ -d "$SRC/MacSide.app" ]; then
         # ditto preserves the code signature and notarization ticket.

@@ -24,10 +24,11 @@ Or download **`MacSide.zip`** from the
 and unzip it, or clone the repo with
 `git clone https://github.com/Blazey485/MacSide.git`.
 
-Then, on macOS, install optional helpers:
+Then, on macOS, install optional helpers by running the executable Brewfile
+(or double-click `install-helpers.command` in Finder):
 
 ```bash
-brew bundle --file core/Brewfile
+./Brewfile
 ```
 
 This installs all optional helpers: Bluetooth switching, audio-output switching,

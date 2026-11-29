@@ -50,11 +50,12 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 - `MacSide.app` launcher: `/bin/zsh`. Superlogical Rex is preferred; without
   Rex it falls back to Ghostty, kitty, iTerm, then Terminal.app. Not required if
   you run `core/server.py` or `scripts/launch.sh` yourself.
-- Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`.
+- Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`. Run
+  `./Brewfile` to install them, or double-click `install-helpers.command`.
 
 ```bash
 cd MacSide
-brew bundle --file core/Brewfile   # optional
+./Brewfile                         # optional helpers
 python3 core/server.py
 ```
 
@@ -71,10 +72,10 @@ The URL is pinned to `v1.0.12` so you get the fresh MacSide build; GitHub's
 `latest` redirect can be cached and serve the older PhoneSide ZIP.
 
 Release ZIP keeps the phone-facing parts and docs at the top level
-(`MacSide.app`, `scripts/`, `start.command`, `update.command`, `README.md`,
-`TLDR.md`, `INSTALL.txt`) and puts runtime files in one `core/` folder
-(`server.py`, `panel.html`, `panel.css`, `panel.js`, `Logo.png`, `Brewfile`,
-`LICENSE`).
+(`MacSide.app`, `scripts/`, `start.command`, `update.command`, `Brewfile`,
+`install-helpers.command`, `README.md`, `TLDR.md`, `INSTALL.txt`) and puts
+runtime files in one `core/` folder (`server.py`, `panel.html`, `panel.css`,
+`panel.js`, `Logo.png`, `LICENSE`).
 No Git history, no `.state/`.
 Non-technical users can open `INSTALL.txt` and double-click `MacSide.app`.
 This `curl` command avoids macOS quarantine; browser-downloaded ZIPs may be
@@ -493,6 +494,8 @@ MacSide/
 ├── scripts/              # runtime helpers + launch/update/build scripts
 ├── start.command         # optional double-click starter
 ├── update.command        # manual updater
+├── Brewfile              # run it to install optional Homebrew helpers
+├── install-helpers.command # Finder double-click wrapper for Brewfile
 ├── README.md             # full guide, shown on GitHub
 ├── TLDR.md               # short quickstart
 ├── INSTALL.txt           # plain-language release instructions
@@ -503,7 +506,6 @@ MacSide/
     ├── panel.js          # phone UI behavior
     ├── Logo.png          # brand mark served to the phone panel
     ├── launcher/         # MacSideLauncher.m source (build-time only)
-    ├── Brewfile
     └── LICENSE
 ```
 

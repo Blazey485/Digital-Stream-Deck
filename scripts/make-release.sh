@@ -24,11 +24,11 @@ STAGE="$TMP/MacSide"
 
 # Runtime stays in one core/ folder. Docs stay at the top level so they are
 # easy to find in the ZIP, just like on GitHub.
-for name in server.py panel.html panel.css panel.js Logo.png Brewfile LICENSE; do
+for name in server.py panel.html panel.css panel.js Logo.png LICENSE; do
     /bin/cp "$APP_DIR/core/$name" "$STAGE/core/$name"
 done
-for name in README.md TLDR.md INSTALL.txt; do
-    /bin/cp "$APP_DIR/$name" "$STAGE/$name"
+for name in README.md TLDR.md INSTALL.txt Brewfile install-helpers.command; do
+    /bin/cp -p "$APP_DIR/$name" "$STAGE/$name"
 done
 /bin/cp "$APP_DIR/start.command" "$APP_DIR/update.command" "$STAGE/"
 
