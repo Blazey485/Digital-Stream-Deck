@@ -87,6 +87,54 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 @end
 
+@interface MacSideDropButton : MacSideButton <NSDraggingDestination>
+@property (nonatomic, copy) void (^dropHandler)(NSArray<NSURL *> *urls);
+@end
+
+@implementation MacSideDropButton
+
+- (instancetype)initWithFrame:(NSRect)frameRect {
+    self = [super initWithFrame:frameRect];
+    if (self) {
+        [self registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    }
+    return self;
+}
+
+- (instancetype)initWithCoder:(NSCoder *)coder {
+    self = [super initWithCoder:coder];
+    if (self) {
+        [self registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    }
+    return self;
+}
+
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+    if (!self.isEnabled || !self.dropHandler) {
+        return NSDragOperationNone;
+    }
+    NSPasteboard *pb = [sender draggingPasteboard];
+    NSArray<NSURL *> *urls = [pb readObjectsForClasses:@[[NSURL class]]
+                                               options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    return urls.count > 0 ? NSDragOperationCopy : NSDragOperationNone;
+}
+
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+    if (!self.dropHandler) {
+        return NO;
+    }
+    NSPasteboard *pb = [sender draggingPasteboard];
+    NSArray<NSURL *> *urls = [pb readObjectsForClasses:@[[NSURL class]]
+                                               options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    if (urls.count == 0) {
+        return NO;
+    }
+    self.dropHandler(urls);
+    return YES;
+}
+
+@end
+
 @interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSTableViewDataSource, NSTableViewDelegate, NSControlTextEditingDelegate, NSTextFieldDelegate, NSPopoverDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
@@ -1229,10 +1277,28 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.popoverURLField.cell.lineBreakMode = NSLineBreakByTruncatingMiddle;
     [self.popoverURLField setAccessibilityLabel:@"Setup URL with hidden token"];
 
+    MacSideDropButton *sendToPhoneButton = [[MacSideDropButton alloc] init];
+    sendToPhoneButton.translatesAutoresizingMaskIntoConstraints = NO;
+    sendToPhoneButton.title = NSLocalizedString(@"Send to phone", nil);
+    sendToPhoneButton.bezelStyle = NSBezelStyleRounded;
+    sendToPhoneButton.target = self;
+    sendToPhoneButton.action = @selector(sendToPhone:);
+    sendToPhoneButton.font = [self fontForSize:13 bold:NO];
+    [sendToPhoneButton setAccessibilityLabel:NSLocalizedString(@"Send to phone", nil)];
+    sendToPhoneButton.toolTip = @"Send a file or folder to your phone (10 MB limit). For larger files, use AirDrop or LocalSend.";
+    __weak typeof(self) weakSelf = self;
+    sendToPhoneButton.dropHandler = ^(NSArray<NSURL *> *urls) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (strongSelf) {
+            [strongSelf stageTransferURLs:urls];
+        }
+    };
+
     NSButton *openWindow = [self button:@"Open MacSide" action:@selector(openControlCenter)];
-    NSStackView *actions = [NSStackView stackViewWithViews:@[openWindow]];
+    NSStackView *actions = [NSStackView stackViewWithViews:@[sendToPhoneButton, openWindow]];
     actions.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     actions.distribution = NSStackViewDistributionFillEqually;
+    actions.spacing = 8;
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[
         title, self.popoverStatus, serverRow, pendingRow, wifi, self.popoverURLField, actions
@@ -1925,12 +1991,227 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         }];
 }
 
-#pragma mark - Server control
-
 - (BOOL)validPort:(NSString *)port {
     NSInteger value = [port integerValue];
     return value >= 1 && value <= 65535 && [port rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location != NSNotFound;
 }
+
+#pragma mark - Send to phone
+
+- (void)sendToPhone:(id)sender {
+    (void)sender;
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseFiles = YES;
+    panel.canChooseDirectories = YES;
+    panel.allowsMultipleSelection = NO;
+    panel.prompt = @"Send to phone";
+    panel.message = @"Choose a file or folder to send to your phone. Folders are zipped before sending. 10 MB limit.";
+    __weak typeof(self) weakSelf = self;
+    [panel beginWithCompletionHandler:^(NSModalResponse result) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || result != NSModalResponseOK || panel.URLs.count == 0) {
+            return;
+        }
+        [strongSelf stageTransferURLs:panel.URLs];
+    }];
+}
+
+- (void)stageTransferURLs:(NSArray<NSURL *> *)urls {
+    if (urls.count == 0) {
+        return;
+    }
+    NSURL *url = urls.firstObject;
+    if (urls.count > 1) {
+        [self announceStatus:@"Only one file or folder can be sent at a time."];
+    }
+    [self stageTransferFileAtURL:url];
+}
+
+- (void)stageTransferFileAtURL:(NSURL *)url {
+    if (!url.isFileURL) {
+        [self showAlert:@"Cannot send item" message:@"Only local files and folders can be sent to phone."];
+        return;
+    }
+    NSString *path = url.path;
+    BOOL isDir = NO;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDir]) {
+        [self showAlert:@"Cannot send item" message:@"The selected item could not be found."];
+        return;
+    }
+
+    NSString *token = [self tokenFromFile] ?: self.cachedToken;
+    if (!token.length) {
+        [self showAlert:@"Cannot send to phone" message:@"The MacSide token is unavailable. Start or refresh MacSide first."];
+        return;
+    }
+    NSString *port = [self currentPortValue];
+    if (![self validPort:port]) {
+        [self showAlert:@"Cannot send to phone" message:@"Set a valid MacSide port before sending."];
+        return;
+    }
+
+    NSURL *uploadURL = url;
+    NSString *name = url.lastPathComponent ?: @"transfer";
+    NSString *kind = @"file";
+    NSURL *tempZip = nil;
+
+    if (isDir) {
+        NSError *zipError = nil;
+        tempZip = [self zipDirectoryAtURL:url error:&zipError];
+        if (!tempZip) {
+            NSString *msg = zipError.localizedDescription ?: @"Could not create a zip archive for this folder.";
+            [self showAlert:@"Cannot send folder" message:[msg stringByAppendingString:@" For larger transfers, use AirDrop or LocalSend."]];
+            return;
+        }
+        uploadURL = tempZip;
+        name = [name stringByAppendingString:@".zip"];
+        kind = @"folder";
+    }
+
+    NSError *attrError = nil;
+    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:uploadURL.path error:&attrError];
+    unsigned long long fileSize = [attrs fileSize];
+    NSUInteger limit = 10 * 1024 * 1024;
+    if (fileSize > limit) {
+        if (tempZip) {
+            [[NSFileManager defaultManager] removeItemAtURL:tempZip error:nil];
+        }
+        NSString *mb = [NSString stringWithFormat:@"%.1f MB", (double)fileSize / (1024.0 * 1024.0)];
+        [self showAlert:@"File too large"
+                message:[NSString stringWithFormat:@"%@ is %@. The Send to phone limit is 10 MB. For larger files, use AirDrop or LocalSend.", name, mb]];
+        return;
+    }
+
+    NSError *readError = nil;
+    NSData *data = [NSData dataWithContentsOfURL:uploadURL options:NSDataReadingMappedIfSafe error:&readError];
+    if (tempZip) {
+        [[NSFileManager defaultManager] removeItemAtURL:tempZip error:nil];
+    }
+    if (!data) {
+        [self showAlert:@"Cannot send item" message:readError.localizedDescription ?: @"Could not read the selected item."];
+        return;
+    }
+    if (data.length > limit) {
+        NSString *mb = [NSString stringWithFormat:@"%.1f MB", (double)data.length / (1024.0 * 1024.0)];
+        [self showAlert:@"File too large"
+                message:[NSString stringWithFormat:@"%@ is %@. The Send to phone limit is 10 MB. For larger files, use AirDrop or LocalSend.", name, mb]];
+        return;
+    }
+
+    [self uploadTransferData:data name:name kind:kind];
+}
+
+- (NSURL *)zipDirectoryAtURL:(NSURL *)dirURL error:(NSError **)error {
+    NSString *base = dirURL.lastPathComponent ?: @"folder";
+    NSString *tempDir = NSTemporaryDirectory() ?: @"/tmp";
+    NSString *zipName = [NSString stringWithFormat:@"macside-transfer-%@-%@.zip",
+                         [[NSProcessInfo processInfo] globallyUniqueString], base];
+    NSString *zipPath = [tempDir stringByAppendingPathComponent:zipName];
+    [[NSFileManager defaultManager] removeItemAtPath:zipPath error:nil];
+
+    NSTask *task = [[NSTask alloc] init];
+    task.launchPath = @"/usr/bin/ditto";
+    task.arguments = @[@"-c", @"-k", @"--sequesterRsrc", @"--keepParent", dirURL.path, zipPath];
+    NSPipe *errPipe = [NSPipe pipe];
+    task.standardError = errPipe;
+    task.standardOutput = [NSPipe pipe];
+    @try {
+        [task launch];
+        [task waitUntilExit];
+    } @catch (NSException *exception) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"MacSide" code:1
+                                     userInfo:@{NSLocalizedDescriptionKey: exception.reason ?: @"Could not run ditto to zip folder."}];
+        }
+        return nil;
+    }
+    if (task.terminationStatus != 0) {
+        NSData *errData = [errPipe.fileHandleForReading readDataToEndOfFile];
+        NSString *errText = [[NSString alloc] initWithData:errData encoding:NSUTF8StringEncoding] ?: @"";
+        errText = [self trim:errText];
+        if (error) {
+            *error = [NSError errorWithDomain:@"MacSide" code:task.terminationStatus
+                                     userInfo:@{NSLocalizedDescriptionKey: errText.length ? errText : @"ditto failed to zip the folder."}];
+        }
+        [[NSFileManager defaultManager] removeItemAtPath:zipPath error:nil];
+        return nil;
+    }
+    if (![[NSFileManager defaultManager] fileExistsAtPath:zipPath]) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"MacSide" code:2
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Zip file was not created."}];
+        }
+        return nil;
+    }
+    return [NSURL fileURLWithPath:zipPath];
+}
+
+- (void)uploadTransferData:(NSData *)data name:(NSString *)name kind:(NSString *)kind {
+    NSString *token = [self tokenFromFile] ?: self.cachedToken;
+    NSString *port = [self currentPortValue];
+    if (!token.length || ![self validPort:port]) {
+        [self showAlert:@"Cannot send to phone" message:@"MacSide token or port is unavailable."];
+        return;
+    }
+
+    NSString *encoded = [data base64EncodedStringWithOptions:0];
+    NSDictionary *payload = @{@"name": name ?: @"transfer", @"data": encoded ?: @"", @"kind": kind ?: @"file"};
+    NSError *jsonError = nil;
+    NSData *body = [NSJSONSerialization dataWithJSONObject:payload options:0 error:&jsonError];
+    if (!body) {
+        [self showAlert:@"Cannot send to phone" message:jsonError.localizedDescription ?: @"Could not encode transfer request."];
+        return;
+    }
+
+    NSString *urlString = [NSString stringWithFormat:@"http://127.0.0.1:%@/transfer", port];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
+    request.HTTPMethod = @"POST";
+    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [request setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    [request setValue:@"1" forHTTPHeaderField:@"X-MacSide-CLI"];
+    request.HTTPBody = body;
+    request.timeoutInterval = 30;
+
+    [self announceStatus:[NSString stringWithFormat:@"Sending %@ to phone...", name]];
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
+        completionHandler:^(NSData *respData, NSURLResponse *response, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf) {
+                    return;
+                }
+                if (error) {
+                    [strongSelf showAlert:@"Send to phone failed" message:error.localizedDescription ?: @"Network error."];
+                    [strongSelf announceStatus:@"Send to phone failed"];
+                    return;
+                }
+                NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+                NSDictionary *json = nil;
+                if (respData.length) {
+                    json = [NSJSONSerialization JSONObjectWithData:respData options:0 error:nil];
+                }
+                if (http.statusCode >= 200 && http.statusCode < 300 && [json[@"ok"] boolValue]) {
+                    NSString *msg = [NSString stringWithFormat:@"%@ is ready for your phone to download.", name];
+                    [strongSelf announceStatus:[NSString stringWithFormat:@"Sent to phone: %@", name]];
+                    [strongSelf showInAppNoticeTitle:@"Ready for phone" message:msg];
+                    return;
+                }
+                NSString *serverMsg = [json isKindOfClass:[NSDictionary class]] ? json[@"error"] : nil;
+                if (![serverMsg isKindOfClass:[NSString class]] || !serverMsg.length) {
+                    serverMsg = [NSString stringWithFormat:@"Server returned HTTP %ld.", (long)http.statusCode];
+                }
+                if ([serverMsg containsString:@"10 MB"] || http.statusCode == 413) {
+                    serverMsg = [serverMsg stringByAppendingString:@" For larger files, use AirDrop or LocalSend."];
+                }
+                [strongSelf showAlert:@"Send to phone failed" message:serverMsg];
+                [strongSelf announceStatus:@"Send to phone failed"];
+            });
+        }];
+    [task resume];
+}
+
+#pragma mark - Server control
 
 - (void)keepAwakeForMinutes:(NSInteger)minutes {
     [self stopKeepAwake];
@@ -3991,7 +4272,23 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.startButton = [self button:@"Start" action:@selector(startServer)];
     self.stopButton = [self button:@"Stop" action:@selector(stopServer)];
     NSButton *refreshButton = [self button:@"Refresh devices" action:@selector(reloadDevices)];
-    NSStackView *controls = [NSStackView stackViewWithViews:@[portLabel, self.portField, self.startButton, self.stopButton, refreshButton]];
+    MacSideDropButton *sendToPhoneButton = [[MacSideDropButton alloc] init];
+    sendToPhoneButton.translatesAutoresizingMaskIntoConstraints = NO;
+    sendToPhoneButton.title = NSLocalizedString(@"Send to phone", nil);
+    sendToPhoneButton.bezelStyle = NSBezelStyleRounded;
+    sendToPhoneButton.target = self;
+    sendToPhoneButton.action = @selector(sendToPhone:);
+    sendToPhoneButton.font = [self fontForSize:13 bold:NO];
+    [sendToPhoneButton setAccessibilityLabel:NSLocalizedString(@"Send to phone", nil)];
+    sendToPhoneButton.toolTip = @"Send a file or folder to your phone (10 MB limit). For larger files, use AirDrop or LocalSend.";
+    __weak typeof(self) weakSelf = self;
+    sendToPhoneButton.dropHandler = ^(NSArray<NSURL *> *urls) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (strongSelf) {
+            [strongSelf stageTransferURLs:urls];
+        }
+    };
+    NSStackView *controls = [NSStackView stackViewWithViews:@[portLabel, self.portField, self.startButton, self.stopButton, refreshButton, sendToPhoneButton]];
     controls.translatesAutoresizingMaskIntoConstraints = NO;
     controls.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     controls.alignment = NSLayoutAttributeCenterY;
@@ -4026,11 +4323,31 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     NSButton *guide = [self button:@"Guide" action:@selector(showGuideTab)];
     NSButton *reopen = [self button:@"Quit & reopen" action:@selector(quitAndReopen)];
-    NSStackView *bottom = [NSStackView stackViewWithViews:@[guide, reopen]];
+    NSStackView *buttonRow = [NSStackView stackViewWithViews:@[guide, reopen]];
+    buttonRow.translatesAutoresizingMaskIntoConstraints = NO;
+    buttonRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    buttonRow.distribution = NSStackViewDistributionFillEqually;
+    buttonRow.spacing = 8;
+
+    NSTextField *copyright = [[NSTextField alloc] init];
+    copyright.translatesAutoresizingMaskIntoConstraints = NO;
+    copyright.stringValue = @"Copyright \u00A9 2026 Blazey485 \u00B7 Created by @Blazey485 \u00B7 AI-assisted development \u00B7 Discord: blaz3y__";
+    copyright.bordered = NO;
+    copyright.drawsBackground = NO;
+    copyright.editable = NO;
+    copyright.selectable = YES;
+    copyright.alignment = NSTextAlignmentCenter;
+    copyright.lineBreakMode = NSLineBreakByWordWrapping;
+    copyright.font = [self fontForSize:10 bold:NO];
+    copyright.textColor = [NSColor secondaryLabelColor];
+    [copyright setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                        forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+    NSStackView *bottom = [NSStackView stackViewWithViews:@[buttonRow, copyright]];
     bottom.translatesAutoresizingMaskIntoConstraints = NO;
-    bottom.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    bottom.distribution = NSStackViewDistributionFillEqually;
-    bottom.spacing = 8;
+    bottom.orientation = NSUserInterfaceLayoutOrientationVertical;
+    bottom.alignment = NSLayoutAttributeLeading;
+    bottom.spacing = 6;
     self.bottomBar = bottom;
     [content addSubview:top];
     [content addSubview:self.tabs];
@@ -4045,14 +4362,17 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self.tabs.bottomAnchor constraintEqualToAnchor:bottom.topAnchor constant:-12],
         [bottom.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
         [bottom.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-20],
-        [bottom.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-14]
+        [bottom.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-14],
+        [buttonRow.leadingAnchor constraintEqualToAnchor:bottom.leadingAnchor],
+        [buttonRow.trailingAnchor constraintEqualToAnchor:bottom.trailingAnchor],
+        [copyright.leadingAnchor constraintEqualToAnchor:bottom.leadingAnchor],
+        [copyright.trailingAnchor constraintEqualToAnchor:bottom.trailingAnchor]
     ]];
 
     self.autoUpdateButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"] ? NSControlStateValueOn : NSControlStateValueOff;
     // Defer so the initial layout pass is not re-entered while constraints are
     // still being activated (which logs a layout-recursion warning and can
     // stall the UI).
-    __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) {
