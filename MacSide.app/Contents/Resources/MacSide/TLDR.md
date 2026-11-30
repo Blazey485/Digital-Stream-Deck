@@ -63,8 +63,9 @@ The same window has:
   automatic checks at launch. Token and device approvals are preserved.
 - **Helpers** — show/copy the Brew commands, check status, or install helpers.
 - **Server** — **Reveal** and **Copy token** for the master token.
-- **Themes** — pick a color for the whole Mac app window, and a separate
-  starting color for new phones. A phone that already chose a color keeps it.
+- **Themes** — pick a color card for the whole Mac app window, and a separate
+  starting card for new phones. The selected card is highlighted; a phone that
+  already chose a color keeps it.
 - **Wi-Fi** — mark networks as safe and enable auto-start. The server starts when
   this Mac joins a safe network; pressing Stop keeps it stopped until you leave
   and rejoin. The same controls are in the menu bar popover. Only mark networks

@@ -113,9 +113,10 @@ popover and has six tabs (token controls live in **Server**):
   automatic checks when the app opens. Token and device approvals are preserved.
 - **Helpers** — show the Brew install commands, check helper status, install
   from `Brewfile`, or copy `brew install blueutil switchaudio-osx qrencode`.
-- **Themes** — pick a preset that recolors the whole Mac app window, and a
-  separate starting color for phones that have never chosen one. Phones that
-  already picked a color keep their saved choice.
+- **Themes** — pick a preset card that recolors the whole Mac app window, and a
+  separate starting card for phones that have never chosen one. The active card
+  has an accent frame and check mark. Phones that already picked a color keep
+  their saved choice.
 - **Wi-Fi** — mark the networks you trust and turn on auto-start. MacSide checks
   the connected network every 10 seconds and starts the server on a marked one.
   A manual **Stop** keeps it stopped until you leave and rejoin that network.

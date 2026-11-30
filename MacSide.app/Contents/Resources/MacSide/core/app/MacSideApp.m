@@ -59,6 +59,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 @property (nonatomic, strong) NSButton *popoverAutoStartSafeWiFiButton;
 @property (nonatomic, strong) NSTextField *safeWiFiStatus;
 @property (nonatomic, strong) NSTextField *popoverSafeWiFiStatus;
+@property (nonatomic, strong) NSStackView *popoverWiFiBox;
 @property (nonatomic, copy) NSString *currentSSID;
 @property (nonatomic, copy) NSString *manualStopSSID;
 @property (nonatomic, strong) NSTimer *wifiTimer;
@@ -97,13 +98,13 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
             @"label": @"Standard", @"dark": @YES,
             @"bg": @"#111820", @"surface": @"#151d27", @"control": @"#1d2835",
             @"accent": @"#6ee7b7", @"text": @"#e9f0f8", @"muted": @"#94a8bd",
-            @"line": @"#2a3b4f"
+            @"line": @"#3b5675"
         },
         @"oled": @{
             @"label": @"OLED", @"dark": @YES,
             @"bg": @"#000000", @"surface": @"#050505", @"control": @"#141414",
             @"accent": @"#66ffc2", @"text": @"#f2fff9", @"muted": @"#8aa398",
-            @"line": @"#26352f"
+            @"line": @"#3a5148"
         },
         @"contrast": @{
             @"label": @"Contrast", @"dark": @YES,
@@ -115,19 +116,19 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
             @"label": @"Ocean", @"dark": @YES,
             @"bg": @"#07111c", @"surface": @"#0b1b2a", @"control": @"#12304a",
             @"accent": @"#55c9ff", @"text": @"#e7f6ff", @"muted": @"#8fb7d4",
-            @"line": @"#1d3a55"
+            @"line": @"#2f5c82"
         },
         @"sunset": @{
             @"label": @"Sunset", @"dark": @YES,
             @"bg": @"#1a0d13", @"surface": @"#25121b", @"control": @"#43212f",
             @"accent": @"#ffa46b", @"text": @"#fff0e8", @"muted": @"#d9a9b2",
-            @"line": @"#543040"
+            @"line": @"#77485c"
         },
         @"forest": @{
             @"label": @"Forest", @"dark": @YES,
             @"bg": @"#08150f", @"surface": @"#0d1f16", @"control": @"#163523",
             @"accent": @"#8ee58f", @"text": @"#eaffea", @"muted": @"#9fcaab",
-            @"line": @"#244631"
+            @"line": @"#376849"
         }
     };
 }
@@ -399,7 +400,8 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     wifi.orientation = NSUserInterfaceLayoutOrientationVertical;
     wifi.spacing = 6;
     wifi.wantsLayer = YES;
-    wifi.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.04].CGColor;
+    wifi.layer.backgroundColor = NSColor.clearColor.CGColor;
+    self.popoverWiFiBox = wifi;
 
     self.popoverURLField = [self field:@""];
     self.popoverURLField.font = [NSFont systemFontOfSize:10];
@@ -1536,7 +1538,8 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     NSString *name = [self savedMacTheme];
     NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
     BOOL dark = [palette[@"dark"] boolValue];
-    self.window.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    NSAppearance *appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    self.window.appearance = appearance;
     self.window.backgroundColor = [self themeColor:@"bg" palette:palette];
 
     NSView *content = self.window.contentView;
@@ -1555,8 +1558,18 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
         [self applyThemeToView:self.topBar palette:palette];
     }
     if (self.popoverRootView) {
+        // The popover is not inside self.window, so it needs its own appearance
+        // and background. Otherwise light-mode system colors fight the palette.
+        self.popoverRootView.appearance = appearance;
+        self.popoverRootView.wantsLayer = YES;
+        self.popoverRootView.layer.backgroundColor = [self themeCGColor:@"bg" palette:palette];
         [self applyThemeToView:self.popoverRootView palette:palette];
-        self.popoverStatus.textColor = [self themeColor:@"muted" palette:palette];
+        NSColor *muted = [self themeColor:@"muted" palette:palette];
+        self.popoverStatus.textColor = muted;
+        self.popoverSafeWiFiStatus.textColor = muted;
+        if (self.popoverWiFiBox) {
+            self.popoverWiFiBox.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
+        }
     }
     self.headerStatus.textColor = [self themeColor:@"muted" palette:palette];
     self.deviceStatus.textColor = [self themeColor:@"muted" palette:palette];
@@ -1564,22 +1577,57 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     [self updateThemeStatus];
 }
 
-- (NSImage *)swatchImageForTheme:(NSString *)name {
+// A small "window preview" so each card shows the whole palette, not just one
+// color. The selected card gets an accent frame and a check badge.
+- (NSImage *)swatchImageForTheme:(NSString *)name selected:(BOOL)selected {
     NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
     NSColor *background = [self themeColor:@"bg" palette:palette];
+    NSColor *surface = [self themeColor:@"surface" palette:palette];
+    NSColor *control = [self themeColor:@"control" palette:palette];
     NSColor *accent = [self themeColor:@"accent" palette:palette];
+    NSColor *text = [self themeColor:@"text" palette:palette];
+    NSColor *muted = [self themeColor:@"muted" palette:palette];
     NSColor *line = [self themeColor:@"line" palette:palette];
-    NSSize size = NSMakeSize(30, 30);
-    return [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        NSBezierPath *outer = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:6 yRadius:6];
+    NSSize size = NSMakeSize(96, 64);
+    return [NSImage imageWithSize:size flipped:YES drawingHandler:^BOOL(NSRect rect) {
+        NSBezierPath *outer = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:8 yRadius:8];
         [background setFill];
         [outer fill];
-        [line setStroke];
-        [outer stroke];
-        NSRect inner = NSInsetRect(rect, 4, 4);
-        NSBezierPath *blob = [NSBezierPath bezierPathWithRoundedRect:inner xRadius:4 yRadius:4];
+
+        [NSGraphicsContext saveGraphicsState];
+        [outer addClip];
+        [control setFill];
+        NSRectFill(NSMakeRect(rect.origin.x, rect.origin.y, rect.size.width, 16));
         [accent setFill];
-        [blob fill];
+        NSRectFill(NSMakeRect(rect.origin.x + 9, rect.origin.y + 6, 20, 4));
+        [surface setFill];
+        NSRectFill(NSMakeRect(rect.origin.x + 9, rect.origin.y + 26, rect.size.width - 18, 12));
+        [text setFill];
+        NSRectFill(NSMakeRect(rect.origin.x + 13, rect.origin.y + 30, (rect.size.width - 26) * 0.62, 3));
+        [muted setFill];
+        NSRectFill(NSMakeRect(rect.origin.x + 13, rect.origin.y + 45, (rect.size.width - 26) * 0.45, 3));
+        [NSGraphicsContext restoreGraphicsState];
+
+        [line setStroke];
+        outer.lineWidth = 1.5;
+        [outer stroke];
+
+        if (selected) {
+            [accent setStroke];
+            outer.lineWidth = 3;
+            [outer stroke];
+            NSRect badge = NSMakeRect(NSMaxX(rect) - 20, NSMinY(rect) + 4, 16, 16);
+            [accent setFill];
+            [[NSBezierPath bezierPathWithOvalInRect:badge] fill];
+            NSBezierPath *check = [NSBezierPath bezierPath];
+            [check moveToPoint:NSMakePoint(NSMinX(badge) + 4, NSMidY(badge))];
+            [check lineToPoint:NSMakePoint(NSMinX(badge) + 7, NSMaxY(badge) - 4)];
+            [check lineToPoint:NSMakePoint(NSMaxX(badge) - 4, NSMinY(badge) + 4)];
+            [background setStroke];
+            check.lineWidth = 2;
+            check.lineCapStyle = NSLineCapStyleRound;
+            [check stroke];
+        }
         return YES;
     }];
 }
@@ -1587,11 +1635,17 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 - (NSButton *)themeButtonForTheme:(NSString *)name action:(SEL)action {
     NSButton *button = [self button:@"" action:action];
     button.tag = (NSInteger)[MacSideThemeOrder indexOfObject:name];
-    button.title = MacSideThemes[name][@"label"] ?: name;
-    button.image = [self swatchImageForTheme:name];
+    NSString *label = MacSideThemes[name][@"label"] ?: name;
+    button.title = label;
+    button.toolTip = [NSString stringWithFormat:@"%@ — preview the colors on this card", label];
+    [button setButtonType:NSButtonTypeToggle];
+    button.state = NSControlStateValueOff;
+    button.image = [self swatchImageForTheme:name selected:NO];
     button.imagePosition = NSImageAbove;
     button.imageScaling = NSImageScaleProportionallyUpOrDown;
-    [button.widthAnchor constraintGreaterThanOrEqualToConstant:92].active = YES;
+    button.bordered = NO;
+    button.accessibilityLabel = [NSString stringWithFormat:@"%@ theme", label];
+    [button.widthAnchor constraintGreaterThanOrEqualToConstant:112].active = YES;
     return button;
 }
 
@@ -1616,16 +1670,14 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     for (NSButton *button in self.macThemeButtons) {
         NSString *name = MacSideThemeOrder[button.tag];
         BOOL selected = [name isEqualToString:mac];
-        button.title = selected
-            ? [@"✓ " stringByAppendingString:MacSideThemes[name][@"label"]]
-            : MacSideThemes[name][@"label"];
+        button.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+        button.image = [self swatchImageForTheme:name selected:selected];
     }
     for (NSButton *button in self.phoneThemeButtons) {
         NSString *name = MacSideThemeOrder[button.tag];
         BOOL selected = [name isEqualToString:phone];
-        button.title = selected
-            ? [@"✓ " stringByAppendingString:MacSideThemes[name][@"label"]]
-            : MacSideThemes[name][@"label"];
+        button.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+        button.image = [self swatchImageForTheme:name selected:selected];
     }
 }
 
@@ -1785,7 +1837,8 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     self.deviceTable = [[NSTableView alloc] init];
     self.deviceTable.translatesAutoresizingMaskIntoConstraints = NO;
     self.deviceTable.rowHeight = 28;
-    self.deviceTable.usesAlternatingRowBackgroundColors = YES;
+    // Alternating system row colors do not follow the selected palette.
+    self.deviceTable.usesAlternatingRowBackgroundColors = NO;
     self.deviceTable.dataSource = self;
     self.deviceTable.delegate = self;
     for (NSString *identifier in @[@"status", @"name", @"device", @"added"]) {
@@ -1901,10 +1954,10 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     NSView *view = [[NSView alloc] init];
     view.translatesAutoresizingMaskIntoConstraints = NO;
 
-    NSTextField *intro = [self label:@"Pick presets for this Mac app and for phones that have not chosen a color yet." size:13 bold:NO];
+    NSTextField *intro = [self label:@"Pick a preset card for this Mac app and a starting card for phones that have not chosen a color yet." size:13 bold:NO];
 
     NSTextField *macTitle = [self label:@"Mac window colors" size:14 bold:YES];
-    NSTextField *macNote = [self label:@"Changes this app only. The phone panel is not affected." size:12 bold:NO];
+    NSTextField *macNote = [self label:@"The highlighted card is active. Changes this app only; the phone panel is not affected." size:12 bold:NO];
     macNote.textColor = [NSColor secondaryLabelColor];
     NSMutableArray *macButtons = [NSMutableArray array];
     for (NSString *name in MacSideThemeOrder) {
@@ -1918,7 +1971,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     macRow.spacing = 6;
 
     NSTextField *phoneTitle = [self label:@"Phone color for new phones" size:14 bold:YES];
-    NSTextField *phoneNote = [self label:@"Applies only to phones with no saved color. Phones that already picked one keep it." size:12 bold:NO];
+    NSTextField *phoneNote = [self label:@"The highlighted card is the color for phones with no saved color. Phones that already picked one keep it." size:12 bold:NO];
     phoneNote.textColor = [NSColor secondaryLabelColor];
     NSMutableArray *phoneButtons = [NSMutableArray array];
     for (NSString *name in MacSideThemeOrder) {

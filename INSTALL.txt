@@ -27,9 +27,9 @@ MACSIDE - EASY START (macOS)
    - Updates: Check for updates, install when offered, or turn on automatic
      checks when the app opens. Your token and approved devices are kept.
    - Helpers: see the Brew commands, check optional helpers, or install them.
-   - Themes: pick a preset for the whole Mac app window. A second set of
-     presets chooses the starting color for phones that have never picked one;
-     phones that already picked a color keep it.
+   - Themes: pick a preset card for the whole Mac app window. A second set of
+     cards chooses the starting color for phones that have never picked one.
+     The active card is highlighted; phones that already picked a color keep it.
    - Wi-Fi: mark networks you trust and turn on auto-start. MacSide checks the
      connected network every 10 seconds and starts the server on a safe one.
      Pressing Stop keeps it stopped until you leave and rejoin that network.
