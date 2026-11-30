@@ -298,8 +298,29 @@ fi
 /usr/bin/xcrun stapler validate "$APP" || die "stapled ticket validation failed"
 /bin/zsh "$HELPER" verify-app "$APP" "$TEAM_ID" || die "signed/notarized app failed verification"
 
+# Build a drag-to-Applications DMG from the signed, stapled app.
+MACSIDE_TEAM_ID="$TEAM_ID" MACSIDE_SKIP_APP_BUILD=1 MACSIDE_ALLOW_UNSIGNED=0 \
+    /bin/zsh "$APP_DIR/scripts/make-dmg.sh" "$APP_DIR/MacSide.dmg" || die "could not build DMG"
+
+# Notarize and staple the DMG too. The same credentials/profile used for the
+# app are available above.
+DMG="$APP_DIR/MacSide.dmg"
+if [ -n "$PROFILE" ]; then
+    /usr/bin/xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait || die "DMG notarization failed"
+elif [ -n "$API_KEY" ] && [ -n "$API_KEY_ID" ]; then
+    ARGS=(--key "$TMP/api-key.p8" --key-id "$API_KEY_ID")
+    if [ -n "$API_ISSUER" ]; then ARGS+=(--issuer "$API_ISSUER"); fi
+    /usr/bin/xcrun notarytool submit "$DMG" "${ARGS[@]}" --wait || die "DMG notarization failed"
+elif [ -n "$TEMP_PROFILE" ]; then
+    /usr/bin/xcrun notarytool submit "$DMG" --keychain-profile "$TEMP_PROFILE" --keychain "$KEYCHAIN" --wait || die "DMG notarization failed"
+else
+    die "no notarization credentials available for DMG"
+fi
+/usr/bin/xcrun stapler staple "$DMG" || die "DMG stapling failed"
+/usr/bin/xcrun stapler validate "$DMG" || die "DMG stapled ticket validation failed"
+
 # Rebuild the download with the signed, stapled app inside. The gate in
 # make-release.sh now passes because the app is signed and notarized.
 MACSIDE_TEAM_ID="$TEAM_ID" MACSIDE_SKIP_LAUNCHER_BUILD=1 \
     /bin/zsh "$APP_DIR/scripts/make-release.sh" || die "could not rebuild release ZIP"
-echo "Signed and notarized release is ready."
+echo "Signed and notarized release is ready (ZIP + DMG)."

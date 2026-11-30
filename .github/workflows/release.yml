@@ -54,30 +54,37 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ ! -s MacSide.zip ] || [ ! -s SHA256SUMS ]; then
+          if [ ! -s MacSide.zip ] || [ ! -s MacSide.dmg ] || [ ! -s SHA256SUMS ]; then
             echo "::error::Signed release artifacts are missing; refusing to publish." >&2
             exit 1
           fi
-          URL="https://github.com/Blazey485/MacSide/releases/download/$GITHUB_REF_NAME/MacSide.zip"
-          MANIFEST_URL="${URL%/*}/SHA256SUMS"
+          BASE="https://github.com/Blazey485/MacSide/releases/download/$GITHUB_REF_NAME"
+          ZIP_URL="$BASE/MacSide.zip"
+          DMG_URL="$BASE/MacSide.dmg"
+          MANIFEST_URL="$BASE/SHA256SUMS"
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
-          One-line download (macOS):
+          ## Install (recommended)
+
+          Download **MacSide.dmg**, open it, drag **MacSide.app** to **Applications**, then open it.
+
+          ## Terminal download
 
           \`\`\`bash
-          curl -fsSL "$URL" -o MacSide.zip
-          unzip -q MacSide.zip
+          curl -fsSL "$DMG_URL" -o MacSide.dmg
           curl -fsSL "$MANIFEST_URL" -o SHA256SUMS
           shasum -a 256 -c SHA256SUMS
-          cd MacSide && open MacSide.app
+          open MacSide.dmg
           \`\`\`
+
+          The ZIP release is also attached for scriptable installs.
 
           \`curl\` uses TLS certificate verification by default, so this download is not marked with macOS's quarantine flag. Browser downloads can still be quarantined; see the README for the one-time override.
           EOF
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" MacSide.zip SHA256SUMS --clobber
+            gh release upload "$GITHUB_REF_NAME" MacSide.zip MacSide.dmg SHA256SUMS --clobber
             gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
-            gh release create "$GITHUB_REF_NAME" MacSide.zip SHA256SUMS \
+            gh release create "$GITHUB_REF_NAME" MacSide.zip MacSide.dmg SHA256SUMS \
               --title "$GITHUB_REF_NAME" \
               --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
