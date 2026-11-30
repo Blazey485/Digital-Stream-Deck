@@ -1295,6 +1295,52 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
 }
 
+// Explicit confirmation step before a destructive token rotation.
+- (void)requestTokenRotation {
+    BOOL confirmed = [self confirm:@"Change QR code & master token?"
+                           message:@"This creates a new master token and QR code. Every paired phone must scan the new QR code again. The server restarts if it is running."
+                                ok:@"Change token"];
+    if (confirmed) {
+        [self rotateToken];
+    }
+}
+
+- (void)rotateToken {
+    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/app-server.sh"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
+        [self showAlert:@"Could not change token" message:@"The MacSide runtime is missing from this app bundle."];
+        return;
+    }
+
+    NSString *oldToken = [self tokenFromFile];
+    BOOL wasRunning = self.serverTask != nil;
+    if (wasRunning) {
+        // Rotation is not a manual stop, so do not suppress Wi-Fi auto-start.
+        [self stopServer];
+        self.manualStopSSID = nil;
+    }
+
+    // --new-token writes a fresh token; --print-token exits without starting a server.
+    [self runCommand:@"/bin/zsh" arguments:@[script, @"--new-token", @"--print-token"]];
+    NSString *newToken = [self tokenFromFile];
+    if (!newToken.length || [newToken isEqualToString:oldToken]) {
+        [self showAlert:@"Could not change token" message:@"The master token was not updated. Nothing was changed."];
+        if (wasRunning) {
+            [self performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
+        }
+        return;
+    }
+
+    // Force a fresh setup URL and QR image even when host and port are unchanged.
+    self.lastConnectionURL = @"";
+    self.tokenVisible = NO;
+    [self refreshConnectionInfo];
+    [self appendTextView:self.logView string:@"Master token and QR code changed. Paired phones must scan the new QR code.\n"];
+    if (wasRunning) {
+        [self performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
+    }
+}
+
 #pragma mark - Server control
 
 - (BOOL)validPort:(NSString *)port {
@@ -1342,10 +1388,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         });
     };
     [task setTerminationHandler:^(NSTask *finished) {
-        (void)finished;
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) {
+                return;
+            }
+            // A replacement server can already be running after a token rotation.
+            // Ignore the stale notification so it does not clear the new task.
+            if (strongSelf.serverTask && strongSelf.serverTask != finished) {
                 return;
             }
             strongSelf.serverPipe.fileHandleForReading.readabilityHandler = nil;
@@ -1805,6 +1855,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     button.target = self;
     button.action = action;
     button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    return button;
+}
+
+// Destructive actions use a red push button so they stand out from normal controls.
+- (NSButton *)redButton:(NSString *)title action:(SEL)action {
+    NSButton *button = [self button:title action:action];
+    if (@available(macOS 11.0, *)) {
+        button.bezelColor = [NSColor systemRedColor];
+    }
     return button;
 }
 
@@ -2339,11 +2398,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     tokenRow.spacing = 8;
     [tokenLabel.widthAnchor constraintEqualToConstant:72].active = YES;
 
+    NSButton *rotate = [self redButton:@"Change QR & master token" action:@selector(requestTokenRotation)];
+    NSStackView *rotateRow = [NSStackView stackViewWithViews:@[rotate]];
+    rotateRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    rotateRow.alignment = NSLayoutAttributeLeading;
+
     self.qrView = [[NSImageView alloc] init];
     self.qrView.translatesAutoresizingMaskIntoConstraints = NO;
     self.qrView.imageScaling = NSImageScaleProportionallyUpOrDown;
-    [self.qrView.widthAnchor constraintEqualToConstant:210].active = YES;
-    [self.qrView.heightAnchor constraintEqualToConstant:210].active = YES;
+    [self.qrView.widthAnchor constraintEqualToConstant:160].active = YES;
+    [self.qrView.heightAnchor constraintEqualToConstant:160].active = YES;
 
     NSTextField *qrNote = [self label:@"Scan with the phone camera. Keep this on a trusted Wi-Fi only." size:12 bold:NO];
     qrNote.textColor = [NSColor secondaryLabelColor];
@@ -2355,18 +2419,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *logLabel = [self label:@"Server output" size:12 bold:YES];
     self.logView = [self textView:@"" editable:NO];
     NSScrollView *logScroll = [self scrollForTextView:self.logView];
-    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:170].active = YES;
+    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:110].active = YES;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[self.serverStatus, urlRow, tokenRow, qrColumn, logLabel, logScroll]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[self.serverStatus, urlRow, tokenRow, rotateRow, qrColumn, logLabel, logScroll]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.spacing = 12;
+    stack.spacing = 8;
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:12],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
-        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16]
+        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12]
     ]];
     return view;
 }
