@@ -52,8 +52,8 @@ Python 3.9+ is missing, the app finds/installs it with Homebrew.
 3. Press **Stop** in the popover when you are done. No Ctrl+C and no Rex tab.
 
 Choose **Open control center** in the popover for the full window with Devices,
-Updates, Helpers, and Themes. Closing that window leaves MacSide in the menu
-bar; **Quit MacSide** in the popover or **⌘Q** quits and stops the server.
+Updates, Helpers, Themes, and Wi-Fi. Closing that window leaves MacSide in the
+menu bar; **Quit MacSide** in the popover or **⌘Q** quits and stops the server.
 
 The same window has:
 
@@ -65,6 +65,10 @@ The same window has:
 - **Server** — **Reveal** and **Copy token** for the master token.
 - **Themes** — pick a color for the whole Mac app window, and a separate
   starting color for new phones. A phone that already chose a color keeps it.
+- **Wi-Fi** — mark networks as safe and enable auto-start. The server starts when
+  this Mac joins a safe network; pressing Stop keeps it stopped until you leave
+  and rejoin. The same controls are in the menu bar popover. Only mark networks
+  you trust.
 
 Private state lives in `~/Library/Application Support/MacSide/state`, outside
 the app bundle. An older folder install's `.state/` is imported on first launch

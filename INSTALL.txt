@@ -30,6 +30,10 @@ MACSIDE - EASY START (macOS)
    - Themes: pick a preset for the whole Mac app window. A second set of
      presets chooses the starting color for phones that have never picked one;
      phones that already picked a color keep it.
+   - Wi-Fi: mark networks you trust and turn on auto-start. MacSide checks the
+     connected network every 10 seconds and starts the server on a safe one.
+     Pressing Stop keeps it stopped until you leave and rejoin that network.
+     The menu bar popover has the same controls. Only mark networks you trust.
 
    In the Server tab, Reveal shows the master token and Copy token copies it.
 

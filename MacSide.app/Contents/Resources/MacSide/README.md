@@ -98,9 +98,9 @@ Open → Open, or run `xattr -dr com.apple.quarantine /path/to/MacSide`.
 **`MacSide.app` is a normal menu bar app.** Double-click it, run
 `open MacSide.app`, or use the one-line download above. There is no window or
 Dock tile until you ask for one: click the MacSide icon in the menu bar to get
-**Start/Stop**, the setup URL, the QR code, and **Open control center** or **Quit**.
-The full control center opens from that popover and has five tabs (token
-controls live in **Server**):
+**Start/Stop**, the setup URL, the QR code, safe Wi-Fi controls, and
+**Open control center** or **Quit**. The full control center opens from that
+popover and has six tabs (token controls live in **Server**):
 
 - **Server** — choose a port (default `47829`), press **Start**, and the bundled
   Python server starts. The setup URL and QR code appear in the window; use
@@ -116,6 +116,13 @@ controls live in **Server**):
 - **Themes** — pick a preset that recolors the whole Mac app window, and a
   separate starting color for phones that have never chosen one. Phones that
   already picked a color keep their saved choice.
+- **Wi-Fi** — mark the networks you trust and turn on auto-start. MacSide checks
+  the connected network every 10 seconds and starts the server on a marked one.
+  A manual **Stop** keeps it stopped until you leave and rejoin that network.
+
+The same safe-network list and auto-start switch are in the menu bar popover, so
+you can mark the current network without opening the full window. Only mark
+networks you trust: auto-start makes the phone panel reachable on that LAN.
 
 Closing the control center window does not quit MacSide — it stays in the menu
 bar. Use **Quit MacSide** in the menu bar popover or **⌘Q** to quit and stop the

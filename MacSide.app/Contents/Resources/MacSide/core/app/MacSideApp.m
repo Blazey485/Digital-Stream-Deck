@@ -8,6 +8,8 @@
 
 static NSString *const MacSideMacThemeDefaultsKey = @"MacSideTheme";
 static NSString *const MacSidePhoneThemeDefaultsKey = @"MacSidePhoneTheme";
+static NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
+static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
 static NSArray<NSString *> *MacSideThemeOrder;
 static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 
@@ -48,6 +50,18 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 @property (nonatomic, strong) NSArray<NSButton *> *macThemeButtons;
 @property (nonatomic, strong) NSArray<NSButton *> *phoneThemeButtons;
 @property (nonatomic, strong) NSTextField *themeStatus;
+
+@property (nonatomic, strong) NSTextField *currentSSIDLabel;
+@property (nonatomic, strong) NSTextField *popoverSSIDLabel;
+@property (nonatomic, strong) NSPopUpButton *safeNetworksPopup;
+@property (nonatomic, strong) NSPopUpButton *popoverSafeNetworksPopup;
+@property (nonatomic, strong) NSButton *autoStartSafeWiFiButton;
+@property (nonatomic, strong) NSButton *popoverAutoStartSafeWiFiButton;
+@property (nonatomic, strong) NSTextField *safeWiFiStatus;
+@property (nonatomic, strong) NSTextField *popoverSafeWiFiStatus;
+@property (nonatomic, copy) NSString *currentSSID;
+@property (nonatomic, copy) NSString *manualStopSSID;
+@property (nonatomic, strong) NSTimer *wifiTimer;
 
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSPopover *popover;
@@ -150,6 +164,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     [self reloadDevices];
     [self updateVersionLabel];
     [self updateButtons];
+    [self startWiFiMonitor];
 
     if ([[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"]) {
         [self performSelector:@selector(autoUpdate) withObject:nil afterDelay:1.5];
@@ -158,12 +173,18 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
     (void)sender;
+    // Do not let the Wi-Fi watcher restart the server while we are quitting.
+    self.manualStopSSID = self.currentSSID;
+    [self.wifiTimer invalidate];
+    self.wifiTimer = nil;
     [self stopServer];
     return NSTerminateNow;
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     (void)notification;
+    [self.wifiTimer invalidate];
+    self.wifiTimer = nil;
     [self stopServer];
 }
 
@@ -306,7 +327,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     self.popover = [[NSPopover alloc] init];
     self.popover.contentViewController = controller;
     self.popover.behavior = NSPopoverBehaviorTransient;
-    self.popover.contentSize = NSMakeSize(320, 430);
+    self.popover.contentSize = NSMakeSize(320, 590);
 }
 
 - (void)togglePopover:(id)sender {
@@ -334,7 +355,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     NSView *view = [[NSView alloc] init];
     view.translatesAutoresizingMaskIntoConstraints = NO;
     [view.widthAnchor constraintEqualToConstant:320].active = YES;
-    [view.heightAnchor constraintEqualToConstant:430].active = YES;
+    [view.heightAnchor constraintEqualToConstant:590].active = YES;
     self.popoverRootView = view;
 
     NSTextField *title = [self label:@"MacSide" size:16 bold:YES];
@@ -345,6 +366,35 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     serverRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     serverRow.distribution = NSStackViewDistributionFillEqually;
     serverRow.spacing = 8;
+
+    NSTextField *wifiTitle = [self label:@"Safe Wi-Fi · auto-start" size:12 bold:YES];
+    self.popoverSSIDLabel = [self label:@"Wi-Fi: none" size:11 bold:NO];
+    self.popoverSafeNetworksPopup = [[NSPopUpButton alloc] init];
+    self.popoverSafeNetworksPopup.translatesAutoresizingMaskIntoConstraints = NO;
+    self.popoverSafeNetworksPopup.font = [NSFont systemFontOfSize:11];
+    [self.popoverSafeNetworksPopup addItemsWithTitles:@[@"No networks marked safe"]];
+    NSButton *markSafe = [self button:@"Mark current safe" action:@selector(markCurrentNetworkSafe)];
+    NSButton *forgetSafe = [self button:@"Forget" action:@selector(removeSelectedSafeNetwork)];
+    markSafe.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
+    forgetSafe.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
+    NSStackView *wifiButtons = [NSStackView stackViewWithViews:@[markSafe, forgetSafe]];
+    wifiButtons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    wifiButtons.distribution = NSStackViewDistributionFillEqually;
+    wifiButtons.spacing = 6;
+    self.popoverAutoStartSafeWiFiButton = [self button:@"Auto-start on safe Wi-Fi" action:@selector(toggleAutoStartSafeWiFi:)];
+    self.popoverAutoStartSafeWiFiButton.buttonType = NSButtonTypeSwitch;
+    self.popoverAutoStartSafeWiFiButton.font = [NSFont systemFontOfSize:11];
+    self.popoverSafeWiFiStatus = [self label:@"" size:10 bold:NO];
+    self.popoverSafeWiFiStatus.textColor = [NSColor secondaryLabelColor];
+    NSStackView *wifi = [NSStackView stackViewWithViews:@[
+        wifiTitle, self.popoverSSIDLabel, self.popoverSafeNetworksPopup,
+        wifiButtons, self.popoverAutoStartSafeWiFiButton, self.popoverSafeWiFiStatus
+    ]];
+    wifi.translatesAutoresizingMaskIntoConstraints = NO;
+    wifi.orientation = NSUserInterfaceLayoutOrientationVertical;
+    wifi.spacing = 6;
+    wifi.wantsLayer = YES;
+    wifi.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.04].CGColor;
 
     self.popoverURLField = [self field:@""];
     self.popoverURLField.font = [NSFont systemFontOfSize:10];
@@ -375,10 +425,10 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     actions.distribution = NSStackViewDistributionFillEqually;
     actions.spacing = 8;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[title, self.popoverStatus, serverRow, urlRow, qrColumn, actions]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[title, self.popoverStatus, serverRow, wifi, urlRow, qrColumn, actions]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.spacing = 12;
+    stack.spacing = 10;
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
         [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:14],
@@ -527,6 +577,181 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
             });
         }
     });
+}
+
+#pragma mark - Safe Wi-Fi
+
+- (NSString *)wifiScriptPath {
+    return [[self runtimePath] stringByAppendingPathComponent:@"scripts/wifi-ssid.sh"];
+}
+
+- (NSArray<NSString *> *)safeNetworks {
+    NSArray *saved = [[NSUserDefaults standardUserDefaults] stringArrayForKey:MacSideSafeNetworksKey] ?: @[];
+    NSMutableArray *clean = [NSMutableArray array];
+    for (NSString *name in saved) {
+        NSString *trimmed = [self trim:name];
+        if (trimmed.length && ![clean containsObject:trimmed]) {
+            [clean addObject:trimmed];
+        }
+    }
+    return clean;
+}
+
+- (void)saveSafeNetworks:(NSArray<NSString *> *)networks {
+    [[NSUserDefaults standardUserDefaults] setObject:networks ?: @[] forKey:MacSideSafeNetworksKey];
+}
+
+- (BOOL)autoStartOnSafeWiFi {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideAutoStartSafeWiFiKey];
+}
+
+- (NSString *)safeWiFiSummary {
+    if (!self.currentSSID.length) {
+        return @"Not connected to Wi-Fi.";
+    }
+    BOOL safe = [[self safeNetworks] containsObject:self.currentSSID];
+    if (!safe) {
+        return [NSString stringWithFormat:@"%@ is not marked safe.", self.currentSSID];
+    }
+    if (![self autoStartOnSafeWiFi]) {
+        return [NSString stringWithFormat:@"%@ is safe · auto-start is off.", self.currentSSID];
+    }
+    if ([self.currentSSID isEqualToString:self.manualStopSSID]) {
+        return [NSString stringWithFormat:@"%@ is safe · you stopped it manually. Leave and rejoin to auto-start again.", self.currentSSID];
+    }
+    return [NSString stringWithFormat:@"%@ is safe · server auto-starts on this network.", self.currentSSID];
+}
+
+- (NSString *)selectedSafeNetwork:(NSPopUpButton *)popup {
+    NSString *title = [self trim:popup.titleOfSelectedItem];
+    return [[self safeNetworks] containsObject:title] ? title : nil;
+}
+
+- (void)refreshSafeNetworkUI {
+    NSArray *safe = [self safeNetworks];
+    NSMutableArray *options = [safe mutableCopy];
+    if (self.currentSSID.length && ![options containsObject:self.currentSSID]) {
+        [options insertObject:self.currentSSID atIndex:0];
+    }
+    if (!options.count) {
+        [options addObject:@"No networks marked safe"];
+    }
+    for (NSPopUpButton *popup in @[self.safeNetworksPopup, self.popoverSafeNetworksPopup]) {
+        if (!popup) {
+            continue;
+        }
+        NSString *selected = [self trim:popup.titleOfSelectedItem];
+        [popup removeAllItems];
+        [popup addItemsWithTitles:options];
+        if ([options containsObject:selected]) {
+            [popup selectItemWithTitle:selected];
+        } else if (self.currentSSID.length) {
+            [popup selectItemWithTitle:self.currentSSID];
+        }
+    }
+    NSString *summary = [self safeWiFiSummary];
+    self.safeWiFiStatus.stringValue = summary;
+    self.popoverSafeWiFiStatus.stringValue = summary;
+    self.currentSSIDLabel.stringValue = self.currentSSID.length
+        ? [NSString stringWithFormat:@"Current Wi-Fi: %@", self.currentSSID]
+        : @"Current Wi-Fi: none";
+    self.popoverSSIDLabel.stringValue = self.currentSSID.length
+        ? [NSString stringWithFormat:@"Wi-Fi: %@", self.currentSSID]
+        : @"Wi-Fi: none";
+    NSControlStateValue state = [self autoStartOnSafeWiFi] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.autoStartSafeWiFiButton.state = state;
+    self.popoverAutoStartSafeWiFiButton.state = state;
+}
+
+- (void)toggleAutoStartSafeWiFi:(NSButton *)sender {
+    (void)sender;
+    BOOL enabled = ![self autoStartOnSafeWiFi];
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:MacSideAutoStartSafeWiFiKey];
+    [self refreshSafeNetworkUI];
+    if (enabled) {
+        [self maybeAutoStartServer];
+    }
+}
+
+- (void)markCurrentNetworkSafe {
+    if (!self.currentSSID.length) {
+        [self showAlert:@"No Wi-Fi network" message:@"Connect to a Wi-Fi network first, then mark it safe."];
+        return;
+    }
+    NSMutableArray *safe = [[self safeNetworks] mutableCopy];
+    if (![safe containsObject:self.currentSSID]) {
+        [safe addObject:self.currentSSID];
+        [self saveSafeNetworks:safe];
+    }
+    [self refreshSafeNetworkUI];
+    // Select the network just added so the next Forget targets it.
+    [self.safeNetworksPopup selectItemWithTitle:self.currentSSID];
+    [self.popoverSafeNetworksPopup selectItemWithTitle:self.currentSSID];
+    [self maybeAutoStartServer];
+}
+
+- (void)removeSelectedSafeNetwork {
+    NSString *name = [self selectedSafeNetwork:self.safeNetworksPopup] ?: [self selectedSafeNetwork:self.popoverSafeNetworksPopup];
+    if (!name) {
+        return;
+    }
+    NSMutableArray *safe = [[self safeNetworks] mutableCopy];
+    [safe removeObject:name];
+    [self saveSafeNetworks:safe];
+    self.manualStopSSID = nil;
+    [self refreshSafeNetworkUI];
+}
+
+- (void)startWiFiMonitor {
+    [self refreshWiFiState];
+    __weak typeof(self) weakSelf = self;
+    self.wifiTimer = [NSTimer scheduledTimerWithTimeInterval:10.0
+                                                    repeats:YES
+                                                      block:^(NSTimer *timer) {
+        (void)timer;
+        [weakSelf refreshWiFiState];
+    }];
+}
+
+- (void)refreshWiFiState {
+    NSString *script = [self wifiScriptPath];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || status != 0) {
+            return;
+        }
+        NSString *firstLine = [[output componentsSeparatedByString:@"\n"] firstObject] ?: @"";
+        [strongSelf handleWiFiSSID:[strongSelf trim:firstLine]];
+    }];
+}
+
+- (void)handleWiFiSSID:(NSString *)ssid {
+    NSString *previous = self.currentSSID;
+    self.currentSSID = ssid.length ? ssid : nil;
+    if (![previous isEqualToString:self.currentSSID]) {
+        // Leaving and rejoining a network re-arms auto-start after a manual stop.
+        self.manualStopSSID = nil;
+    }
+    [self refreshSafeNetworkUI];
+    [self maybeAutoStartServer];
+}
+
+- (void)maybeAutoStartServer {
+    if (![self autoStartOnSafeWiFi] || self.serverTask || ![self validPort:[self currentPortValue]]) {
+        return;
+    }
+    NSString *ssid = self.currentSSID;
+    if (!ssid.length || ![[self safeNetworks] containsObject:ssid]) {
+        return;
+    }
+    if ([ssid isEqualToString:self.manualStopSSID]) {
+        return;
+    }
+    [self startServer];
 }
 
 #pragma mark - Token, URL, and QR
@@ -704,6 +929,8 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     if (!self.serverTask) {
         return;
     }
+    // A manual stop wins over auto-start until the Wi-Fi network changes.
+    self.manualStopSSID = self.currentSSID;
     self.serverPipe.fileHandleForReading.readabilityHandler = nil;
     NSTask *task = self.serverTask;
     self.serverTask = nil;
@@ -1457,6 +1684,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     [self addTab:@"Updates" view:[self updatesTabView]];
     [self addTab:@"Helpers" view:[self helpersTabView]];
     [self addTab:@"Themes" view:[self themesTabView]];
+    [self addTab:@"Wi-Fi" view:[self wifiTabView]];
 
     [content addSubview:top];
     [content addSubview:self.tabs];
@@ -1715,6 +1943,50 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [macRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
         [phoneRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
+    ]];
+    return view;
+}
+
+- (NSView *)wifiTabView {
+    NSView *view = [[NSView alloc] init];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
+
+    NSTextField *intro = [self label:@"Mark the Wi-Fi networks you trust. When this Mac joins one, MacSide starts the server automatically." size:13 bold:NO];
+    self.currentSSIDLabel = [self label:@"Current Wi-Fi: none" size:14 bold:YES];
+
+    self.safeNetworksPopup = [[NSPopUpButton alloc] init];
+    self.safeNetworksPopup.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.safeNetworksPopup addItemsWithTitles:@[@"No networks marked safe"]];
+    [self.safeNetworksPopup.widthAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
+
+    NSButton *mark = [self button:@"Mark current network safe" action:@selector(markCurrentNetworkSafe)];
+    NSButton *forget = [self button:@"Forget selected network" action:@selector(removeSelectedSafeNetwork)];
+    NSButton *refresh = [self button:@"Refresh Wi-Fi" action:@selector(refreshWiFiState)];
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[mark, forget, refresh]];
+    buttons.translatesAutoresizingMaskIntoConstraints = NO;
+    buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    buttons.spacing = 8;
+
+    self.autoStartSafeWiFiButton = [self button:@"Auto-start the server on safe Wi-Fi" action:@selector(toggleAutoStartSafeWiFi:)];
+    self.autoStartSafeWiFiButton.buttonType = NSButtonTypeSwitch;
+    self.safeWiFiStatus = [self label:@"" size:12 bold:NO];
+    NSTextField *note = [self label:@"If you press Stop, the server stays stopped until you leave and rejoin that network." size:11 bold:NO];
+    note.textColor = [NSColor secondaryLabelColor];
+
+    NSStackView *stack = [NSStackView stackViewWithViews:@[
+        intro, self.currentSSIDLabel, self.safeNetworksPopup, buttons,
+        self.autoStartSafeWiFiButton, self.safeWiFiStatus, note
+    ]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 12;
+    [view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
+        [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
+        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
+        [buttons.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
     ]];
     return view;
 }
