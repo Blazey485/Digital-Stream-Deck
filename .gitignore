@@ -15,3 +15,6 @@ __pycache__/
 
 # Built release archive
 MacSide.zip
+
+# Built release disk image
+MacSide.dmg

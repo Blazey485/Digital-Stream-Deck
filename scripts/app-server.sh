@@ -1,0 +1,16 @@
+#!/bin/zsh
+# Run the bundled MacSide server. The native app sets MACSIDE_STATE_DIR so
+# tokens and device approvals live outside the app bundle and survive updates.
+set -u
+
+APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$APP_DIR" || exit 1
+
+if [ -n "${MACSIDE_STATE_DIR:-}" ]; then
+    /bin/mkdir -p "$MACSIDE_STATE_DIR"
+    /bin/chmod 700 "$MACSIDE_STATE_DIR"
+    export MACSIDE_STATE_DIR
+fi
+
+. "$APP_DIR/scripts/ensure-python.sh" || exit 1
+exec "${MACSIDE_PYTHON:-/usr/bin/python3}" "$APP_DIR/core/server.py" "$@"

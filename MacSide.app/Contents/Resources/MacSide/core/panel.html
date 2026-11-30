@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="macside-default-theme" content="standard" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover"
+		/>
+		<meta
+			name="theme-color"
+			content="#090d12"
+		/>
+		<meta
+			name="color-scheme"
+			content="dark"
+		/>
+		<meta
+			name="mobile-web-app-capable"
+			content="yes"
+		/>
+		<meta
+			name="apple-mobile-web-app-capable"
+			content="yes"
+		/>
+		<meta
+			name="apple-mobile-web-app-title"
+			content="MacSide"
+		/>
+		<meta
+			name="application-name"
+			content="MacSide"
+		/>
+		<meta
+			name="format-detection"
+			content="telephone=no"
+		/>
+		<title>MacSide</title>
+		<link
+			rel="icon"
+			type="image/png"
+			href="/logo.png"
+		/>
+		<link
+			rel="apple-touch-icon"
+			href="/logo.png"
+		/>
+		<link
+			rel="manifest"
+			href="/manifest.webmanifest"
+		/>
+		<link
+			rel="stylesheet"
+			href="/panel.css"
+		/>
+	</head>
+	<body>
+		<div
+			id="app"
+			hidden
+		>
+			<div class="deck-rail">
+				<header class="top">
+					<div class="brand">
+						<img
+							class="logo"
+							src="/logo.png"
+							alt=""
+							aria-hidden="true"
+						/>
+						<span class="brand-name">MacSide</span>
+						<span
+							id="conn"
+							class="dot"
+							title="Connection status"
+						></span>
+					</div>
+					<button
+						id="topFullscreen"
+						class="icon-btn"
+						type="button"
+						title="Fullscreen"
+						aria-label="Fullscreen"
+						hidden
+					>
+						&#9974;
+					</button>
+					<button
+						id="topTerminal"
+						class="icon-btn"
+						type="button"
+						title="Run in Terminal"
+						aria-label="Run in Terminal"
+						hidden
+					>
+						&gt;_
+					</button>
+				</header>
+				<div
+					id="quick"
+					class="quick"
+					aria-label="Quick controls"
+				></div>
+				<div
+					id="statusStrip"
+					class="status-strip"
+					aria-label="Mac status"
+				>
+					<span
+						id="chipReach"
+						class="status-chip"
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#9679;
+						</span>
+						<span id="reachText">Mac &mdash;</span>
+					</span>
+					<span
+						id="chipVol"
+						class="status-chip"
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#128266;
+						</span>
+						<span id="volText">Vol &mdash;</span>
+					</span>
+					<span
+						id="chipMute"
+						class="status-chip"
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#128263;
+						</span>
+						<span id="muteText">Sound &mdash;</span>
+					</span>
+					<span
+						id="chipBattery"
+						class="status-chip"
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#128267;
+						</span>
+						<span id="batteryText">Battery &mdash;</span>
+					</span>
+				</div>
+			</div>
+			<div class="deck-stage">
+				<nav
+					id="tabs"
+					class="tabs"
+					role="tablist"
+					aria-label="Action groups"
+				></nav>
+				<div
+					id="filterbar"
+					class="filterbar"
+				>
+					<input
+						id="filterInput"
+						class="filter-input"
+						type="search"
+						autocomplete="off"
+						autocapitalize="off"
+						autocorrect="off"
+						spellcheck="false"
+						enterkeyhint="search"
+						placeholder="Filter buttons"
+						aria-label="Filter buttons"
+					/>
+					<span
+						id="filterCount"
+						class="filter-count"
+						hidden
+					></span>
+					<button
+						id="filterClear"
+						class="filter-clear"
+						type="button"
+						title="Clear filter"
+						aria-label="Clear filter"
+						hidden
+					>
+						&times;
+					</button>
+					<button
+						id="themeBtn"
+						class="filter-clear"
+						type="button"
+						title="Theme: Standard"
+						aria-label="Change theme"
+					>
+						&#9680;
+					</button>
+				</div>
+				<main>
+					<div
+						id="grid"
+						class="grid"
+					></div>
+				</main>
+				<footer>
+					<span
+						id="statusText"
+						class="status-text"
+						role="status"
+						aria-live="polite"
+					>
+						Ready
+					</span>
+					<span
+						id="statusTime"
+						class="status-time"
+					></span>
+				</footer>
+				<footer class="credit-footer">
+					<span>
+						Copyright © 2026 MacSide · Created by @Blazey485 · Discord: blaz3y__
+					</span>
+					<span>
+						MIT License · No cloud, no tracking, no phone app · Trusted LAN only
+					</span>
+				</footer>
+				<nav
+					id="bottomNav"
+					class="bottom-nav"
+					aria-label="Main navigation"
+				>
+					<button
+						class="nav-btn"
+						type="button"
+						data-nav="home"
+						aria-label="Home"
+					>
+						<span class="nav-icon" aria-hidden="true">&#127968;</span>
+						<span class="nav-label">Home</span>
+					</button>
+					<button
+						class="nav-btn"
+						type="button"
+						data-nav="buttons"
+						aria-label="Actions"
+					>
+						<span class="nav-icon" aria-hidden="true">&#9638;</span>
+						<span class="nav-label">Actions</span>
+					</button>
+					<button
+						class="nav-btn"
+						type="button"
+						data-nav="pages"
+						aria-label="More"
+					>
+						<span class="nav-icon" aria-hidden="true">&#9671;</span>
+						<span class="nav-label">More</span>
+					</button>
+					<button
+						class="nav-btn"
+						type="button"
+						data-nav="guide"
+						aria-label="Help"
+					>
+						<span class="nav-icon" aria-hidden="true">&#10067;</span>
+						<span class="nav-label">Help</span>
+					</button>
+					<button
+						class="nav-btn"
+						type="button"
+						data-nav="menu"
+						aria-label="Settings"
+					>
+						<span class="nav-icon" aria-hidden="true">&#9881;</span>
+						<span class="nav-label">Settings</span>
+					</button>
+				</nav>
+			</div>
+		</div>
+
+		<section
+			id="lock"
+			class="lock"
+			aria-label="Unlock MacSide"
+		>
+			<div class="lock-card">
+				<img
+					class="lock-logo"
+					src="/logo.png"
+					alt=""
+					aria-hidden="true"
+				/>
+				<h1>MacSide</h1>
+				<p>
+					Enter the token printed in the Terminal on your
+					Mac.
+				</p>
+				<input
+					id="tokenInput"
+					type="password"
+					autocomplete="off"
+					autocapitalize="none"
+					autocorrect="off"
+					spellcheck="false"
+					placeholder="Token"
+					aria-label="Access token"
+				/>
+				<button
+					id="unlockBtn"
+					class="btn primary"
+					type="button"
+				>
+					Unlock
+				</button>
+				<div class="lock-divider">
+					<span>new device</span>
+				</div>
+				<input
+					id="deviceName"
+					type="text"
+					autocomplete="off"
+					autocapitalize="words"
+					placeholder="Device name (e.g. John's iPhone)"
+					aria-label="Device name"
+				/>
+				<button
+					id="requestBtn"
+					class="btn ghost"
+					type="button"
+				>
+					Request access
+				</button>
+				<p
+					id="lockError"
+					class="error"
+					role="alert"
+				></p>
+				<p class="hint">
+					Or open the URL from the QR code &mdash; it
+					unlocks automatically.
+				</p>
+			</div>
+		</section>
+
+		<div
+			id="modal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="mTitle"
+			>
+				<h2 id="mTitle"></h2>
+				<p id="mMsg"></p>
+				<textarea
+					id="mInput"
+					rows="1"
+					hidden
+				></textarea>
+				<input
+					id="mSecret"
+					type="password"
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					hidden
+					aria-label="Password"
+				/>
+				<div
+					id="mRangeWrap"
+					class="range-wrap"
+					hidden
+				>
+					<output
+						id="mRangeValue"
+						class="range-value"
+					>
+						50
+					</output>
+					<input
+						id="mRange"
+						class="range-input"
+						type="range"
+						min="0"
+						max="100"
+						value="50"
+						aria-label="Value"
+					/>
+				</div>
+				<textarea
+					id="mOutput"
+					readonly
+					hidden
+				></textarea>
+				<div class="sheet-actions">
+					<button
+						id="mCancel"
+						class="btn ghost"
+						type="button"
+					>
+						Cancel
+					</button>
+					<button
+						id="mAlt2"
+						class="btn fav-btn"
+						type="button"
+						hidden
+					>
+						Add to favorites
+					</button>
+					<button
+						id="mAlt"
+						class="btn hide-btn"
+						type="button"
+						hidden
+					>
+						Hide this button
+					</button>
+					<button
+						id="mOk"
+						class="btn primary"
+						type="button"
+					>
+						OK
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="shotModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="shotTitle"
+			>
+				<h2 id="shotTitle">Screenshot ready</h2>
+				<p id="shotMsg">
+					Choose what to do with the screenshot.
+				</p>
+				<div
+					id="shotPhoneView"
+					hidden
+				>
+					<img
+						id="shotImage"
+						class="shot-preview"
+						alt="Mac screenshot"
+					/>
+					<p class="shot-hint">
+						On your phone, long-press the image to save it
+						or share it.
+					</p>
+				</div>
+				<div
+					id="shotChoices"
+					class="sheet-actions"
+				>
+					<button
+						id="shotCopy"
+						class="btn primary"
+						type="button"
+					>
+						Copy to clipboard
+					</button>
+					<button
+						id="shotSave"
+						class="btn ghost"
+						type="button"
+					>
+						Save to Downloads
+					</button>
+					<button
+						id="shotPhone"
+						class="btn ghost"
+						type="button"
+					>
+						Copy to phone
+					</button>
+					<button
+						id="shotDelete"
+						class="btn hide-btn"
+						type="button"
+					>
+						Delete
+					</button>
+				</div>
+				<div
+					id="shotPhoneActions"
+					class="sheet-actions"
+					hidden
+				>
+					<button
+						id="shotBack"
+						class="btn ghost"
+						type="button"
+					>
+						Back to options
+					</button>
+					<button
+						id="shotDone"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+				<div class="sheet-actions">
+					<button
+						id="shotClose"
+						class="btn ghost"
+						type="button"
+					>
+						Close
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="devicesModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="devicesTitle"
+			>
+				<h2 id="devicesTitle">Approve devices</h2>
+				<p
+					id="devicesMsg"
+					class="apps-msg"
+				>
+					Only devices you approve can connect to this Mac.
+				</p>
+				<h3>Pending requests</h3>
+				<div
+					id="pendingList"
+					class="saved-list"
+				></div>
+				<h3>Approved devices</h3>
+				<div
+					id="approvedList"
+					class="saved-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="devicesRefresh"
+						class="btn ghost"
+						type="button"
+					>
+						Refresh
+					</button>
+					<button
+						id="devicesClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="appsModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="appsTitle"
+			>
+				<h2 id="appsTitle">Manage apps</h2>
+				<p
+					id="appsMsg"
+					class="apps-msg"
+				>
+					Only installed apps can be added.
+				</p>
+				<label class="field">
+					<span>App</span>
+					<input
+						id="appName"
+						list="appList"
+						autocomplete="off"
+						autocapitalize="off"
+						autocorrect="off"
+						spellcheck="false"
+						placeholder="Start typing an app name"
+					/>
+				</label>
+				<div
+					id="appSuggestions"
+					class="suggestions"
+					hidden
+				></div>
+				<datalist id="appList"></datalist>
+				<label class="field">
+					<span>Button label (optional)</span>
+					<input
+						id="appLabel"
+						autocomplete="off"
+						placeholder="Defaults to the app name"
+					/>
+				</label>
+				<label class="field">
+					<span>Tab / group (optional)</span>
+					<input
+						id="appGroup"
+						autocomplete="off"
+						placeholder="Apps"
+					/>
+				</label>
+				<label class="field">
+					<span>Icon (optional)</span>
+					<input
+						id="appIcon"
+						autocomplete="off"
+						maxlength="16"
+						placeholder="🚀"
+					/>
+				</label>
+				<button
+					id="appAddBtn"
+					class="btn primary"
+					type="button"
+				>
+					Add app
+				</button>
+				<div
+					id="appSaved"
+					class="saved-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="appsClose"
+						class="btn ghost"
+						type="button"
+					>
+						Close
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="terminalModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="terminalTitle"
+			>
+				<h2 id="terminalTitle">Run in Terminal</h2>
+				<p
+					id="terminalMsg"
+					class="apps-msg"
+				>
+					Runs commands in a visible Terminal window on the Mac.
+				</p>
+				<h3>Saved scripts</h3>
+				<div
+					id="terminalSaved"
+					class="saved-list"
+				></div>
+				<label
+					id="terminalCommandField"
+					class="field"
+					hidden
+				>
+					<span>Command (master token only)</span>
+					<textarea
+						id="terminalCommand"
+						class="code"
+						rows="3"
+						spellcheck="false"
+						autocapitalize="off"
+						autocorrect="off"
+						placeholder="ls -la"
+					></textarea>
+				</label>
+				<button
+					id="terminalSaveCmd"
+					class="btn ghost terminal-save"
+					type="button"
+					hidden
+				>
+					Save command as script
+				</button>
+				<div class="terminal-actions">
+					<button
+						id="terminalBlank"
+						class="btn ghost"
+						type="button"
+					>
+						Open blank Terminal
+					</button>
+					<button
+						id="terminalRunCmd"
+						class="btn primary"
+						type="button"
+						hidden
+					>
+						Run
+					</button>
+				</div>
+				<div class="sheet-actions">
+					<button
+						id="terminalClose"
+						class="btn ghost"
+						type="button"
+					>
+						Close
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="scriptsModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="scriptsTitle"
+			>
+				<h2 id="scriptsTitle">Manage scripts</h2>
+				<p
+					id="scriptsMsg"
+					class="apps-msg"
+				>
+					Scripts run with your Mac user's privileges. Any
+					approved device can add, edit, or remove them.
+				</p>
+				<label class="field">
+					<span>Filename</span>
+					<input
+						id="scriptName"
+						autocomplete="off"
+						autocapitalize="off"
+						autocorrect="off"
+						spellcheck="false"
+						placeholder="backup.sh or backup.py"
+					/>
+				</label>
+				<label class="field">
+					<span>Script contents</span>
+					<textarea
+						id="scriptContent"
+						class="code"
+						rows="10"
+						spellcheck="false"
+						autocapitalize="off"
+						autocorrect="off"
+						placeholder="#!/bin/zsh&#10;echo hello"
+					></textarea>
+				</label>
+				<label class="field">
+					<span>Button label (optional)</span>
+					<input
+						id="scriptLabel"
+						autocomplete="off"
+						placeholder="Defaults to the filename"
+					/>
+				</label>
+				<label class="field">
+					<span>Tab / group (optional)</span>
+					<input
+						id="scriptGroup"
+						autocomplete="off"
+						placeholder="Scripts"
+					/>
+				</label>
+				<label class="field">
+					<span>Icon (optional)</span>
+					<input
+						id="scriptIcon"
+						autocomplete="off"
+						maxlength="16"
+						placeholder="⚡"
+					/>
+				</label>
+				<label class="field">
+					<span>Info note (optional)</span>
+					<input
+						id="scriptNote"
+						autocomplete="off"
+						placeholder="What this script does"
+					/>
+				</label>
+				<label class="field">
+					<span>Timeout in seconds (optional)</span>
+					<input
+						id="scriptTimeout"
+						type="number"
+						min="1"
+						max="300"
+						inputmode="numeric"
+						placeholder="60"
+					/>
+				</label>
+				<label class="check-field">
+					<input
+						id="scriptConfirm"
+						type="checkbox"
+					/>
+					<span>Ask for confirmation before running</span>
+				</label>
+				<button
+					id="scriptSaveBtn"
+					class="btn primary"
+					type="button"
+				>
+					Save script
+				</button>
+				<h3>Saved scripts</h3>
+				<div
+					id="scriptSaved"
+					class="saved-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="scriptNewBtn"
+						class="btn ghost"
+						type="button"
+					>
+						New script
+					</button>
+					<button
+						id="scriptsClose"
+						class="btn ghost"
+						type="button"
+					>
+						Close
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="layoutModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="layoutTitle"
+			>
+				<h2 id="layoutTitle">Arrange buttons</h2>
+				<p
+					id="layoutMsg"
+					class="apps-msg"
+				>
+					Use the arrows to reorder. Pin puts a button in
+					the quick bar at the top; Hide removes it from the
+					tabs.
+				</p>
+				<div
+					id="layoutList"
+					class="layout-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="layoutReset"
+						class="btn ghost"
+						type="button"
+					>
+						Reset to default
+					</button>
+					<button
+						id="layoutClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="viewModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="viewTitle"
+			>
+				<h2 id="viewTitle">Customize view</h2>
+				<p class="apps-msg">
+					Saved on this phone only. Other approved phones keep their own view.
+				</p>
+				<h3>Quick layout</h3>
+				<div class="menu-list">
+					<button
+						id="viewMinimal"
+						class="btn ghost"
+						type="button"
+						aria-pressed="false"
+					>
+						Only pinned + status
+					</button>
+					<button
+						id="viewQuick"
+						class="btn ghost"
+						type="button"
+						aria-pressed="true"
+					>
+						Show pinned on Home
+					</button>
+					<button
+						id="viewStatus"
+						class="btn ghost"
+						type="button"
+						aria-pressed="true"
+					>
+						Show status chips
+					</button>
+				</div>
+				<h3>Button groups</h3>
+				<div
+					id="viewGroups"
+					class="view-list"
+				></div>
+				<button
+					id="viewAll"
+					class="btn ghost menu-toggle"
+					type="button"
+				>
+					Show all groups
+				</button>
+				<div class="sheet-actions">
+					<button
+						id="viewClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="playerModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="playerTitle"
+			>
+				<h2 id="playerTitle">Playback</h2>
+				<p id="playerTrack" class="apps-msg"></p>
+				<div
+					id="playerList"
+					class="menu-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="playerClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="outputPickerModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="outputPickerTitle"
+			>
+				<h2 id="outputPickerTitle">Choose output</h2>
+				<p class="apps-msg">
+					Tap a device to switch the Mac's sound to it.
+				</p>
+				<div
+					id="outputPickerList"
+					class="output-picker"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="outputPickerClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="pagesModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="pagesTitle"
+			>
+				<h2 id="pagesTitle">More</h2>
+				<p class="apps-msg">
+					Scenes and Backup stay up front. Everything else is one tap away.
+				</p>
+				<div
+					id="pagesQuick"
+					class="page-picks"
+				></div>
+				<h3>All panels</h3>
+				<div
+					id="pagesMore"
+					class="menu-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="pagesClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="themeModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="themeTitle"
+			>
+				<h2 id="themeTitle">Change theme</h2>
+				<p class="apps-msg">
+					Pick a color for the panel. Your choice is saved on this phone.
+				</p>
+				<div
+					id="themeList"
+					class="theme-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="themeClose"
+						class="btn ghost"
+						type="button"
+					>
+						Close
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="guideModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="guideModalTitle"
+			>
+				<h2 id="guideModalTitle">MacSide guide</h2>
+				<div id="guideContent"></div>
+				<div class="sheet-actions">
+					<button
+						id="guideClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="menuModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="menuTitle"
+			>
+				<h2 id="menuTitle">Settings</h2>
+				<p class="apps-msg">
+					Rare buttons and setup tools live here instead of cluttering
+					the button grid.
+				</p>
+				<h3>More actions</h3>
+				<div
+					id="menuActions"
+					class="menu-list"
+				></div>
+				<h3>View</h3>
+				<div class="menu-list">
+					<button
+						id="menuView"
+						class="btn primary"
+						type="button"
+					>
+						&#128065; Customize view
+					</button>
+				</div>
+				<h3>Manage</h3>
+				<div class="menu-list">
+					<button
+						id="menuDevices"
+						class="btn ghost"
+						type="button"
+						hidden
+					>
+						&#9881; Approve devices
+					</button>
+					<button
+						id="menuLayout"
+						class="btn ghost"
+						type="button"
+					>
+						&#9776; Arrange buttons
+					</button>
+					<button
+						id="menuApps"
+						class="btn ghost"
+						type="button"
+					>
+						&#10133; Add or remove apps
+					</button>
+					<button
+						id="menuScripts"
+						class="btn ghost"
+						type="button"
+					>
+						&#8984; Manage scripts
+					</button>
+					<button
+						id="menuTheme"
+						class="btn ghost"
+						type="button"
+					>
+						&#9680; Change theme
+					</button>
+				</div>
+				<button
+					id="menuShowAll"
+					class="btn ghost menu-toggle"
+					type="button"
+				>
+					Show all buttons
+				</button>
+				<div class="reset-zone">
+					<h3>Terminal access</h3>
+					<button
+						id="menuTerminal"
+						class="btn ghost"
+						type="button"
+					>
+						&gt;_ Enable Run in Terminal
+					</button>
+					<p class="terminal-warning">
+						Warning: typed commands are a remote shell and run as your Mac
+						user. Approved phones can also run saved scripts in a Terminal
+						window. Use only on a trusted LAN; keep the master token private.
+					</p>
+				</div>
+				<div class="reset-zone">
+					<h3>Reset</h3>
+					<button
+						id="menuReset"
+						class="btn danger reset-all"
+						type="button"
+					>
+						&#9888; Reset everything to default
+					</button>
+				</div>
+				<div class="sheet-actions">
+					<button
+						id="menuClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<script src="/panel.js"></script>
+	</body>
+</html>

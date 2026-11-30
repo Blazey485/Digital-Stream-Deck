@@ -18,11 +18,17 @@ else
 fi
 [ -n "$TMP_SHOT" ] && /bin/rm -f "$TMP_SHOT"
 
-# Accessibility + Automation for System Events: used by the lock button.
+# Accessibility + Automation for System Events: used by lock, brightness,
+# dark-mode, sleep, and shortcuts. Automation does not imply Accessibility.
 if /usr/bin/osascript -e 'tell application "System Events" to get name of first application process' >/dev/null 2>&1; then
-    echo "Accessibility / System Events: granted"
+    echo "Automation / System Events: granted"
 else
-    echo "Accessibility / System Events: approve the prompt, or enable it in System Settings"
+    echo "Automation / System Events: approve the prompt, or enable it in System Settings"
+fi
+if /usr/bin/osascript -e 'tell application "System Events" to return UI elements enabled' 2>/dev/null | /usr/bin/grep -qi true; then
+    echo "Accessibility: granted"
+else
+    echo "Accessibility: approve the prompt, or enable it in System Settings > Privacy & Security"
 fi
 
 # Bluetooth: used by the Bluetooth toggle button.

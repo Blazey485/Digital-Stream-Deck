@@ -1,0 +1,202 @@
+# MacSide — TL;DR
+
+A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
+
+**Easiest path:** open `INSTALL.txt` from the ZIP, double-click `MacSide.app`,
+press **Start**, and scan the QR code in the app window with the phone. No Rex
+or separate terminal is required.
+
+## 1. Download
+
+**Recommended (single app):** download [MacSide.dmg](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, and launch it. The DMG contains only the app and an Applications shortcut.
+
+**One-line Terminal download:**
+
+```bash
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
+```
+
+For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip) is also published. Official releases are signed and notarized; if Gatekeeper refuses the app, re-download the official release. Unsigned local builds (`MACSIDE_ALLOW_UNSIGNED=1`) must not be published and cannot use automatic updates.
+
+## 2. Optional helpers
+
+Optional helpers add Bluetooth switching, audio-output switching, and terminal
+QR codes. In `MacSide.app`, open the **Helpers** tab to see the commands, check
+what is installed, or press **Install helpers**. You can also run:
+
+```bash
+./Brewfile
+```
+
+or double-click `install-helpers.command` in Finder. The app creates its own QR
+code, so helpers are not needed to pair a phone.
+
+## 3. Start the server
+
+Double-click **`MacSide.app`**. It lives in the menu bar — no window or Dock
+tile until you open the control center. Approve any macOS permission popups. If
+Python 3.9+ is missing, the app finds/installs it with Homebrew.
+
+1. Click the MacSide icon in the menu bar and press **Start**. The port is
+   `47829` by default; to change it, open **control center → Server**.
+2. The setup URL and QR code appear in the menu bar popover. Scan that QR with
+   the phone, or press **Copy URL**/**Open**.
+3. Press **Stop** in the popover when you are done. No Ctrl+C and no Rex tab.
+
+Choose **Open control center** in the popover for the full window with Devices,
+Updates, Helpers, Themes, and Wi-Fi. Closing that window leaves MacSide in the
+menu bar; **Quit MacSide** in the popover or **⌘Q** quits and stops the server.
+
+The same window has:
+
+- **Devices** — approve pending phones; select a device and press **Remove
+  device** to revoke access.
+- **Updates** — **Check for updates**, install when offered, or enable
+  automatic checks at launch. Token and device approvals are preserved. Updates
+  verify the code signature and notarization with the expected Team ID
+  (`MACSIDE_TEAM_ID`) and refuse tampered ZIPs.
+- **Helpers** — show/copy the Brew commands, check status, or install helpers.
+- **Server** — setup URL and server log hide the token until **Reveal**;
+  **Copy URL** and **Copy token** ask for confirmation first.
+- **Themes** — pick a color card for the whole Mac app window, and a separate
+  starting card for new phones. The selected card is highlighted; a phone that
+  already chose a color keeps it.
+- **Wi-Fi** — mark networks as safe and enable auto-start. The server starts when
+  this Mac joins a safe network; pressing Stop keeps it stopped until you leave
+  and rejoin. The same controls are in the menu bar popover. Only mark networks
+  you trust.
+
+Private state lives in `~/Library/Application Support/MacSide/state`, outside
+the app bundle. On first launch the app imports only a legacy `.state/` from
+inside its own bundled runtime (`MacSide.app/Contents/Resources/MacSide/.state`);
+it never takes tokens from parent folders. See the security notes in
+[README.md](README.md#security).
+
+**Manual terminal path:** `cd /path/to/MacSide && zsh scripts/launch.sh` or
+`python3 core/server.py`. Use `--port 47830` if 47829 is busy, then use the new
+URL/QR. `update.command` or `zsh scripts/update.sh` still updates manually.
+
+## 4. Open it on the phone
+
+Connect the phone to the same Wi-Fi/LAN, then scan the QR in the app window or
+open the copied URL (`http://<MAC-LAN-IP>:47829/#t=<TOKEN>`). The token is in the
+URL fragment; old `?t=<TOKEN>` links are no longer accepted. To make it a
+full-screen app shortcut: in iPhone Safari tap
+**Share → Add to Home Screen** (Android Chrome: **⋮ → Install app**), name it
+**MacSide**, and open it from the home screen. The token is saved in that
+browser, so the shortcut reconnects without rescanning. If it opens to the lock
+screen, reveal/copy the master token in the app's **Server** tab and paste it
+once. The offline service worker only registers on HTTPS/localhost; the shortcut
+works on plain HTTP too.
+
+After the first approval, that browser saves a device secret. Reopening the
+same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
+a new phone/browser, a changed LAN IP or port, or admin access (the app's
+**Devices** tab for approving and revoking devices).
+
+## 5. Approve the phone (first time)
+
+1. On the phone, type a device name and tap **Request access**.
+2. In `MacSide.app`, open the **Devices** tab and select the pending row.
+3. Tap **Approve device**. The phone opens by itself.
+
+Approved phones stay approved until you select them and tap **Remove device** in
+the same tab.
+
+## 6. Use the panel
+
+- Big tiles run one predefined action. Small **i** badges explain a button before
+  you tap **Run**, and can **Hide** it in one tap.
+- The bottom bar has **Home · Actions · More · Help · Settings**. **Home** is a full
+  screen with status and pinned buttons, with a **Hide pinned** button on it.
+  **Actions** shows the group chips and filter. **More** keeps Scenes and
+  Backup up front; the other panels are under **All panels**. **Help** opens this
+  guide as a popup. **Settings** holds **More actions** (refresh scripts,
+  audio outputs, clipboard, power, and other rare buttons), **View** (customize
+  what this phone shows), **Manage** (devices, arrange, apps, scripts, theme),
+  and **Show all buttons**. The extra buttons stay out of the grid until you turn
+  that on. The **⛶** button in the top bar toggles fullscreen; the navbar hides
+  there and the same button takes you back.
+- **Settings → Customize view** is per phone. Choose **Only pinned + status** to see
+  pinned buttons in a 3-column grid and live Mac status, using the whole screen in
+  landscape. Toggle pinned buttons or status chips separately, and hide groups
+  like **Apps**, **System**, or **Media**.
+- **Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down** and other
+  destructive buttons ask for confirmation with a red button first.
+- **Send note** is a normal notification, so Do Not Disturb can hide it.
+  **Force note** shows the message as a dialog that appears during Do Not Disturb;
+  it takes focus briefly and closes after 10 seconds.
+- **Wake Mac** turns on the display without bypassing the lock screen.
+  **Unlock Mac** asks for your login password once, encrypts it in the browser,
+  and types it at the lock screen. It is never saved and is refused if already
+  unlocked; a passive Wi-Fi sniffer sees ciphertext, not the password. **Only use
+  Unlock on a secure, trusted Wi-Fi network.**
+- **Previous / Next space** and **Mission Control** are in the Spaces group, and
+  can be pinned to Home from their **i** badges.
+- **Lock / Wi-Fi / Bluetooth / Sleep** are pinned on Home by default.
+- **Unlock, Sleep, Shut down, Restart, Empty trash, Screenshot, and Read
+  clipboard** need the master token (admin). Approved phones can still use
+  normal whitelisted buttons; scenes cannot chain admin-only actions.
+- The token is encrypted with RSA-OAEP and SHA-256 (MGF1-SHA256) before the phone
+  sends it, so a Wi-Fi sniffer cannot reuse it; each request also has a one-time
+  nonce. If encryption is unavailable the panel shows an error instead of
+  silently sending cleartext; the native Mac app also encrypts its admin calls.
+  For CLI/older integrations, plain Bearer needs an explicit `X-MacSide-CLI: 1`
+  header or a loopback client.
+- Tap a button's **i** badge to run it, favorite/pin it to Home, hide it, or
+  cancel. **Settings → Arrange buttons** reorders, pins, hides, or restores
+  buttons too. Layout is shared and saved.
+- **Settings → Add or remove apps** adds installed apps as buttons. Drop `.sh` or `.py`
+  files into `~/.macside/scripts` for your own script buttons; reload to pick
+  them up.
+- **Settings → Manage scripts** writes, edits, and deletes `.sh`/`.py` scripts right on
+  the phone, with optional label, tab, icon, note, timeout, and confirm. This now
+  needs the master token (admin), not just an approved device; scripts still run
+  as your macOS user, so keep the token private.
+- The **>_** button at the top right opens **Run in Terminal**. It runs saved scripts
+  in a new Rex tab (falling back to Ghostty, kitty, iTerm, then Terminal.app).
+  Typing a command is allowed only with the master token; **Run** sits beside
+  **Open blank Terminal**, and **Save command as script** turns the last command
+  into a reusable button. It is hidden until you enable it in **Settings →
+  Terminal access → Enable Run in Terminal** (master token), read the warning,
+  and confirm — the button appears right away. You can also enable from the Mac
+  with `--allow-terminal`, `MACSIDE_ALLOW_TERMINAL=1`, or an empty
+  `allow_terminal` file in the app state folder (or `.state/` for terminal use),
+  then restart MacSide. Typed commands are a remote shell — only use them on a
+  trusted LAN; see [README.md](README.md#run-in-terminal).
+- The filter field searches every action group, including the menu-only actions. The **◐**
+  button (or **Settings → Change theme**) opens a picker showing all six colors —
+  Standard, OLED, Contrast, Ocean, Sunset, Forest — with a preview of each. Tap one
+  to use it. The Mac app's **Themes** tab can also choose the color a brand-new
+  phone starts with; phones that already picked a color keep theirs.
+- Status chips show volume, mute, battery, and whether the Mac is reachable.
+  A green dot next to "Mac online" lights up while the Mac is running. They
+  refresh immediately after an action, so Mute/unmute stays in sync.
+- In **Actions → Media**, **Set volume** sits right after Next/Previous track.
+  Tap the now-playing card for a popup with Play/pause, Next, and Previous.
+- **Choose output** shows a button for each detected device; tap one to switch.
+- The bottom **More** tab keeps **Scenes** (routines built from safe buttons;
+  admin-only actions cannot be included) and **Backup** (a private copy after
+  every change) up front. **All panels**
+  holds **Sound** (audio outputs and volume), **Find** (ping or a short note),
+  **System** (CPU/memory/disk/uptime), **Clips** (short notes on the Mac),
+  **Stats** (most-used buttons), and **History** (recent runs). Home is the
+  landing page. Do not save passwords in Clips.
+- The **Help** button on the bottom bar opens the setup guide as a popup.
+- **Settings → Reset everything to default** is at the very bottom. It asks for
+  confirmation, saves a restore point, then clears custom apps, scripts, scenes,
+  clips, and your layout. Find it again in Backup.
+- If you delete something by mistake, open **Backup** and tap **Restore auto
+  backup**, or pick an **Earlier copy** dated just before the delete. Restoring
+  replaces the current lists, so **Download backup** first if unsure. You can
+  also **Import file** to bring back a JSON copy you saved earlier. Restoring
+  needs the master token.
+
+## 7. Stop or fix
+
+- Press **Stop** in the menu bar popover, or use **Ctrl+C** if you launched manually.
+- If the phone says **Offline**, the app server stopped, the Mac slept, or the
+  network changed. Press **Start** again and reload the page.
+- If startup reports an RSA key error, MacSide could not generate its ephemeral
+  key and refuses to run rather than fall back to cleartext.
+- If you need the full explanations, go back to [README.md](README.md).

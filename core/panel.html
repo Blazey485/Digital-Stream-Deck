@@ -2,6 +2,7 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
+		<meta name="macside-default-theme" content="standard" />
 		<meta
 			name="viewport"
 			content="width=device-width, initial-scale=1, viewport-fit=cover"
@@ -702,20 +703,30 @@
 					></textarea>
 				</label>
 				<button
-					id="terminalRunCmd"
-					class="btn primary"
+					id="terminalSaveCmd"
+					class="btn ghost terminal-save"
 					type="button"
 					hidden
 				>
-					Run command in Terminal
+					Save command as script
 				</button>
-				<button
-					id="terminalBlank"
-					class="btn ghost"
-					type="button"
-				>
-					Open blank Terminal
-				</button>
+				<div class="terminal-actions">
+					<button
+						id="terminalBlank"
+						class="btn ghost"
+						type="button"
+					>
+						Open blank Terminal
+					</button>
+					<button
+						id="terminalRunCmd"
+						class="btn primary"
+						type="button"
+						hidden
+					>
+						Run
+					</button>
+				</div>
 				<div class="sheet-actions">
 					<button
 						id="terminalClose"

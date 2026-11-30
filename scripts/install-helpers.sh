@@ -14,11 +14,12 @@ fi
 export HOMEBREW_NO_AUTO_UPDATE=1
 
 if brew bundle check --file "$APP_DIR/Brewfile" >/dev/null 2>&1; then
+    echo "MacSide: optional helpers are already installed."
     exit 0
 fi
 
 echo "MacSide: installing optional helpers from Brewfile..."
-if "$APP_DIR/Brewfile" >/dev/null 2>&1; then
+if brew bundle install --file "$APP_DIR/Brewfile" 2>&1; then
     echo "MacSide: optional helpers are ready."
 else
     echo "MacSide: optional helper install failed; continuing without them." >&2
