@@ -1,17 +1,18 @@
 MACSIDE - EASY START (macOS)
 
 1. Paste this entire line in Terminal on the Mac. It downloads, unzips, and
-   opens MacSide; do not skip it by downloading the ZIP in a browser:
+   opens MacSide:
 
-   rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide && open MacSide.app
+   rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 
    This is pinned to v1.1.0; GitHub's "latest" link can be cached and still
-   give an older release. Keep the quotes: zsh treats ? as a wildcard.
+   give an older release. Keep the quotes: zsh treats ? as a wildcard. The
+   command removes an old MacSide.zip first so a stale download is not reused.
 
-   The command removes an old MacSide.zip first because a browser-downloaded
-   copy can keep a quarantine flag. If macOS still says the app is from an
-   unknown developer, control-click MacSide.app, choose Open, then Open again,
-   or run xattr -dr com.apple.quarantine MacSide.
+   Official releases are signed and notarized, so MacSide.app opens normally.
+   Do not remove quarantine flags or use a control-click override: if macOS
+   refuses the app, download the signed release again. Unsigned local builds
+   are not supported by automatic updates.
 
 2. Double-click MacSide.app.
    It lives in the menu bar, with no separate terminal or Dock tile. Leave it
@@ -35,7 +36,13 @@ MACSIDE - EASY START (macOS)
      Pressing Stop keeps it stopped until you leave and rejoin that network.
      The menu bar popover has the same controls. Only mark networks you trust.
 
-   In the Server tab, Reveal shows the master token and Copy token copies it.
+   In the Server tab, Reveal shows the master token; the setup URL and server
+   log hide it until then. Copy URL and Copy token ask for confirmation first.
+
+   Private state stays in ~/Library/Application Support/MacSide/state. On first
+   launch the app imports only a legacy .state folder from inside its own
+   bundled runtime (MacSide.app/Contents/Resources/MacSide/.state); it never
+   takes tokens from parent folders.
 
    Optional helpers (Bluetooth, audio, terminal QR) are not required for the
    app's QR code. Install them in Helpers, with ./Brewfile, or with
@@ -44,6 +51,7 @@ MACSIDE - EASY START (macOS)
 
 3. On the phone, join the same Wi-Fi network as the Mac.
    Scan the QR in the MacSide window, or type the http://... address shown there.
+   It uses a #t=<token> link; old ?t=<token> links are no longer accepted.
 
 4. Enter a device name and tap Request access.
    On the Mac, open the Devices tab, select the pending request, and press
@@ -51,6 +59,26 @@ MACSIDE - EASY START (macOS)
 
 5. Keep the QR code, address, and token private.
    Anyone on the trusted LAN with that link can control the Mac.
+
+SECURITY NOTES
+The phone encrypts the token and secret inputs (such as the Unlock password and
+typed commands) with RSA-OAEP and SHA-256 (MGF1-SHA256). If encryption is not
+available, the panel shows an error and stops instead of sending cleartext. The
+native Mac app also encrypts its admin calls. The server refuses to start if it
+cannot generate its RSA key. CLI/scripts can still use a plain Bearer token, but
+only with an explicit X-MacSide-CLI: 1 header or when connecting from the Mac
+itself (loopback).
+
+Managing scripts (Settings > Manage scripts) and running Unlock, Sleep, Restart,
+Shut down, Empty trash, Screenshot, or Read clipboard now require the master
+token (admin). Approved phones can still run normal whitelisted buttons, and
+scenes cannot chain admin-only actions.
+
+Official releases are signed and notarized. Updates verify the signature and
+notarization against the expected Team ID (MACSIDE_TEAM_ID), reject unsafe ZIP
+entries, and stop on any failed check. For local development only,
+MACSIDE_ALLOW_UNSIGNED=1 skips the make-release.sh signing gate; never publish
+such a build, and note that unsigned local builds cannot use automatic updates.
 
 NO REX NEEDED
 MacSide.app starts and stops the server itself. Rex is only used by the
@@ -80,7 +108,9 @@ You can also enable it from the Mac with one of:
    touch "$HOME/Library/Application Support/MacSide/state/allow_terminal"
    touch .state/allow_terminal
 
-Those need a MacSide restart. See README.md > Run in Terminal.
+Those need a MacSide restart. See README.md > Run in Terminal. If you start
+the server manually, its startup output hides the raw token and URL; use
+python3 core/server.py --print-token when you explicitly need the token.
 
 MORE HELP
 Open the Help button in the phone panel's bottom bar, or read README.md and

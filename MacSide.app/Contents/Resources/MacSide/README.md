@@ -68,17 +68,16 @@ zsh scripts/launch.sh   # auto-installs Python/helpers, then starts the server
 ### One-line release download (macOS)
 
 **Copy and paste this entire line in Terminal.** It downloads, unzips, and opens
-MacSide — do not skip it by downloading the ZIP in a browser:
+MacSide:
 
 ```bash
-rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && (xattr -dr com.apple.quarantine MacSide 2>/dev/null || true) && cd MacSide && open MacSide.app
+rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 ```
 
 The URL is pinned to `v1.1.0` so you get the fresh MacSide build; GitHub's
 `latest` redirect can be cached and serve an older release. Keep the quotes: in
-zsh, an unquoted `?` is a wildcard and gives `no matches found`. `rm -f` and
-`xattr` matter: `curl` does not add quarantine, but overwriting an old
-browser-downloaded ZIP keeps its quarantine flag.
+zsh, an unquoted `?` is a wildcard and gives `no matches found`. `rm -f` avoids
+reusing a stale ZIP left by an earlier download.
 
 Release ZIP contains the full `MacSide.app` control center with the complete
 runtime bundled at `MacSide.app/Contents/Resources/MacSide/` (`core/`,
@@ -86,10 +85,14 @@ runtime bundled at `MacSide.app/Contents/Resources/MacSide/` (`core/`,
 top level (`README.md`, `TLDR.md`, `INSTALL.txt`, `Brewfile`,
 `install-helpers.command`, `start.command`, `update.command`, `scripts/`).
 No Git history, no `.state/`. Non-technical users can open `INSTALL.txt` and
-double-click `MacSide.app`. The command above starts from a clean ZIP and clears
-any old quarantine flag on the extracted folder. If you download the ZIP in a
-browser instead, macOS may still flag the app: control-click `MacSide.app` →
-Open → Open, or run `xattr -dr com.apple.quarantine /path/to/MacSide`.
+double-click `MacSide.app`.
+
+Official releases are Developer ID signed and notarized, so macOS should open
+`MacSide.app` normally — there is no need to remove quarantine flags or use a
+control-click override. If Gatekeeper refuses the app, you do not have the
+official signed release; download it again from the URL above instead of
+bypassing macOS. Unsigned local builds are not supported by automatic updates
+(see [Updates and releases](#updates-and-releases)).
 
 ### Start
 
@@ -104,11 +107,15 @@ popover and has six tabs (token controls live in **Server**):
 
 - **Server** — choose a port (default `47829`), press **Start**, and the bundled
   Python server starts. The setup URL and QR code appear in the window; use
-  **Copy URL** or **Open** if you prefer. Press **Stop** when you are done.
+  **Copy URL** or **Open** if you prefer. The visible server log redacts tokens,
+  and the displayed setup URL hides the token until you press **Reveal**.
+  **Copy URL** and **Copy token** ask for confirmation first. Press **Stop**
+  when you are done.
 - **Devices** — see trusted and pending devices, approve a pending phone, and
   remove/revoke access. Changes apply to the running server.
 - **Token** controls live in the Server tab: **Reveal** shows the master token,
-  **Copy token** copies it, and **Copy URL** copies the full phone link.
+  **Copy token** copies it, and **Copy URL** copies the full phone link; both
+  copy actions ask for confirmation.
 - **Updates** — check GitHub for a newer release, install it, or turn on
   automatic checks when the app opens. Token and device approvals are preserved.
 - **Helpers** — show the Brew install commands, check helper status, install
@@ -130,9 +137,11 @@ bar. Use **Quit MacSide** in the menu bar popover or **⌘Q** to quit and stop t
 server.
 
 The app keeps state in `~/Library/Application Support/MacSide/state`, outside
-the app bundle. On first launch it imports an existing `.state/` folder next to
-the older app, so already-paired phones stay paired. Do not change the port while
-the server is running; a new IP/port needs a new URL and QR.
+the app bundle. On first launch it imports only a legacy `.state/` folder from
+inside its own bundled runtime
+(`MacSide.app/Contents/Resources/MacSide/.state`), so older paired phones can
+stay paired; it never reads tokens from parent folders. Do not change the port
+while the server is running; a new IP/port needs a new URL and QR.
 
 No Rex, separate terminal, or QR utility is needed for normal Mac-side setup.
 Rex is only used by the optional **Run in Terminal** actions on the phone.
@@ -158,10 +167,12 @@ that the app shows in its window.
 
 1. Phone joins same trusted Wi-Fi/LAN.
 2. In the MacSide app **Server** tab, scan the QR code in the window or copy the
-   setup URL: `http://<MAC-LAN-IP>:47829/#t=<TOKEN>`.
+   setup URL: `http://<MAC-LAN-IP>:47829/#t=<TOKEN>`. The token lives in the URL
+   fragment; the app masks it until you press **Reveal**.
 3. No external QR utility is required. The app generates the QR natively; a
    terminal launch also writes `.state/panel-qr.png` when `qrencode` is present.
-   `#t=<TOKEN>` is preferred; old `?t=<TOKEN>` is accepted. Keep token/QR private.
+   Only `#t=<TOKEN>` works now; the old `?t=<TOKEN>` link is no longer accepted.
+   Keep token/QR private.
 4. First time: enter device name and **Request access**, then select the pending
    row in the app's **Devices** tab and press **Approve**.
 
@@ -209,13 +220,16 @@ never share token/QR/devices.
   Browser screen wake lock when supported.
 - **More:** Scenes and Backup up front; Sound, Find, System, Clips, Stats, and
   History under **All panels**. Phones open Home by default.
-  **Settings:** approve devices (master token), arrange, apps, scripts, theme,
-  **Customize view**, and **Show all buttons** (saved per phone).
+  **Settings:** approve devices (master token), arrange, apps, manage scripts
+  (master token), theme, **Customize view**, and **Show all buttons** (saved per
+  phone). Approved phones can still use ordinary whitelisted buttons.
   The **⛶** button in the top bar toggles fullscreen and hides the bottom navbar;
   tap it again to return to normal.
   See [Extra pages](#extra-pages).
 - Confirm on Unlock, Wi-Fi, Sleep, Empty trash, Quiet + lock, Restart, Shut down;
-  custom scripts can opt in. **Refresh scripts** lives in Settings.
+  custom scripts can opt in. **Refresh scripts** lives in Settings. Unlock,
+  Sleep, Screenshot, Empty trash, Restart, Shut down, and Read clipboard require
+  the master token (admin); approved phones can still run ordinary buttons.
 
 Default pinned on fresh installs: **Lock, Wi-Fi, Bluetooth, Sleep** (favorite
 more in **i** or Arrange; saved layouts keep your choices).
@@ -265,10 +279,11 @@ the bottom **More** tab; the rest live under **All panels**:
   one-tap links to Scenes, System, and Ping.
 - **Scenes:** whitelisted mini-routines defined in `core/server.py`, plus scenes
   built on the phone. A scene may only call existing actions and never accepts
-  commands from the phone. Built in: Movie time, Focus mode, Presenting,
-  Leave desk. **Make a scene** lets any approved phone save up to 12 scenes,
-  each with up to 8 steps chosen from no-input buttons. `sleep`, `restart`,
-  `shutdown`, `empty_trash`, and `reload_scripts` are refused. Custom scenes
+  commands from the phone; admin-only buttons cannot be chained into a scene.
+  Built in: Movie time, Focus mode, Presenting, Leave desk. **Make a scene** lets
+  any approved phone save up to 12 scenes, each with up to 8 steps chosen from
+  no-input buttons. `unlock`, `sleep`, `restart`, `shutdown`, `empty_trash`,
+  `screenshot`, `clipboard_get`, and `reload_scripts` are refused. Custom scenes
   live in `.state/custom-scenes.json` and can be edited or deleted from the same
   page. Scenes stop at the first failed step; password/input steps are not allowed.
 - **Sound:** volume slider, next output, and a tap-to-switch list of exact audio
@@ -339,8 +354,11 @@ refuses symlink; `0600`, folder `0700`. Fixed `/bin/zsh file.sh` or
 label, `Scripts`, `⚡️`, note, 60, false; `0600`). Collisions disambiguated;
 cannot override built-ins.
 
-**Warning:** any approved device can add/edit/delete/run scripts = arbitrary
-code as your macOS user; no sandbox. Approve trusted phones; revoke lost.
+**Warning:** adding, editing, and deleting scripts (`GET/POST /scripts` and
+`POST /scripts/delete`) requires the master token (admin), not just an approved
+device. Scripts still run as your macOS user with no sandbox, so keep the master
+token private; approved phones can still use normal whitelisted buttons.
+Revoke phones you no longer trust.
 
 ### Run in Terminal
 
@@ -349,11 +367,12 @@ hidden unless Terminal access is enabled on the Mac.
 
 - **Saved scripts** from Settings → Scripts appear as a list. Any approved
   phone can tap **Run** to open a visible terminal on the Mac and run that saved
-  script as your macOS user.
+  script as your macOS user; managing the list needs the master token.
 - **Open blank Terminal** opens a blank terminal window/tab.
 - **Typed commands** require the master token (the QR/admin token), not an
-  ordinary approved device. The command is encrypted in transit, confirmed on
-  the phone, then run in a **new Rex tab** with `--keep-open`. If Rex is not
+  ordinary approved device. The command is encrypted in transit with
+  RSA-OAEP-SHA256, confirmed on the phone, then run in a **new Rex tab** with
+  `--keep-open`. If Rex is not
   installed or not connected, MacSide falls back to Ghostty → kitty → iTerm →
   Terminal.app. The command stays in the box after it runs, so **Save command as
   script** (master token) can turn it into a reusable saved script — give it a
@@ -416,10 +435,12 @@ only need a reload; scripts/apps/layout don't.
 ## Security
 
 **Trusted LAN only; no HTTPS; don't port-forward.** Fixed argv, no shell from
-phone, no arbitrary file server. Phone-made scenes only chain existing no-input
-buttons and refuse `sleep`, `restart`, `shutdown`, `empty_trash`, and
-`reload_scripts`. But trusted custom scripts/actions are **not sandboxed** and
-run as your macOS user. Keep the app state folder, `.state` for terminal use,
+phone, no arbitrary file server. Approved phones can run normal whitelisted
+buttons; admin-only actions (`unlock`, `shutdown`, `restart`, `sleep`,
+`empty_trash`, `screenshot`, `clipboard_get`) and script management require the
+master token. Phone-made scenes only chain existing no-input buttons and cannot
+include admin-only actions. Trusted custom scripts/actions are **not sandboxed**
+and run as your macOS user. Keep the app state folder, `.state` for terminal use,
 token, QR, screenshots, saved clips, custom scenes, scripts, and backup files
 private. Clip notes are plain text on the Mac: never store passwords or codes
 there. Backups exclude the token and device approvals. Firewall/local-network
@@ -429,8 +450,11 @@ allow server.
 
 - Master token random URL-safe 12 bytes ~96 bits; app state folder (or
   `.state/token` for terminal use) `0600`, parent `0700`; `MACSIDE_TOKEN`;
-  `--token` testing; `--new-token`; `--print-token`. `#t=` fragment; old query;
-  token not sent in page request; access logs suppressed. Rotation doesn't
+  `--token` testing; `--new-token`; `--print-token`. Setup links use only the
+  `#t=` fragment; `?t=<token>` is no longer accepted. Token is not sent with the
+  page request; access logs suppress it and terminal startup hides the raw
+  token/URL, while the app's server log and displayed URL stay masked until
+  **Reveal**. `--print-token` prints the token and exits. Rotation doesn't
   revoke devices. Master can approve/revoke; device cannot.
 - Browser `localStorage`: master token + random 32-hex device secret + name/
   group/theme. Clearing data forgets local creds; server approval remains until
@@ -438,15 +462,22 @@ allow server.
   app state folder (or `.state/` for terminal use); survive restarts. Pairing
   5/60s/IP; name ≤40; secret 32–64 lowercase hex.
 - **Encrypted auth:** in-memory ephemeral 2048-bit RSA at startup via
-  `/usr/bin/openssl`; `/crypto` returns `rsa-pkcs1-v1_5`, n,e. Phone BigInt
-  PKCS#1 v1.5 with `crypto.getRandomValues` (no WebCrypto `subtle` needed).
-  `X-MacSide-Auth` = base64 ciphertext of `token\ntimestamp\nnonce`; secret
-  inputs also send `enc:"rsa-pkcs1-v1_5"` in the JSON body. Timestamp ±120s;
-  one-time nonce 300s; restart invalidates key; one retry. Sniffer can't reuse
-  token. **Not HTTPS; Mac can decrypt; trusted LAN.** Unlock password is
-  separately encrypted the same way, never saved.
-- **Bearer fallback:** `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` for
-  CLI/scripts/older panels; phone prefers encrypted. Admin needs master.
+  `/usr/bin/openssl`; the server refuses to start if the key cannot be generated.
+  `/crypto` returns `rsa-oaep-sha256`, n,e. The phone encrypts with RSA-OAEP and
+  SHA-256 (MGF1-SHA256); `X-MacSide-Auth` is the base64 ciphertext of
+  `token\ntimestamp\nnonce`, and requests with encrypted secrets send
+  `enc:"rsa-oaep-sha256"` in the JSON body with a matching
+  `X-MacSide-Enc: rsa-oaep-sha256` header, which is validated. If encryption is
+  unavailable the phone panel shows an error and fails closed — there is no
+  silent cleartext Bearer fallback. The native Mac app also uses encrypted auth
+  for admin calls. Timestamp ±120s; one-time nonce 300s; restart invalidates
+  key; one retry. Sniffer can't reuse token. **Not HTTPS;
+  Mac can decrypt; trusted LAN.** Unlock password and typed terminal commands
+  are separately encrypted the same way; the password is never saved.
+- **Plain Bearer for CLI/older integrations:**
+  `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` is accepted only when the
+  caller adds an explicit `X-MacSide-CLI: 1` header or connects from loopback.
+  A phone panel cannot silently downgrade to it; admin needs master.
 - Wrong auth 5/60s →60s block; pending 403; non-admin 403; unknown 404; 429.
   Same-origin Origin or absent; no CORS; preflight 405. Optional IPv4
   `--allow-ip`; loopback+bind auto; otherwise 403. CSP, no frame, no-referrer,
@@ -470,10 +501,13 @@ the app update area.
 
 Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/panel.css`,
 `/panel.js`, `/favicon.ico`, `/health`, `/crypto`, `/pair/status`,
-`POST /pair/request`. Others auth; **admin** master. `POST` JSON object;
-chunked 411; Content-Length ≤128 KB (≤2 MB for `/backup/restore`); malformed 400;
-oversized 413; `OPTIONS` 405. Handled action results HTTP200 with `ok`. Panel
-assets are fixed files only; no arbitrary file server.
+`POST /pair/request`. Others auth; **admin** master. Phone requests use
+RSA-OAEP-SHA256 encrypted auth (`X-MacSide-Auth`, plus `X-MacSide-Enc` on
+encrypted secrets); plain Bearer from a CLI needs `X-MacSide-CLI: 1` or loopback.
+`POST` JSON object; chunked 411; Content-Length ≤128 KB (≤2 MB for
+`/backup/restore`); malformed 400; oversized 413; `OPTIONS` 405. Handled action
+results HTTP200 with `ok`. Panel assets are fixed files only; no arbitrary file
+server.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -488,8 +522,8 @@ assets are fixed files only; no arbitrary file server.
 | `GET` | `/backup` | current backup, timestamp, and older snapshots |
 | `POST` | `/backup/restore` | **admin** restore `{source:"auto"\|"history"\|"previous",name?}` or `{backup:{...}}` |
 | `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
-| `POST` | `/action/<name>` | `{text?}`; secret `enc`; run whitelisted |
-| `POST` | `/scene/<name>` | run a whitelisted scene; stops on first failure |
+| `POST` | `/action/<name>` | `{text?}`; secret `enc:"rsa-oaep-sha256"`; admin required for `unlock`, `sleep`, `shutdown`, `restart`, `empty_trash`, `screenshot`, `clipboard_get` |
+| `POST` | `/scene/<name>` | run a whitelisted scene with no admin-only steps; stops on first failure |
 | `POST` | `/scene/save` | `{name,label,icon,note,steps}` save/update a phone-made scene |
 | `POST` | `/scene/delete` | `{name}` delete a phone-made scene (built-ins refused) |
 | `GET` | `/activity` | last 100 runs (no typed text) |
@@ -497,8 +531,8 @@ assets are fixed files only; no arbitrary file server.
 | `GET` | `/installed-apps` | installed apps |
 | `GET/POST` | `/custom-apps` | list / add verified app |
 | `POST` | `/custom-apps/delete` | remove `custom_*` |
-| `GET/POST` | `/scripts` | list / save script + metadata |
-| `POST` | `/scripts/delete` | remove script + metadata |
+| `GET/POST` | `/scripts` | **admin** list / save script + metadata |
+| `POST` | `/scripts/delete` | **admin** remove script + metadata |
 | `POST` | `/layout` | `order`, `hidden`, `pinned` |
 | `POST` | `/reset` | **admin** back up, then clear custom content and reset layout |
 | `GET` | `/devices` | **admin** pending+approved |
@@ -509,7 +543,10 @@ assets are fixed files only; no arbitrary file server.
 `/pair/status` unknown/pending/approved; `/pair/request` `{secret,name}`;
 admin endpoints `POST`; running a scene and screenshot copy/save/delete,
 activity clear, and clipboard clear accept `POST` `{}`. `/scene/save` and
-`/scene/delete` need their named JSON fields.
+`/scene/delete` need their named JSON fields. Admin-only buttons are refused for
+approved devices, and scenes cannot chain them. For CLI/older integrations,
+plain `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` must include
+`X-MacSide-CLI: 1` or come from loopback; `?t=<token>` setup links are rejected.
 
 ## Permissions
 
@@ -535,17 +572,29 @@ automatically at launch, and stages a full app replacement for the next launch.
 State lives outside the bundle, so tokens and device approvals survive. The
 manual path `update.command`/`zsh scripts/update.sh` still works: offline never
 blocks, clean Git checkouts fast-forward (`git pull --ff-only`), and ZIP installs
-check ETag, download `MacSide.zip`, preserve `.state`, replace runtime
-files/scripts/app, and save `release-etag`. Overrides: `MACSIDE_UPDATE_API`,
-`MACSIDE_RELEASE_URL`, `MACSIDE_TOKEN`, `MACSIDE_PORT`,
-`MACSIDE_STATE_DIR`, `MACSIDE_SKIP_APP_BUILD` (also accepts
-`MACSIDE_SKIP_LAUNCHER_BUILD`).
+check ETag, download `MacSide.zip`, reject symlink/path-traversal ZIP entries,
+verify the Developer ID signature and notarization against the expected Team ID
+in `MACSIDE_TEAM_ID`, preserve `.state`, replace runtime files/scripts/app, and
+save `release-etag`. A failed check stops the update before anything is
+replaced. Overrides: `MACSIDE_UPDATE_API`, `MACSIDE_RELEASE_URL`,
+`MACSIDE_TEAM_ID`, `MACSIDE_MANIFEST_URL` (HTTPS SHA-256 manifest),
+`MACSIDE_TOKEN`, `MACSIDE_PORT`, `MACSIDE_STATE_DIR`,
+`MACSIDE_SKIP_APP_BUILD` (also accepts `MACSIDE_SKIP_LAUNCHER_BUILD`).
 
 `.github/workflows/release.yml` publishes on `v*` tags; `scripts/make-release.sh`
 builds the universal app and ZIP. The app is arm64+x86_64, built with clang for
-macOS 11+, and copied with `ditto`. `scripts/sign-and-notarize.sh` is optional.
-Signing secrets `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD`, `APPLE_ID`,
-`APPLE_APP_PASSWORD`, `APPLE_TEAM_ID` are never committed.
+macOS 11+, and copied with `ditto`. Release builds are signed and notarized:
+`make-release.sh` and CI require signing credentials and fail rather than ship
+an unsigned ZIP. `scripts/sign-and-notarize.sh` uses `MACOS_CERTIFICATE`,
+`MACOS_CERTIFICATE_PASSWORD`, and `APPLE_TEAM_ID`, plus notarization credentials
+(`MACSIDE_NOTARY_KEYCHAIN_PROFILE`, or `APPLE_API_KEY` with `APPLE_API_KEY_ID`/
+`APPLE_API_ISSUER`, or `APPLE_ID` with `APPLE_APP_PASSWORD`); these secrets are
+never committed. Update verification expects the same Team ID in
+`MACSIDE_TEAM_ID` (`make-release.sh` accepts either
+`MACSIDE_TEAM_ID` or `APPLE_TEAM_ID` for its release gate). For local development
+only, `MACSIDE_ALLOW_UNSIGNED=1` skips that build-time gate; never publish a ZIP
+made that way. Unsigned local builds are not supported by automatic updates,
+which still require a signed/notarized app and `MACSIDE_TEAM_ID`.
 
 ## Commands
 
@@ -556,7 +605,7 @@ python3 core/server.py --port 47830  # manual: rescan QR
 python3 core/server.py --host 127.0.0.1   # local testing only
 python3 core/server.py --host 0.0.0.0     # all interfaces; trusted LAN; warning
 python3 core/server.py --new-token        # rotate token, then start
-python3 core/server.py --print-token      # print token and exit
+python3 core/server.py --print-token      # explicit token print, then exit; startup hides it
 python3 core/server.py --token <TOKEN>    # testing only; history risk
 python3 core/server.py --allow-ip <IP>[,<IP>]   # repeatable; IPv4
 MACSIDE_TOKEN=<TOKEN> python3 core/server.py
