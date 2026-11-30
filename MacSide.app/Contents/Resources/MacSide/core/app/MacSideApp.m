@@ -38,6 +38,28 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [super setEnabled:enabled];
     [self resetCursorRects];
 }
+
+// Button labels should always be white on the dark control backgrounds,
+// regardless of accent tinting or the current appearance.
+- (void)setTitle:(NSString *)title {
+    [super setTitle:title ?: @""];
+    [self refreshWhiteTitle];
+}
+
+- (void)setFont:(NSFont *)font {
+    [super setFont:font];
+    [self refreshWhiteTitle];
+}
+
+- (void)refreshWhiteTitle {
+    NSString *title = [super title] ?: @"";
+    NSFont *font = [super font] ?: [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:title attributes:@{
+        NSForegroundColorAttributeName: [NSColor whiteColor],
+        NSFontAttributeName: font
+    }];
+    [super setAttributedTitle:attributed];
+}
 @end
 
 @interface MacSidePopUpButton : NSPopUpButton
@@ -114,7 +136,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSView *popoverRootView;
 @property (nonatomic, strong) NSTextField *popoverStatus;
 @property (nonatomic, strong) NSTextField *popoverURLField;
-@property (nonatomic, strong) NSImageView *popoverQRView;
+
 @property (nonatomic, strong) NSButton *popoverStartButton;
 @property (nonatomic, strong) NSButton *popoverStopButton;
 
@@ -481,18 +503,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     urlRow.alignment = NSLayoutAttributeCenterY;
     urlRow.spacing = 6;
 
-    self.popoverQRView = [[NSImageView alloc] init];
-    self.popoverQRView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.popoverQRView.imageScaling = NSImageScaleProportionallyUpOrDown;
-    [self.popoverQRView.widthAnchor constraintEqualToConstant:120].active = YES;
-    [self.popoverQRView.heightAnchor constraintEqualToConstant:120].active = YES;
-    NSTextField *qrNote = [self label:@"Scan with the phone to pair." size:11 bold:NO];
-    qrNote.textColor = [NSColor secondaryLabelColor];
-    NSStackView *qrColumn = [NSStackView stackViewWithViews:@[self.popoverQRView, qrNote]];
-    qrColumn.orientation = NSUserInterfaceLayoutOrientationVertical;
-    qrColumn.alignment = NSLayoutAttributeCenterX;
-    qrColumn.spacing = 6;
-
+    // Do not show a QR in the quick menu-bar popover; pairing stays an
+    // intentional step in the control center. Approved devices remain logged
+    // in and do not need to rescan every time the popover opens.
     NSButton *openWindow = [self button:@"Open control center" action:@selector(openControlCenter)];
     NSButton *quit = [self button:@"Quit MacSide" action:@selector(quitApp)];
     NSStackView *actions = [NSStackView stackViewWithViews:@[openWindow, quit]];
@@ -500,7 +513,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     actions.distribution = NSStackViewDistributionFillEqually;
     actions.spacing = 8;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[title, self.popoverStatus, serverRow, wifi, urlRow, qrColumn, actions]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[title, self.popoverStatus, serverRow, wifi, urlRow, actions]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.spacing = 10;
@@ -883,7 +896,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self updateTokenDisplay];
     self.qrView.image = [self qrImageForString:url];
     self.popoverURLField.stringValue = url;
-    self.popoverQRView.image = self.qrView.image;
 
     NSString *running = self.serverTask ? @"Running" : @"Stopped";
     if ([host isEqualToString:@"127.0.0.1"]) {
@@ -1565,7 +1577,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)applyThemeToView:(NSView *)view palette:(NSDictionary *)palette {
     NSColor *control = [self themeColor:@"control" palette:palette];
-    NSColor *accent = [self themeColor:@"accent" palette:palette];
     NSColor *text = [self themeColor:@"text" palette:palette];
     NSColor *line = [self themeColor:@"line" palette:palette];
 
@@ -1573,7 +1584,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         if ([child isKindOfClass:[NSButton class]]) {
             NSButton *button = (NSButton *)child;
             button.bezelColor = control;
-            button.contentTintColor = accent;
+            button.contentTintColor = [NSColor whiteColor];
         } else if ([child isKindOfClass:[NSTextField class]]) {
             NSTextField *field = (NSTextField *)child;
             field.textColor = text;
