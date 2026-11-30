@@ -87,7 +87,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
-@property (nonatomic, strong) NSWindow *guideWindow;
 @property (nonatomic, strong) NSTabView *tabs;
 
 @property (nonatomic, strong) NSTextField *headerStatus;
@@ -127,6 +126,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextView *brewCommandsView;
 @property (nonatomic, strong) NSTextView *brewLogView;
 @property (nonatomic, strong) NSTextField *helperStatusLabel;
+@property (nonatomic, strong) NSTextView *guideTextView;
 
 @property (nonatomic, strong) NSStackView *topBar;
 @property (nonatomic, strong) NSArray<NSButton *> *macThemeButtons;
@@ -2038,42 +2038,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return text;
 }
 
-- (void)showGuide {
-    if (self.guideWindow) {
-        [self.guideWindow makeKeyAndOrderFront:nil];
-        [NSApp activateIgnoringOtherApps:YES];
-        return;
+// The guide lives inside the control center; this button just switches to it.
+- (void)showGuideTab {
+    [self openControlCenter];
+    for (NSTabViewItem *item in self.tabs.tabViewItems) {
+        if ([item.identifier isEqualToString:@"Guide"]) {
+            [self.tabs selectTabViewItem:item];
+            return;
+        }
     }
-
-    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(120, 120, 520, 600)
-                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
-                                                      backing:NSBackingStoreBuffered
-                                                        defer:NO];
-    window.title = @"MacSide guide";
-    window.minSize = NSMakeSize(420, 360);
-    // Keep ownership while closed so the Guide button can reopen it safely.
-    window.releasedWhenClosed = NO;
-    window.level = NSStatusWindowLevel + 7;
-
-    NSView *content = window.contentView;
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:content.bounds];
-    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    scroll.hasVerticalScroller = YES;
-    scroll.drawsBackground = YES;
-
-    NSTextView *text = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 520, 600)];
-    text.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    text.editable = NO;
-    text.selectable = YES;
-    text.font = [NSFont systemFontOfSize:13];
-    text.textContainerInset = NSMakeSize(12, 12);
-    [text.textStorage setAttributedString:[self guideAttributedString]];
-    scroll.documentView = text;
-    [content addSubview:scroll];
-
-    self.guideWindow = window;
-    [window makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
 }
 
 - (void)copyString:(NSString *)value {
@@ -2223,6 +2196,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         root.wantsLayer = YES;
         root.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
         [self applyThemeToView:root palette:palette];
+    }
+    // Theme application sets a flat text color; restore the guide's heading styles.
+    if (self.guideTextView) {
+        [self.guideTextView.textStorage setAttributedString:[self guideAttributedString]];
     }
     if (self.topBar) {
         [self applyThemeToView:self.topBar palette:palette];
@@ -2429,8 +2406,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self addTab:@"Permissions" view:[self permissionsTabView]];
     [self addTab:@"Themes" view:[self themesTabView]];
     [self addTab:@"Wi-Fi" view:[self wifiTabView]];
+    [self addTab:@"Guide" view:[self guideTabView]];
 
-    NSButton *guide = [self button:@"Guide" action:@selector(showGuide)];
+    NSButton *guide = [self button:@"Guide" action:@selector(showGuideTab)];
     NSButton *reopen = [self button:@"Quit & reopen" action:@selector(quitAndReopen)];
     NSStackView *bottom = [NSStackView stackViewWithViews:@[guide, reopen]];
     bottom.translatesAutoresizingMaskIntoConstraints = NO;
@@ -2792,6 +2770,27 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [buttons.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
     ]];
+    return view;
+}
+
+- (NSView *)guideTabView {
+    NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 460, 360)];
+
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:view.bounds];
+    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    scroll.hasVerticalScroller = YES;
+    scroll.drawsBackground = NO;
+
+    NSTextView *text = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 460, 360)];
+    text.autoresizingMask = NSViewWidthSizable;
+    text.editable = NO;
+    text.selectable = YES;
+    text.font = [NSFont systemFontOfSize:13];
+    text.textContainerInset = NSMakeSize(8, 8);
+    [text.textStorage setAttributedString:[self guideAttributedString]];
+    self.guideTextView = text;
+    scroll.documentView = text;
+    [view addSubview:scroll];
     return view;
 }
 
