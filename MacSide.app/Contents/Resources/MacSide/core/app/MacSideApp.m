@@ -18,6 +18,7 @@ static NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
 static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
 static NSString *const MacSideAutomationGrantedKey = @"MacSideAutomationGranted";
 static NSString *const MacSideLocationGrantedKey = @"MacSideLocationGranted";
+static NSString *const MacSideBluetoothGrantedKey = @"MacSideBluetoothGranted";
 // Required by app-update.sh/verify-release.sh; without it, installs fail closed.
 static NSString *const MacSideTeamIDKey = @"MacSideTeamID";
 // Rows tagged with this identifier switch to a vertical layout at narrow widths.
@@ -757,6 +758,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             }
             strongSelf.cachedBluetoothGranted = @(status == 0);
             strongSelf.cachedBluetoothAt = [NSDate timeIntervalSinceReferenceDate];
+            if (status == 0) {
+                [[NSUserDefaults standardUserDefaults] setBool:YES forKey:MacSideBluetoothGrantedKey];
+            }
             [strongSelf refreshPermissionCheckmarks];
         }];
         return;
@@ -772,14 +776,34 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         dlopen("/System/Library/Frameworks/CoreLocation.framework/CoreLocation", RTLD_LAZY);
         loaded = YES;
     }
-    Class manager = NSClassFromString(@"CLLocationManager");
-    if (!manager || ![manager respondsToSelector:@selector(authorizationStatus)]) {
-        return NO;
+    Class managerClass = NSClassFromString(@"CLLocationManager");
+    if (!managerClass) {
+        // Fall back to persisted state so a reboot does not wipe the checkmark.
+        return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
     }
-    NSInteger status = (NSInteger)[manager performSelector:@selector(authorizationStatus)];
-    BOOL granted = (status == 3 || status == 4); // Authorized / WhenInUse
-    [[NSUserDefaults standardUserDefaults] setBool:granted forKey:MacSideLocationGrantedKey];
-    return granted;
+    if (!self.locationManager) {
+        self.locationManager = [[managerClass alloc] init];
+    }
+    id manager = self.locationManager;
+    NSInteger status = 0;
+    // Prefer the instance property (macOS 11+), fall back to the class method.
+    if ([manager respondsToSelector:@selector(authorizationStatus)]) {
+        status = (NSInteger)[manager performSelector:@selector(authorizationStatus)];
+    } else if ([managerClass respondsToSelector:@selector(authorizationStatus)]) {
+        status = (NSInteger)[managerClass performSelector:@selector(authorizationStatus)];
+    }
+    // 3 = Authorized (Always), 4 = WhenInUse (macOS returns 3/4).
+    // Some builds report 2 for "authorized when in use"; accept 2/3/4.
+    BOOL granted = (status == 2 || status == 3 || status == 4);
+    if (granted) {
+        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:MacSideLocationGrantedKey];
+    } else {
+        // Do not clobber a previously granted permission on a transient failure.
+        if (![[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey]) {
+            [[NSUserDefaults standardUserDefaults] setBool:NO forKey:MacSideLocationGrantedKey];
+        }
+    }
+    return granted || [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
 }
 
 - (void)triggerPermissionForKind:(NSString *)kind {
@@ -822,10 +846,23 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideAutomationGrantedKey];
     }
     if ([kind isEqualToString:@"bluetooth"]) {
-        return self.cachedBluetoothGranted.boolValue;
+        BOOL persisted = [[NSUserDefaults standardUserDefaults] boolForKey:MacSideBluetoothGrantedKey];
+        BOOL current = self.cachedBluetoothGranted.boolValue;
+        // blueutil must be present for Bluetooth to actually work.
+        NSString *path = @"/opt/homebrew/bin/blueutil";
+        if (![[NSFileManager defaultManager] isExecutableFileAtPath:path]) {
+            path = @"/usr/local/bin/blueutil";
+        }
+        if (![[NSFileManager defaultManager] isExecutableFileAtPath:path]) {
+            path = [self trim:[self runCommand:@"/bin/zsh" arguments:@[@"-c", @"command -v blueutil 2>/dev/null || true"]]];
+        }
+        BOOL available = path.length > 0 && [[NSFileManager defaultManager] isExecutableFileAtPath:path];
+        return available && (persisted || current);
     }
     if ([kind isEqualToString:@"location"]) {
-        return [self realLocationAuthorized];
+        BOOL persisted = [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
+        BOOL current = [self realLocationAuthorized];
+        return persisted || current;
     }
     return NO;
 }
