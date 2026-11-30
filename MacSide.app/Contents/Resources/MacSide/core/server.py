@@ -4257,19 +4257,31 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if not name:
             self._send_json(400, {"ok": False, "message": "Missing file name."})
             return
-        if not isinstance(data_b64, str) or not data_b64:
+        if not isinstance(data_b64, str):
             self._send_json(400, {"ok": False, "message": "Missing file data."})
             return
         # Safe filename: no path separators, no traversal, no hidden names.
         if "/" in name or "\\" in name or ".." in name:
             self._send_json(400, {"ok": False, "message": "Invalid file name."})
             return
-        if name.startswith(".") or len(name) > 128:
-            self._send_json(400, {"ok": False, "message": "Invalid file name."})
-            return
-        # Strip any directory components just in case.
         name = os.path.basename(name)
-        if not name:
+        # Sanitize weird/unicode characters to safe ASCII-ish characters.
+        stem, suffix = os.path.splitext(name)
+        stem = re.sub(r"[^A-Za-z0-9 _().-]", "_", stem)
+        suffix = re.sub(r"[^A-Za-z0-9.]", "", suffix)
+        stem = re.sub(r"[ _.-]+", lambda m: m.group(0)[0], stem).strip(" ._-")
+        suffix = suffix.strip(".")
+        if not stem:
+            stem = "file"
+        if suffix:
+            suffix = "." + suffix[:16]
+        max_stem = 64 - len(suffix)
+        if max_stem < 1:
+            suffix = ""
+            max_stem = 64
+        stem = stem[:max_stem].rstrip(" ._-") or "file"
+        name = stem + suffix
+        if name.startswith(".") or len(name) > 64:
             self._send_json(400, {"ok": False, "message": "Invalid file name."})
             return
 

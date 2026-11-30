@@ -4460,6 +4460,12 @@
 
 			button.appendChild(icon);
 			button.appendChild(label);
+			if (action.note) {
+				var note = document.createElement("span");
+				note.className = "action-note";
+				note.textContent = action.note;
+				button.appendChild(note);
+			}
 			if (query) {
 				var tag = document.createElement("span");
 				tag.className = "group-tag";
@@ -4765,7 +4771,6 @@
 			return;
 		}
 		state.busy = true;
-		// Create a temporary file input to pick one or more files.
 		var input = document.createElement("input");
 		input.type = "file";
 		input.multiple = true;
@@ -4794,77 +4799,120 @@
 			return;
 		}
 
-		var ok = 0;
-		var fail = 0;
 		var total = files.length;
-		setStatus("info", "Sending " + total + " file" + (total === 1 ? "" : "s") + "\u2026");
-		for (var i = 0; i < files.length; i++) {
-			var file = files[i];
+		var results = new Array(total);
+		var completed = 0;
+
+		function formatSize(bytes) {
+			if (bytes >= 1048576) {
+				return (bytes / 1048576).toFixed(1) + " MB";
+			}
+			return (bytes / 1024).toFixed(1) + " KB";
+		}
+
+		function renderProgress() {
+			var ok = 0;
+			var fail = 0;
+			var lines = [];
+			for (var i = 0; i < results.length; i++) {
+				var r = results[i];
+				if (!r) {
+					continue;
+				}
+				lines.push(r.line);
+				if (r.ok) {
+					ok++;
+				} else {
+					fail++;
+				}
+			}
+			var summary =
+				ok +
+				" of " +
+				total +
+				" file" +
+				(total === 1 ? "" : "s") +
+				" sent";
+			if (fail) {
+				summary += ", " + fail + " failed";
+			}
+			summary += ".";
+			var text = lines.join("\n");
+			if (total > 1 || completed === total) {
+				text = text ? text + "\n" + summary : summary;
+			}
+			setStatus(fail ? "err" : completed === total ? "ok" : "busy", text);
+		}
+
+		function readFileAsBase64(file) {
+			return new Promise(function (resolve, reject) {
+				var reader = new FileReader();
+				reader.onload = function () {
+					var result = String(reader.result || "");
+					var comma = result.indexOf(",");
+					resolve(comma >= 0 ? result.slice(comma + 1) : result);
+				};
+				reader.onerror = function () {
+					reject(new Error("Could not read file."));
+				};
+				reader.readAsDataURL(file);
+			});
+		}
+
+		async function uploadOne(index) {
+			var file = files[index];
 			if (file.size > 10 * 1024 * 1024) {
-				fail++;
-				setStatus(
-					"err",
-					file.name + ": too large (max 10 MB)."
-				);
-				continue;
+				results[index] = {
+					ok: false,
+					line: "Failed: " + file.name + " (too large, max 10 MB)"
+				};
+				completed++;
+				renderProgress();
+				return;
 			}
 			try {
-				var base64 = await new Promise(function (resolve, reject) {
-					var reader = new FileReader();
-					reader.onload = function () {
-						var result = String(reader.result || "");
-						var comma = result.indexOf(",");
-						resolve(
-							comma >= 0
-								? result.slice(comma + 1)
-								: result
-						);
-					};
-					reader.onerror = function () {
-						reject(new Error("Could not read file."));
-					};
-					reader.readAsDataURL(file);
-				});
-				var data = await api("/file", {
+				var base64 = await readFileAsBase64(file);
+				await api("/file", {
 					method: "POST",
-					body: JSON.stringify({
-						name: file.name,
-						data: base64
-					})
+					body: JSON.stringify({ name: file.name, data: base64 })
 				});
-				ok++;
-				setStatus(
-					"ok",
-					"Sent \u2713 " +
+				results[index] = {
+					ok: true,
+					line: "Sent \u2713 " + file.name + " (" + formatSize(file.size) + ")"
+				};
+			} catch (err) {
+				results[index] = {
+					ok: false,
+					line:
+						"Failed: " +
 						file.name +
 						" (" +
-						(file.size >= 1048576
-							? (file.size / 1048576).toFixed(1) + " MB"
-							: (file.size / 1024).toFixed(1) + " KB") +
+						(err.message || "failed") +
 						")"
-				);
-			} catch (err) {
-				fail++;
-				setStatus(
-					"err",
-					file.name +
-						": " +
-						(err.message || "failed.")
-				);
+				};
+			}
+			completed++;
+			renderProgress();
+		}
+
+		setStatus(
+			"busy",
+			"Sending " + total + " file" + (total === 1 ? "" : "s") + "\u2026"
+		);
+
+		var limit = Math.min(4, total);
+		var next = 0;
+		async function worker() {
+			while (next < total) {
+				var index = next++;
+				await uploadOne(index);
 			}
 		}
-		if (total > 1) {
-			setStatus(
-				fail === 0 ? "ok" : "err",
-				ok +
-					" of " +
-					total +
-					" file" +
-					(total === 1 ? "" : "s") +
-					" sent." +
-					(fail ? " " + fail + " failed." : "")
-			);
+		var workers = [];
+		for (var w = 0; w < limit; w++) {
+			workers.push(worker());
 		}
+		await Promise.all(workers);
 		state.busy = false;
 	}
 
