@@ -3797,9 +3797,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     controls.alignment = NSLayoutAttributeCenterY;
     controls.spacing = 8;
 
+    NSTextField *portDisclaimer = [self label:@"Starting on a port kills any process already using it. Use a free port if you do not want that." size:10 bold:NO];
+    portDisclaimer.textColor = [NSColor secondaryLabelColor];
+
     // Keep the header stacked: its two horizontal groups need ~670 px, which
     // is wider than the window's 500 px limit and forced text to overlap.
-    NSStackView *top = [NSStackView stackViewWithViews:@[heading, controls]];
+    NSStackView *top = [NSStackView stackViewWithViews:@[heading, controls, portDisclaimer]];
     top.translatesAutoresizingMaskIntoConstraints = NO;
     top.orientation = NSUserInterfaceLayoutOrientationVertical;
     top.alignment = NSLayoutAttributeLeading;
