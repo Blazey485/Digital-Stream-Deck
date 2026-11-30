@@ -131,6 +131,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSView *guideView;
 @property (nonatomic, strong) NSTabViewItem *guideReturnTabItem;
 
+@property (nonatomic, strong) NSView *noticeView;
+@property (nonatomic, strong) NSTextField *noticeTitle;
+@property (nonatomic, strong) NSTextField *noticeMessage;
+
 @property (nonatomic, strong) NSStackView *topBar;
 @property (nonatomic, strong) NSArray<NSButton *> *macThemeButtons;
 @property (nonatomic, strong) NSArray<NSButton *> *phoneThemeButtons;
@@ -1785,22 +1789,26 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 // The Helpers tab only exposes two actions: install and uninstall addons.
+// Their progress and results stay inside the window as a notice card.
 - (void)installAddons {
+    [self showInAppNoticeTitle:@"Installing addons…"
+                       message:@"Homebrew is checking the bundled Brewfile."];
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/install-helpers.sh"];
     NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@ 2>&1",
         [self helperCommandPrefix], [self shellQuote:script]];
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
-                    NSString *text = [self trim:output];
-                    NSString *message = text.length > 400 ? [[text substringToIndex:400] stringByAppendingString:@"…"] : text;
-                    [self showAlert:status == 0 ? @"Addons installed" : @"Addon install failed"
-                            message:message.length ? message : (status == 0
-                                ? @"The optional addons are ready."
-                                : @"Homebrew or the bundled Brewfile could not be used.")];
+                    (void)output;
+                    [self showInAppNoticeTitle:status == 0 ? @"Addons installed" : @"Addon install failed"
+                                       message:status == 0
+                                           ? @"The optional addons are ready."
+                                           : @"Homebrew or the bundled Brewfile could not be used."];
                 }];
 }
 
 - (void)uninstallAddons {
+    [self showInAppNoticeTitle:@"Uninstalling addons…"
+                       message:@"Removing MacSide's optional Homebrew packages."];
     NSString *command = [NSString stringWithFormat:
         @"%@ if ! command -v brew >/dev/null 2>&1; then "
         @"echo 'Homebrew is not installed.'; exit 1; fi; "
@@ -1811,14 +1819,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self helperCommandPrefix]];
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
-                    NSString *text = [self trim:output];
-                    NSString *message = text.length > 400 ? [[text substringToIndex:400] stringByAppendingString:@"…"] : text;
-                    [self showAlert:status == 0 ? @"Addons uninstalled" : @"Addon uninstall failed"
-                            message:message.length ? message : (status == 0
-                                ? @"The optional addons were removed."
-                                : @"Homebrew could not remove the addons.")];
+                    (void)output;
+                    [self showInAppNoticeTitle:status == 0 ? @"Addons uninstalled" : @"Addon uninstall failed"
+                                       message:status == 0
+                                           ? @"The optional addons were removed."
+                                           : @"Homebrew could not remove the addons."];
                 }];
 }
+
+
 
 
 #pragma mark - UI helpers
@@ -1866,6 +1875,83 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         button.bezelColor = [NSColor systemRedColor];
     }
     return button;
+}
+
+// In-app notice card. It replaces system popups for helper results so nothing
+// appears outside the control center window.
+- (void)ensureInAppNotice {
+    if (self.noticeView || !self.window) {
+        return;
+    }
+    NSView *card = [[NSView alloc] init];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.wantsLayer = YES;
+    card.layer.cornerRadius = 10;
+    card.layer.borderWidth = 1;
+
+    NSTextField *title = [self label:@"" size:14 bold:YES];
+    NSTextField *message = [self label:@"" size:12 bold:NO];
+    message.preferredMaxLayoutWidth = 340;
+    NSButton *ok = [self button:@"OK" action:@selector(dismissInAppNotice)];
+    [ok setKeyEquivalent:@"\r"];
+
+    [card addSubview:title];
+    [card addSubview:message];
+    [card addSubview:ok];
+    [NSLayoutConstraint activateConstraints:@[
+        [title.topAnchor constraintEqualToAnchor:card.topAnchor constant:14],
+        [title.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [title.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [message.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:6],
+        [message.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [message.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [ok.topAnchor constraintEqualToAnchor:message.bottomAnchor constant:12],
+        [ok.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [ok.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14],
+        [ok.widthAnchor constraintEqualToConstant:64]
+    ]];
+
+    NSView *content = self.window.contentView;
+    [content addSubview:card];
+    [NSLayoutConstraint activateConstraints:@[
+        [card.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+        [card.widthAnchor constraintLessThanOrEqualToAnchor:content.widthAnchor constant:-40],
+        [card.widthAnchor constraintGreaterThanOrEqualToConstant:280],
+        [card.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-64]
+    ]];
+    card.hidden = YES;
+
+    self.noticeView = card;
+    self.noticeTitle = title;
+    self.noticeMessage = message;
+    NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+    [self applyNoticeTheme:palette];
+}
+
+- (void)applyNoticeTheme:(NSDictionary *)palette {
+    if (!self.noticeView) {
+        return;
+    }
+    self.noticeView.layer.backgroundColor = [self themeCGColor:@"control" palette:palette];
+    self.noticeView.layer.borderColor = [self themeCGColor:@"line" palette:palette];
+    self.noticeTitle.textColor = [self themeColor:@"text" palette:palette];
+    self.noticeMessage.textColor = [self themeColor:@"muted" palette:palette];
+}
+
+- (void)showInAppNoticeTitle:(NSString *)title message:(NSString *)message {
+    [self ensureInAppNotice];
+    if (!self.noticeView) {
+        return;
+    }
+    self.noticeTitle.stringValue = title ?: @"";
+    self.noticeMessage.stringValue = message ?: @"";
+    // Bring the card in front of tab content and the guide overlay.
+    [self.noticeView.superview addSubview:self.noticeView];
+    self.noticeView.hidden = NO;
+}
+
+- (void)dismissInAppNotice {
+    self.noticeView.hidden = YES;
 }
 
 - (NSTextView *)textView:(NSString *)text editable:(BOOL)editable {
@@ -2067,6 +2153,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // The bottom Guide button toggles it and returns to the previous tab.
 - (void)showGuideTab {
     [self openControlCenter];
+    [self dismissInAppNotice];
     if (!self.guideView) {
         self.guideView = [self guideTabView];
         self.guideView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -2331,6 +2418,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         self.guideView.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
         [self applyThemeToView:self.guideView palette:palette];
     }
+    [self applyNoticeTheme:palette];
     // Theme application sets a flat text color; restore the guide's heading styles.
     if (self.guideTextView) {
         [self.guideTextView.textStorage setAttributedString:[self guideAttributedString]];
