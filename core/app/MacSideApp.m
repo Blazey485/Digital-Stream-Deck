@@ -1976,7 +1976,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (void)probeServerHealthForTask:(NSTask *)expected port:(NSString *)port attempt:(NSInteger)attempt {
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%@/health", port]];
+        // The server binds to the Mac's LAN IP, not loopback, so probe that
+        // address. Probing 127.0.0.1 always failed and produced a spurious
+        // "did not answer /health in time" popup.
+        NSString *host = [self lanIP];
+        if (!host.length || [host isEqualToString:@"No LAN IP found."]) {
+            host = @"127.0.0.1";
+        }
+        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%@/health", host, port]];
         NSURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:1.5];
         __block NSInteger code = 0;
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
