@@ -1,14 +1,37 @@
 # MacSide — TL;DR
 
+<div align="center">
+
+<img src="core/Logo.png" alt="MacSide logo" width="130" />
+
+<p>
+  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/Full-docs-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
+</p>
+
+</div>
+
 A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
 
-**Easiest path:** open `INSTALL.txt` from the ZIP, double-click `MacSide.app`,
-press **Start**, and scan the QR code in the app window with the phone. No Rex
-or separate terminal is required.
+> [!TIP]
+> **Fast path:** download the DMG → drag `MacSide.app` to Applications → press
+> **Start** → scan the QR in the app. No Rex, no terminal, no cloud account.
 
-## 1. Download
+| | Quick map |
+|---|---|
+| 📥 | [Download](#download) |
+| 🧰 | [Optional helpers](#helpers) |
+| ▶️ | [Start the server](#start-server) |
+| 📱 | [Open on phone](#phone) |
+| ✅ | [Approve device](#approve) |
+| 🎛️ | [Use the panel](#panel) |
 
-**Recommended (single app):** download [MacSide.dmg](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, and launch it. The DMG contains only the app and an Applications shortcut.
+<a id="download"></a>
+
+## 1. 📥 Download
+
+> [!IMPORTANT]
+> **Recommended (single app):** download [MacSide.dmg](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, and launch it. The DMG contains only the app and an Applications shortcut.
 
 **One-line Terminal download:**
 
@@ -18,7 +41,14 @@ curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSid
 
 For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip) is also published. Releases are unsigned community builds (no Apple Developer account). Use `curl` to avoid browser quarantine; if needed, run `xattr -dr com.apple.quarantine /Applications/MacSide.app` or right-click → Open once.
 
-## 2. Optional helpers
+---
+
+<a id="helpers"></a>
+
+## 2. 🧰 Optional helpers
+
+<details>
+<summary>Open when you want Bluetooth / audio-output / terminal QR helpers</summary>
 
 Optional helpers add Bluetooth switching, audio-output switching, and terminal
 QR codes. In `MacSide.app`, open the **Helpers** tab to see the commands, check
@@ -31,7 +61,13 @@ what is installed, or press **Install helpers**. You can also run:
 or double-click `install-helpers.command` in Finder. The app creates its own QR
 code, so helpers are not needed to pair a phone.
 
-## 3. Start the server
+</details>
+
+---
+
+<a id="start-server"></a>
+
+## 3. ▶️ Start the server
 
 Double-click **`MacSide.app`**. It lives in the menu bar — no window or Dock
 tile until you open the control center. Approve any macOS permission popups. If
@@ -76,7 +112,11 @@ it never takes tokens from parent folders. See the security notes in
 `python3 core/server.py`. Use `--port 47830` if 47829 is busy, then use the new
 URL/QR. `update.command` or `zsh scripts/update.sh` still updates manually.
 
-## 4. Open it on the phone
+---
+
+<a id="phone"></a>
+
+## 4. 📱 Open it on the phone
 
 Connect the phone to the same Wi-Fi/LAN, then scan the QR in the app window or
 open the copied URL (`http://<MAC-LAN-IP>:47829/#t=<TOKEN>`). The token is in the
@@ -94,7 +134,11 @@ same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
 a new phone/browser, a changed LAN IP or port, or admin access (the app's
 **Devices** tab for approving and revoking devices).
 
-## 5. Approve the phone (first time)
+---
+
+<a id="approve"></a>
+
+## 5. ✅ Approve the phone (first time)
 
 1. On the phone, type a device name and tap **Request access**.
 2. In `MacSide.app`, open the **Devices** tab and select the pending row.
@@ -103,7 +147,11 @@ a new phone/browser, a changed LAN IP or port, or admin access (the app's
 Approved phones stay approved until you select them and tap **Remove device** in
 the same tab.
 
-## 6. Use the panel
+---
+
+<a id="panel"></a>
+
+## 6. 🎛️ Use the panel
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
@@ -192,7 +240,11 @@ the same tab.
   also **Import file** to bring back a JSON copy you saved earlier. Restoring
   needs the master token.
 
-## 7. Stop or fix
+---
+
+<a id="stop-fix"></a>
+
+## 7. 🛑 Stop or fix
 
 - Press **Stop** in the menu bar popover, or use **Ctrl+C** if you launched manually.
 - If the phone says **Offline**, the app server stopped, the Mac slept, or the
