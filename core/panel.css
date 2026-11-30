@@ -467,6 +467,18 @@
     display: none;
   }
 
+  .subtabs {
+    padding-top: 0;
+    padding-bottom: 6px;
+    gap: 6px;
+  }
+
+  .subtabs .tab {
+    font-size: 0.85em;
+    padding: 4px 10px;
+    opacity: 0.85;
+  }
+
   .tab {
     flex: none;
     min-height: 42px;

@@ -132,6 +132,7 @@
 		actions: [],
 		groups: [],
 		group: "",
+		subgroup: "",
 		lastGroup: "",
 		scenes: [],
 		installedApps: [],
@@ -826,7 +827,7 @@
 		quick: $("#quick"),
 		statusStrip: $("#statusStrip"),
 		tabs: $("#tabs"),
-		grid: $("#grid"),
+		subtabs: $("#subtabs"),		grid: $("#grid"),
 		statusText: $("#statusText"),
 		statusTime: $("#statusTime"),
 		chipReach: $("#chipReach"),
@@ -2290,11 +2291,13 @@
 		els.filterCount.hidden = true;
 		els.filterClear.hidden = true;
 		if (state.group === id) {
+			renderSubtabs();
 			renderGrid();
 			renderNav();
 			return;
 		}
 		state.group = id;
+		state.subgroup = "";
 		if (!isSpecialPage(id)) {
 			state.lastGroup = id;
 		}
@@ -4263,6 +4266,7 @@
 		});
 		scrollActiveTabIntoView();
 		renderNav();
+		renderSubtabs();
 	}
 
 	function scrollActiveTabIntoView() {
@@ -4282,6 +4286,62 @@
 			target = max;
 		}
 		els.tabs.scrollLeft = target;
+	}
+
+	function visibleSubgroups(group) {
+		var set = {};
+		var list = [];
+		state.actions.forEach(function (action) {
+			if (action.group !== group) {
+				return;
+			}
+			if (!action.subgroup) {
+				return;
+			}
+			if (set[action.subgroup]) {
+				return;
+			}
+			set[action.subgroup] = true;
+			list.push(action.subgroup);
+		});
+		return list;
+	}
+
+	function renderSubtabs() {
+		if (!els.subtabs) {
+			return;
+		}
+		clear(els.subtabs);
+		var subs = state.group && !isSpecialPage(state.group)
+			? visibleSubgroups(state.group)
+			: [];
+		if (subs.length < 2) {
+			els.subtabs.hidden = true;
+			state.subgroup = "";
+			return;
+		}
+		els.subtabs.hidden = false;
+		if (!state.subgroup || subs.indexOf(state.subgroup) < 0) {
+			state.subgroup = subs[0];
+		}
+		subs.forEach(function (sub) {
+			var tab = document.createElement("button");
+			tab.type = "button";
+			tab.className =
+				"subtab" + (sub === state.subgroup ? " active" : "");
+			tab.textContent = sub;
+			tab.setAttribute("role", "tab");
+			tab.setAttribute(
+				"aria-selected",
+				sub === state.subgroup ? "true" : "false"
+			);
+			tab.addEventListener("click", function () {
+				state.subgroup = sub;
+				renderSubtabs();
+				renderGrid();
+			});
+			els.subtabs.appendChild(tab);
+		});
 	}
 
 	function setFilter(value) {
@@ -4343,12 +4403,26 @@
 			els.filterClear.hidden = false;
 		} else {
 			actions = state.actions.filter(function (action) {
-				return (
-					action.group === state.group &&
-					!isHidden(action.name) &&
-					!isPinned(action.name) &&
-					(state.showAll || !isMenuAction(action.name))
-				);
+				if (action.group !== state.group) {
+					return false;
+				}
+				if (isHidden(action.name)) {
+					return false;
+				}
+				if (isPinned(action.name)) {
+					return false;
+				}
+				if (!state.showAll && isMenuAction(action.name)) {
+					return false;
+				}
+				if (
+					state.subgroup &&
+					action.subgroup &&
+					action.subgroup !== state.subgroup
+				) {
+					return false;
+				}
+				return true;
 			});
 			els.filterCount.hidden = true;
 			els.filterClear.hidden = true;
@@ -4686,6 +4760,114 @@
 		}
 	}
 
+	async function sendFilesToMac() {
+		if (state.busy) {
+			return;
+		}
+		state.busy = true;
+		// Create a temporary file input to pick one or more files.
+		var input = document.createElement("input");
+		input.type = "file";
+		input.multiple = true;
+		input.accept = "*/*";
+		input.style.display = "none";
+		document.body.appendChild(input);
+
+		var files = await new Promise(function (resolve) {
+			input.addEventListener("change", function () {
+				var selected = input.files
+					? Array.prototype.slice.call(input.files)
+					: [];
+				input.remove();
+				resolve(selected);
+			});
+			input.addEventListener("cancel", function () {
+				input.remove();
+				resolve([]);
+			});
+			input.click();
+		});
+
+		if (!files.length) {
+			setStatus("info", "No files selected.");
+			state.busy = false;
+			return;
+		}
+
+		var ok = 0;
+		var fail = 0;
+		var total = files.length;
+		setStatus("info", "Sending " + total + " file" + (total === 1 ? "" : "s") + "\u2026");
+		for (var i = 0; i < files.length; i++) {
+			var file = files[i];
+			if (file.size > 10 * 1024 * 1024) {
+				fail++;
+				setStatus(
+					"err",
+					file.name + ": too large (max 10 MB)."
+				);
+				continue;
+			}
+			try {
+				var base64 = await new Promise(function (resolve, reject) {
+					var reader = new FileReader();
+					reader.onload = function () {
+						var result = String(reader.result || "");
+						var comma = result.indexOf(",");
+						resolve(
+							comma >= 0
+								? result.slice(comma + 1)
+								: result
+						);
+					};
+					reader.onerror = function () {
+						reject(new Error("Could not read file."));
+					};
+					reader.readAsDataURL(file);
+				});
+				var data = await api("/file", {
+					method: "POST",
+					body: JSON.stringify({
+						name: file.name,
+						data: base64
+					})
+				});
+				ok++;
+				setStatus(
+					"ok",
+					"Sent \u2713 " +
+						file.name +
+						" (" +
+						(file.size >= 1048576
+							? (file.size / 1048576).toFixed(1) + " MB"
+							: (file.size / 1024).toFixed(1) + " KB") +
+						")"
+				);
+			} catch (err) {
+				fail++;
+				setStatus(
+					"err",
+					file.name +
+						": " +
+						(err.message || "failed.")
+				);
+			}
+		}
+		if (total > 1) {
+			setStatus(
+				fail === 0 ? "ok" : "err",
+				ok +
+					" of " +
+					total +
+					" file" +
+					(total === 1 ? "" : "s") +
+					" sent." +
+					(fail ? " " + fail + " failed." : "")
+			);
+		}
+		state.busy = false;
+	}
+
 	async function copyShotToPhone() {
 		try {
 			if (!state.shotUrl) {
@@ -4960,7 +5142,10 @@
 		}
 
 		var text = null;
-		if (action.name === "audio_output_select") {
+		if (action.name === "send_file") {
+			await sendFilesToMac();
+			return;
+		} else if (action.name === "audio_output_select") {
 			text = await openOutputPicker();
 			if (text === null) {
 				return;

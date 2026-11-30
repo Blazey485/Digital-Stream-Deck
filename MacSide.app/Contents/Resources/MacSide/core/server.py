@@ -115,6 +115,7 @@ DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 128 * 1024
 MAX_BACKUP_BODY_BYTES = 2 * 1024 * 1024
+MAX_FILE_BODY_BYTES = 14 * 1024 * 1024
 MAX_TEXT_CHARS = 4000
 MAX_ACTIVITY_ENTRIES = 100
 MAX_CLIPS = 10
@@ -603,7 +604,8 @@ ACTIONS = {
     # ---------------------------------------------------------- Clipboard --
     "clipboard_get": {
         "label": "Read clipboard",
-        "group": "Clipboard",
+        "group": "Send to Mac",
+        "subgroup": "Clipboard",
         "icon": "\U0001f4cb",
         "cmd": ["/usr/bin/pbpaste"],
         "show_output": True,
@@ -611,7 +613,8 @@ ACTIONS = {
     },
     "clipboard_set": {
         "label": "Send to clipboard",
-        "group": "Clipboard",
+        "group": "Send to Mac",
+        "subgroup": "Clipboard",
         "icon": "\U0001f4e5",
         "cmd": ["/bin/zsh", "{app}/scripts/set-clipboard.sh"],
         "input": {
@@ -621,6 +624,18 @@ ACTIONS = {
             "multiline": True,
         },
         "done": "Copied text to the Mac clipboard.",
+    },
+    "send_file": {
+        "label": "Send files",
+        "group": "Send to Mac",
+        "subgroup": "Send files",
+        "icon": "\U0001f4ce",
+        "cmd": ["/bin/zsh", "-c", "echo 'Use the Send files button in the panel.'"],
+        "timeout": 20,
+        "confirm": False,
+        "show_output": False,
+        "note": "Send files up to 10 MB to the Mac's Downloads folder. For larger files use AirDrop (Mac/iPhone) or LocalSend (Android/Windows/Linux).",
+        "done": "Files sent to the Mac.",
     },
 
     "volume_mute": {
@@ -2769,6 +2784,7 @@ def public_action(name, spec):
         "name": name,
         "label": spec["label"],
         "group": spec["group"],
+        "subgroup": spec.get("subgroup", ""),
         "icon": spec.get("icon", "\u2022"),
         "confirm": bool(spec.get("confirm", False)),
         "confirm_text": spec.get("confirm_text") or "",
@@ -3741,6 +3757,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             "/screenshot/save",
             "/screenshot/delete",
         )
+        is_file = path == "/file"
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
         if (
             not is_action
@@ -3757,6 +3774,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_clip_clear
             and not is_backup
             and not is_shot
+            and not is_file
             and path != "/pair/request"
             and not is_pair_admin
         ):
@@ -3789,7 +3807,12 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
-        body_limit = MAX_BACKUP_BODY_BYTES if is_backup else MAX_BODY_BYTES
+        if is_backup:
+            body_limit = MAX_BACKUP_BODY_BYTES
+        elif is_file:
+            body_limit = MAX_FILE_BODY_BYTES
+        else:
+            body_limit = MAX_BODY_BYTES
         if length < 0 or length > body_limit:
             self._send_json(
                 413, {"ok": False, "message": "Request body too large."}, close=True
@@ -3833,6 +3856,12 @@ class MacSideHandler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             self._handle_backup_post(raw)
+            return
+
+        if is_file:
+            if not self._require_auth():
+                return
+            self._handle_file_post(raw)
             return
 
         if is_scripts:
@@ -4216,6 +4245,90 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._snapshot_backup()
         self._send_json(
             200, {"ok": True, "clips": clips, "message": "Saved to the clip list."}
+        )
+
+    def _handle_file_post(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        name = str(payload.get("name") or "").strip()
+        data_b64 = payload.get("data")
+        if not name:
+            self._send_json(400, {"ok": False, "message": "Missing file name."})
+            return
+        if not isinstance(data_b64, str) or not data_b64:
+            self._send_json(400, {"ok": False, "message": "Missing file data."})
+            return
+        # Safe filename: no path separators, no traversal, no hidden names.
+        if "/" in name or "\\" in name or ".." in name:
+            self._send_json(400, {"ok": False, "message": "Invalid file name."})
+            return
+        if name.startswith(".") or len(name) > 128:
+            self._send_json(400, {"ok": False, "message": "Invalid file name."})
+            return
+        # Strip any directory components just in case.
+        name = os.path.basename(name)
+        if not name:
+            self._send_json(400, {"ok": False, "message": "Invalid file name."})
+            return
+
+        try:
+            file_bytes = base64.b64decode(data_b64, validate=True)
+        except Exception:
+            self._send_json(400, {"ok": False, "message": "Invalid base64 data."})
+            return
+
+        if len(file_bytes) > 10 * 1024 * 1024:
+            self._send_json(
+                413, {"ok": False, "message": "File too large (max 10 MB)."}
+            )
+            return
+
+        dest_dir = Path.home() / "Downloads" / "MacSide"
+        try:
+            dest_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self._send_json(
+                500, {"ok": False, "message": "Could not create destination folder."}
+            )
+            return
+
+        # Avoid overwriting: append (1), (2), ... if needed.
+        dest = dest_dir / name
+        if dest.exists():
+            stem = dest.stem
+            suffix = dest.suffix
+            i = 1
+            while True:
+                candidate = dest_dir / ("%s (%d)%s" % (stem, i, suffix))
+                if not candidate.exists():
+                    dest = candidate
+                    break
+                i += 1
+                if i > 999:
+                    self._send_json(
+                        500, {"ok": False, "message": "Too many files with that name."}
+                    )
+                    return
+
+        try:
+            dest.write_bytes(file_bytes)
+        except OSError as exc:
+            self._send_json(
+                500, {"ok": False, "message": "Could not save file: %s" % exc}
+            )
+            return
+
+        self._snapshot_backup()
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "message": "Saved %s (%s)." % (dest.name, ("%.1f MB" % (len(file_bytes) / 1048576.0)) if len(file_bytes) >= 1048576 else ("%.1f KB" % (len(file_bytes) / 1024.0))),
+                "path": str(dest),
+                "size": len(file_bytes),
+            },
         )
 
     def _handle_custom_post(self, path, raw):
