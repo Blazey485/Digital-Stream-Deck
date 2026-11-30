@@ -302,12 +302,17 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
         }
         NSImage *image = [[NSImage alloc] initWithContentsOfFile:path];
         if (image) {
-            image.size = NSMakeSize(18, 18);
-            [image setTemplate:YES];
+            // Keep the real MacSide colors. A template image flattens the
+            // whole logo into a white square in the menu bar.
+            image.size = NSMakeSize(20, 20);
+            [image setTemplate:NO];
             return image;
         }
     }
-    return [NSImage imageNamed:NSImageNameApplicationIcon];
+    NSImage *fallback = [NSImage imageNamed:NSImageNameApplicationIcon];
+    fallback.size = NSMakeSize(20, 20);
+    [fallback setTemplate:NO];
+    return fallback;
 }
 
 - (void)buildStatusBar {
