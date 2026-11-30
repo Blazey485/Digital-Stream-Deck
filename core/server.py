@@ -4333,11 +4333,29 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         self._snapshot_backup()
+        size_text = (
+            "%.1f MB" % (len(file_bytes) / 1048576.0)
+            if len(file_bytes) >= 1048576
+            else "%.1f KB" % (len(file_bytes) / 1024.0)
+        )
+        try:
+            subprocess.Popen(
+                [
+                    "/usr/bin/osascript",
+                    "-e",
+                    'display notification "%s" with title "MacSide" subtitle "File received"'
+                    % ("%s (%s)" % (dest.name, size_text)).replace("\\", "").replace('"', ""),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            pass
         self._send_json(
             200,
             {
                 "ok": True,
-                "message": "Saved %s (%s)." % (dest.name, ("%.1f MB" % (len(file_bytes) / 1048576.0)) if len(file_bytes) >= 1048576 else ("%.1f KB" % (len(file_bytes) / 1024.0))),
+                "message": "Saved %s (%s)." % (dest.name, size_text),
                 "path": str(dest),
                 "size": len(file_bytes),
             },
