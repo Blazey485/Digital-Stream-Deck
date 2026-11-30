@@ -462,6 +462,47 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)requestBluetoothPermission {
+    // blueutil is required for the Bluetooth toggle. If it is missing, install
+    // the bundled Homebrew addons instead of crashing or opening a dead end.
+    NSString *blueutilPath = @"/opt/homebrew/bin/blueutil";
+    if (![[NSFileManager defaultManager] isExecutableFileAtPath:blueutilPath]) {
+        blueutilPath = @"/usr/local/bin/blueutil";
+    }
+    if (![[NSFileManager defaultManager] isExecutableFileAtPath:blueutilPath]) {
+        blueutilPath = [self trim:[self runCommand:@"/bin/zsh" arguments:@[@"-c", @"command -v blueutil 2>/dev/null || true"]]];
+    }
+    if (!blueutilPath.length || ![[NSFileManager defaultManager] isExecutableFileAtPath:blueutilPath]) {
+        [self appendPermissionLog:@"blueutil not found. Installing Homebrew addons...\n"];
+        self.installAddonsButton.enabled = NO;
+        self.uninstallAddonsButton.enabled = NO;
+        [self showInAppNoticeTitle:@"Installing addons…"
+                           message:@"Homebrew is checking the bundled Brewfile."];
+        NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/install-helpers.sh"];
+        NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@ 2>&1",
+            [self helperCommandPrefix], [self shellQuote:script]];
+        __weak typeof(self) weakSelf = self;
+        [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
+                   completion:^(NSString *output, NSInteger status) {
+                       __strong typeof(weakSelf) strongSelf = weakSelf;
+                       if (!strongSelf) {
+                           return;
+                       }
+                       strongSelf.installAddonsButton.enabled = YES;
+                       strongSelf.uninstallAddonsButton.enabled = YES;
+                       NSString *lines = [strongSelf lastOutputLines:output count:2];
+                       NSString *detail = lines.length ? lines : (status == 0
+                           ? @"The optional addons are ready." : @"Homebrew or the bundled Brewfile could not be used.");
+                       [strongSelf showInAppNoticeTitle:status == 0 ? @"Addons installed" : @"Addon install failed"
+                                                message:detail];
+                       [strongSelf appendPermissionLog:[NSString stringWithFormat:@"%@\n", detail]];
+                       [strongSelf announceStatus:status == 0 ? @"Addons installed" : @"Addon install failed"];
+                       if (status == 0) {
+                           // Re-check Bluetooth now that blueutil is installed.
+                           [strongSelf refreshPermissionCheckmarksAsync];
+                       }
+                   }];
+        return;
+    }
     [self beginPermissionFlowForKind:@"bluetooth"];
 }
 
