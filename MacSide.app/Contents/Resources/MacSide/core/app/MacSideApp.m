@@ -979,7 +979,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self refreshSafeNetworkUI];
     [self updateStatusItemBadge];
     NSButton *button = self.statusItem.button;
+    // Size the popover from the current content so it does not open as a
+    // tiny/transparent sliver on the first click.
+    NSViewController *controller = self.popover.contentViewController;
+    [controller.view layoutSubtreeIfNeeded];
+    self.popover.contentSize = [controller.view fittingSize];
+    self.popover.animates = NO;
     [self.popover showRelativeToRect:button.bounds ofView:button preferredEdge:NSRectEdgeMinY];
+    self.popover.animates = YES;
 
     // Close the popover when the user clicks anywhere outside of it.
     if (!self.globalEventMonitor) {
