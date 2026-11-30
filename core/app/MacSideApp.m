@@ -4493,11 +4493,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self markWrappableRow:keepAwakeButtons];
     self.keepAwakeStatus = [self label:@"Not keeping awake." size:11 bold:NO];
     self.keepAwakeStatus.textColor = [NSColor secondaryLabelColor];
+    NSTextField *keepAwakeDisclaimer = [self label:@"Note: keep-awake prevents idle/display sleep only. It cannot keep the Mac awake with the lid closed (use clamshell mode or 'Prevent sleeping when the display is off' for that)." size:10 bold:NO];
+    keepAwakeDisclaimer.textColor = [NSColor secondaryLabelColor];
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[
         intro, self.currentSSIDLabel, self.safeNetworksPopup, buttons,
         self.autoStartSafeWiFiButton, self.locationDisclaimerLabel, self.safeWiFiStatus, note,
-        keepAwakeLabel, keepAwakeButtons, self.keepAwakeStatus
+        keepAwakeLabel, keepAwakeButtons, self.keepAwakeStatus, keepAwakeDisclaimer
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
