@@ -67,8 +67,6 @@ internet. macOS only; Windows is unsupported.
   </tr>
 </table>
 
-See [TLDR.md](TLDR.md) for the short version, [INSTALL.md](INSTALL.md) for the pretty install guide, or [INSTALL.txt](INSTALL.txt) for plain text.
-
 ## Contents
 
 - [Quick start](#quick-start)
@@ -710,7 +708,7 @@ MacSide/
 │   └── Contents/Resources/MacSide/  # full bundled runtime
 │       ├── core/         # server + phone panel + app source
 │       ├── scripts/      # runtime helpers
-│       └── README.md, TLDR.md, INSTALL.md, INSTALL.txt, Brewfile
+│       └── README.md, TLDR.md, INSTALL.md, Brewfile
 ├── scripts/              # runtime helpers + launch/update/build scripts
 ├── start.command         # optional double-click starter
 ├── update.command        # manual updater
@@ -719,7 +717,6 @@ MacSide/
 ├── README.md             # full guide, shown on GitHub
 ├── TLDR.md               # short quickstart
 ├── INSTALL.md            # pretty install guide
-├── INSTALL.txt           # plain-language release instructions
 └── core/                 # runtime files, in one folder
     ├── server.py         # server + ACTIONS + auth
     ├── panel.html        # phone UI markup

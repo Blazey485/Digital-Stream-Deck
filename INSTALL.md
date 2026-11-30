@@ -55,7 +55,7 @@ shasum -a 256 -c SHA256SUMS
 curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 ```
 
-The ZIP includes the same `MacSide.app` plus plain-text docs and optional command wrappers. A plain-text version of this guide is in [`INSTALL.txt`](INSTALL.txt).
+The ZIP includes the same `MacSide.app` plus the install guide and optional command wrappers.
 
 ---
 

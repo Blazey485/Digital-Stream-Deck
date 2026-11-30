@@ -47,7 +47,7 @@ if [ "${1:-}" = "--apply" ]; then
             /bin/cp "$SRC/core/$name" "$DST/core/$name" || exit 1
         fi
     done
-    for name in README.md TLDR.md INSTALL.txt Brewfile install-helpers.command; do
+    for name in README.md TLDR.md INSTALL.md Brewfile install-helpers.command; do
         if [ -f "$SRC/$name" ]; then
             if [ -L "$DST/$name" ]; then exit 1; fi
             /bin/cp -p "$SRC/$name" "$DST/$name" || exit 1

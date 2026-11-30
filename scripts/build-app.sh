@@ -65,7 +65,7 @@ resample_icon 1024 icon_512x512@2x
 /bin/rm -rf "$RESOURCES"
 /usr/bin/ditto "$APP_DIR/core" "$RESOURCES/core"
 /usr/bin/ditto "$APP_DIR/scripts" "$RESOURCES/scripts"
-for name in README.md TLDR.md INSTALL.md INSTALL.txt Brewfile LICENSE install-helpers.command start.command update.command; do
+for name in README.md TLDR.md INSTALL.md Brewfile LICENSE install-helpers.command start.command update.command; do
     [ -e "$APP_DIR/$name" ] && /bin/cp -p "$APP_DIR/$name" "$RESOURCES/$name"
 done
 /bin/chmod +x "$RESOURCES/Brewfile" "$RESOURCES"/*.command "$RESOURCES"/scripts/*.sh 2>/dev/null || true
