@@ -43,12 +43,29 @@ internet. macOS only; Windows is unsupported.
   </tr>
 </table>
 
-```mermaid
-flowchart LR
-    A["📱 Phone browser<br/>same trusted LAN"] -->|"QR + #t=token"| B["🖥️ MacSide.app<br/>menu-bar control center"]
-    B --> C["⚙️ Bundled Python server<br/>localhost / LAN"]
-    C --> D["✅ Whitelisted macOS actions<br/>admin gate for dangerous ones"]
-```
+<table align="center">
+  <tr>
+    <td align="center">📱<br /><b>Phone browser</b><br /><small>same trusted LAN</small></td>
+  </tr>
+  <tr>
+    <td align="center">⬇️<br /><small>QR + #t=token</small></td>
+  </tr>
+  <tr>
+    <td align="center">🖥️<br /><b>MacSide.app</b><br /><small>menu-bar control center</small></td>
+  </tr>
+  <tr>
+    <td align="center">⬇️</td>
+  </tr>
+  <tr>
+    <td align="center">⚙️<br /><b>Bundled Python server</b><br /><small>localhost / LAN</small></td>
+  </tr>
+  <tr>
+    <td align="center">⬇️</td>
+  </tr>
+  <tr>
+    <td align="center">✅<br /><b>Whitelisted macOS actions</b><br /><small>admin gate for dangerous ones</small></td>
+  </tr>
+</table>
 
 See [TLDR.md](TLDR.md) for the short version, [INSTALL.md](INSTALL.md) for the pretty install guide, or [INSTALL.txt](INSTALL.txt) for plain text.
 
