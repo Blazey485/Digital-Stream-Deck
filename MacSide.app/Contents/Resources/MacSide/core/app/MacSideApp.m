@@ -15,6 +15,8 @@ static NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
 static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
 static NSString *const MacSideAutomationGrantedKey = @"MacSideAutomationGranted";
 static NSString *const MacSideLocationGrantedKey = @"MacSideLocationGranted";
+// Rows tagged with this identifier switch to a vertical layout at narrow widths.
+static NSString *const MacSideWrappableRowIdentifier = @"MacSideWrappableRow";
 static NSArray<NSString *> *MacSideThemeOrder;
 static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
@@ -88,6 +90,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) NSTabView *tabs;
+@property (nonatomic) BOOL layoutIsNarrow;
+@property (nonatomic) BOOL clampingWindowFrame;
 
 @property (nonatomic, strong) NSTextField *headerStatus;
 @property (nonatomic, strong) NSTextField *portField;
@@ -1834,6 +1838,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     label.editable = NO;
     label.selectable = YES;
     label.lineBreakMode = NSLineBreakByWordWrapping;
+    // Keep long explanations wrapping inside the 500 px control center.
+    label.preferredMaxLayoutWidth = 380;
     label.font = [NSFont systemFontOfSize:size weight:bold ? NSFontWeightSemibold : NSFontWeightRegular];
     return label;
 }
@@ -1875,6 +1881,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     view.selectable = YES;
     view.font = [NSFont monospacedSystemFontOfSize:12 weight:NSFontWeightRegular];
     view.string = text ?: @"";
+    // Long command lines must wrap instead of forcing the window wider.
+    view.textContainer.widthTracksTextView = YES;
     return view;
 }
 
@@ -1882,8 +1890,39 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSScrollView *scroll = [[NSScrollView alloc] init];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.hasVerticalScroller = YES;
+    scroll.hasHorizontalScroller = NO;
+    scroll.horizontalScrollElasticity = NSScrollElasticityNone;
     scroll.borderType = NSBezelBorder;
     scroll.documentView = textView;
+    return scroll;
+}
+
+// Horizontal rows collapse into a vertical list when the window is narrow.
+- (void)markWrappableRow:(NSStackView *)stack {
+    stack.identifier = MacSideWrappableRowIdentifier;
+}
+
+// Wrapping labels must not impose their unwrapped width on the tab.
+- (void)constrainLabelsToContentWidth:(NSView *)view content:(NSView *)content {
+    for (NSView *child in view.subviews) {
+        if ([child isKindOfClass:[NSTextField class]]) {
+            [child.widthAnchor constraintLessThanOrEqualToAnchor:content.widthAnchor constant:-32].active = YES;
+        }
+        [self constrainLabelsToContentWidth:child content:content];
+    }
+}
+
+// Tab content scrolls instead of compressing labels when the window is short.
+- (NSScrollView *)scrollableTabView:(NSView *)content {
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+    [self constrainLabelsToContentWidth:content content:content];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 460, 360)];
+    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    scroll.hasVerticalScroller = YES;
+    scroll.drawsBackground = NO;
+    scroll.documentView = content;
+    [content.widthAnchor constraintEqualToAnchor:scroll.widthAnchor].active = YES;
+    [content.heightAnchor constraintGreaterThanOrEqualToAnchor:scroll.heightAnchor].active = YES;
     return scroll;
 }
 
@@ -2132,6 +2171,91 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [[NSUserDefaults standardUserDefaults] setObject:name forKey:MacSidePhoneThemeDefaultsKey];
 }
 
+// Walk every tab, including the ones that are not currently selected.
+- (void)applyWrappableOrientation:(BOOL)vertical inView:(NSView *)view {
+    for (NSView *child in view.subviews) {
+        if ([child isKindOfClass:[NSStackView class]] &&
+            [child.identifier isEqualToString:MacSideWrappableRowIdentifier]) {
+            NSStackView *stack = (NSStackView *)child;
+            stack.orientation = vertical ? NSUserInterfaceLayoutOrientationVertical
+                                         : NSUserInterfaceLayoutOrientationHorizontal;
+            stack.alignment = vertical ? NSLayoutAttributeLeading : NSLayoutAttributeCenterY;
+            stack.distribution = NSStackViewDistributionFill;
+            stack.spacing = 8;
+        }
+        [self applyWrappableOrientation:vertical inView:child];
+    }
+}
+
+- (void)updateResponsiveLayout {
+    if (!self.window || !self.tabs) {
+        return;
+    }
+    // Stack rows at every supported width; the content area is at most 460 px.
+    // Using maxSize avoids a circular dependency on the window's intrinsic width.
+    BOOL narrow = self.window.maxSize.width <= 500.0;
+    [self applyWrappableOrientation:narrow inView:self.window.contentView];
+    for (NSTabViewItem *item in self.tabs.tabViewItems) {
+        [self applyWrappableOrientation:narrow inView:item.view];
+    }
+    self.layoutIsNarrow = narrow;
+}
+
+// Resizing near a screen edge must not push the window off to the right where
+// it disappears from view.
+- (NSSize)windowWillResize:(NSWindow *)sender toSize:(NSSize)frameSize {
+    if (sender != self.window) {
+        return frameSize;
+    }
+    NSRect visible = (sender.screen ?: [NSScreen mainScreen]).visibleFrame;
+    NSRect frame = sender.frame;
+    NSSize size = frameSize;
+    size.width = MIN(size.width, NSMaxX(visible) - NSMinX(frame) - 8.0);
+    size.height = MIN(size.height, NSMaxY(visible) - NSMinY(frame) - 8.0);
+    size.width = MAX(size.width, sender.minSize.width);
+    size.height = MAX(size.height, sender.minSize.height);
+    return size;
+}
+
+- (void)keepWindowOnScreen {
+    if (self.clampingWindowFrame || !self.window) {
+        return;
+    }
+    NSRect frame = self.window.frame;
+    NSRect visible = (self.window.screen ?: [NSScreen mainScreen]).visibleFrame;
+    NSRect adjusted = frame;
+    if (NSMinX(adjusted) < NSMinX(visible) + 8.0) {
+        adjusted.origin.x = NSMinX(visible) + 8.0;
+    }
+    if (NSMaxX(adjusted) > NSMaxX(visible) - 8.0) {
+        adjusted.origin.x = NSMaxX(visible) - 8.0 - NSWidth(adjusted);
+    }
+    if (NSMinY(adjusted) < NSMinY(visible) + 8.0) {
+        adjusted.origin.y = NSMinY(visible) + 8.0;
+    }
+    if (NSMaxY(adjusted) > NSMaxY(visible) - 8.0) {
+        adjusted.origin.y = NSMaxY(visible) - 8.0 - NSHeight(adjusted);
+    }
+    if (!NSEqualRects(adjusted, frame)) {
+        self.clampingWindowFrame = YES;
+        [self.window setFrame:adjusted display:YES];
+        self.clampingWindowFrame = NO;
+    }
+}
+
+- (void)windowDidResize:(NSNotification *)notification {
+    if (notification.object == self.window) {
+        [self updateResponsiveLayout];
+        [self keepWindowOnScreen];
+    }
+}
+
+- (void)windowDidMove:(NSNotification *)notification {
+    if (notification.object == self.window) {
+        [self keepWindowOnScreen];
+    }
+}
+
 - (void)applyThemeToView:(NSView *)view palette:(NSDictionary *)palette {
     NSColor *control = [self themeColor:@"control" palette:palette];
     NSColor *text = [self themeColor:@"text" palette:palette];
@@ -2304,7 +2428,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     button.imageScaling = NSImageScaleProportionallyUpOrDown;
     button.bordered = NO;
     button.accessibilityLabel = [NSString stringWithFormat:@"%@ theme", label];
-    [button.widthAnchor constraintGreaterThanOrEqualToConstant:112].active = YES;
+    // Five cards must fit across a 500 px window without overlapping.
+    [button.widthAnchor constraintGreaterThanOrEqualToConstant:84].active = YES;
     [button resetCursorRects];
     return button;
 }
@@ -2354,13 +2479,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 #pragma mark - Window construction
 
 - (void)buildWindow {
-    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(80, 80, 500, 500)
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(80, 80, 500, 550)
                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                                      backing:NSBackingStoreBuffered
                                                        defer:NO];
     window.title = @"MacSide";
-    window.minSize = NSMakeSize(420, 360);
-    window.maxSize = NSMakeSize(500, 500);
+    // Width stays at 500 px; only the height grows by the requested 50 px.
+    window.minSize = NSMakeSize(500, 360);
+    window.maxSize = NSMakeSize(500, 550);
     window.acceptsMouseMovedEvents = YES;
     window.delegate = self;
     self.window = window;
@@ -2390,15 +2516,21 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     controls.alignment = NSLayoutAttributeCenterY;
     controls.spacing = 8;
 
+    // Keep the header stacked: its two horizontal groups need ~670 px, which
+    // is wider than the window's 500 px limit and forced text to overlap.
     NSStackView *top = [NSStackView stackViewWithViews:@[heading, controls]];
     top.translatesAutoresizingMaskIntoConstraints = NO;
-    top.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    top.alignment = NSLayoutAttributeCenterY;
+    top.orientation = NSUserInterfaceLayoutOrientationVertical;
+    top.alignment = NSLayoutAttributeLeading;
     top.distribution = NSStackViewDistributionFill;
+    top.spacing = 6;
     self.topBar = top;
 
     self.tabs = [[NSTabView alloc] init];
     self.tabs.translatesAutoresizingMaskIntoConstraints = NO;
+    // Tab labels must not force the window wider than 500 px.
+    [self.tabs setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                           forOrientation:NSLayoutConstraintOrientationHorizontal];
     [self addTab:@"Server" view:[self serverTabView]];
     [self addTab:@"Devices" view:[self devicesTabView]];
     [self addTab:@"Updates" view:[self updatesTabView]];
@@ -2432,6 +2564,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     ]];
 
     self.autoUpdateButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"] ? NSControlStateValueOn : NSControlStateValueOff;
+    [self updateResponsiveLayout];
+    [self keepWindowOnScreen];
 }
 
 - (void)addTab:(NSString *)title view:(NSView *)view {
@@ -2453,6 +2587,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     urlRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     urlRow.alignment = NSLayoutAttributeCenterY;
     urlRow.spacing = 8;
+    [self markWrappableRow:urlRow];
     [urlLabel.widthAnchor constraintEqualToConstant:72].active = YES;
 
     NSTextField *tokenLabel = [self label:@"Master token" size:12 bold:YES];
@@ -2463,6 +2598,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     tokenRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     tokenRow.alignment = NSLayoutAttributeCenterY;
     tokenRow.spacing = 8;
+    [self markWrappableRow:tokenRow];
     [tokenLabel.widthAnchor constraintEqualToConstant:72].active = YES;
 
     NSButton *rotate = [self redButton:@"Change QR & master token" action:@selector(requestTokenRotation)];
@@ -2499,7 +2635,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)devicesTabView {
@@ -2512,6 +2648,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSStackView *buttons = [NSStackView stackViewWithViews:@[refresh, self.approveDeviceButton, self.removeDeviceButton]];
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing = 8;
+    [self markWrappableRow:buttons];
 
     self.deviceTable = [[NSTableView alloc] init];
     self.deviceTable.translatesAutoresizingMaskIntoConstraints = NO;
@@ -2523,12 +2660,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     for (NSString *identifier in @[@"status", @"name", @"device", @"added"]) {
         NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:identifier];
         column.title = [identifier capitalizedString];
-        column.width = [identifier isEqualToString:@"name"] ? 240 : 140;
+        NSDictionary<NSString *, NSNumber *> *widths = @{
+            @"status": @80, @"name": @160, @"device": @110, @"added": @90
+        };
+        column.width = widths[identifier].unsignedIntegerValue;
         [self.deviceTable addTableColumn:column];
     }
     NSScrollView *tableScroll = [[NSScrollView alloc] init];
     tableScroll.translatesAutoresizingMaskIntoConstraints = NO;
     tableScroll.hasVerticalScroller = YES;
+    tableScroll.hasHorizontalScroller = YES;
     tableScroll.borderType = NSBezelBorder;
     tableScroll.documentView = self.deviceTable;
     [tableScroll.heightAnchor constraintGreaterThanOrEqualToConstant:280].active = YES;
@@ -2547,7 +2688,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)updatesTabView {
@@ -2568,6 +2709,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSStackView *buttons = [NSStackView stackViewWithViews:@[check, self.installUpdateButton, self.autoUpdateButton]];
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing = 12;
+    [self markWrappableRow:buttons];
 
     NSTextField *logLabel = [self label:@"Update log" size:12 bold:YES];
     self.updateLogView = [self textView:@"" editable:NO];
@@ -2585,7 +2727,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)helpersTabView {
@@ -2608,6 +2750,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSStackView *buttons = [NSStackView stackViewWithViews:@[check, install, copy]];
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing = 8;
+    [self markWrappableRow:buttons];
 
     NSTextField *logLabel = [self label:@"Helper output" size:12 bold:YES];
     self.brewLogView = [self textView:@"" editable:NO];
@@ -2625,7 +2768,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)permissionsTabView {
@@ -2673,7 +2816,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12],
         [self.permissionButtons.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)themesTabView {
@@ -2694,6 +2837,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     macRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     macRow.distribution = NSStackViewDistributionFillEqually;
     macRow.spacing = 6;
+    [self markWrappableRow:macRow];
 
     NSTextField *phoneTitle = [self label:@"Phone color for new phones" size:14 bold:YES];
     NSTextField *phoneNote = [self label:@"The highlighted card is the color for phones with no saved color. Phones that already picked one keep it." size:12 bold:NO];
@@ -2708,6 +2852,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     phoneRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     phoneRow.distribution = NSStackViewDistributionFillEqually;
     phoneRow.spacing = 6;
+    [self markWrappableRow:phoneRow];
 
     self.themeStatus = [self label:@"" size:12 bold:NO];
     self.themeStatus.textColor = [NSColor secondaryLabelColor];
@@ -2727,7 +2872,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [macRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
         [phoneRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)wifiTabView {
@@ -2748,6 +2893,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     buttons.translatesAutoresizingMaskIntoConstraints = NO;
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing = 8;
+    [self markWrappableRow:buttons];
 
     self.autoStartSafeWiFiButton = [self button:@"Auto-start the server on safe Wi-Fi" action:@selector(toggleAutoStartSafeWiFi:)];
     self.autoStartSafeWiFiButton.buttonType = NSButtonTypeSwitch;
@@ -2770,7 +2916,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [buttons.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)guideTabView {
