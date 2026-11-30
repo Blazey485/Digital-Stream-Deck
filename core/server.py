@@ -3011,18 +3011,20 @@ class MacSideServer(ThreadingHTTPServer):
                 "pinned": len(layout["pinned"]),
             }
 
-    def pair_request(self, secret, name):
-        """Add a pending request. Returns (status, created)."""
+    def pair_request(self, secret, name, auto_approve=False):
+        """Add a device request. QR-launched phones can be approved directly."""
         with self._devices_lock:
             status = self._device_status_unlocked(secret)
             if status != "unknown":
                 return status, False
-            self.devices["pending"][secret] = {
+            entry = {
                 "name": name,
                 "at": int(time.time()),
             }
+            bucket = "approved" if auto_approve else "pending"
+            self.devices[bucket][secret] = entry
             save_devices(self.devices)
-        return "pending", True
+        return bucket, True
 
     def pair_decide(self, secret, action, name=None):
         """Approve, deny, or revoke a device. Returns (ok, message)."""
@@ -3968,11 +3970,16 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         self.server.note_pair(ip)
-        status, created = self.server.pair_request(secret, name)
+        supplied = self._supplied_token()
+        # A phone opened from the Mac's QR has the master token. Treat that
+        # explicit QR/setup-link flow as approval; manual name-only pairing
+        # still waits in Pending.
+        via_qr = bool(supplied) and hmac.compare_digest(supplied, self.server.token)
+        status, created = self.server.pair_request(secret, name, auto_approve=via_qr)
         if created:
             self._log(
-                "*** Pairing request from %s (%s) at %s"
-                % (name, mask_secret(secret), ip)
+                "*** Pairing request from %s (%s) at %s%s"
+                % (name, mask_secret(secret), ip, " (QR auto-approved)" if via_qr else "")
             )
             if self.server.admin_url:
                 self._log("    Approve with the master token: %s" % self.server.admin_url)
