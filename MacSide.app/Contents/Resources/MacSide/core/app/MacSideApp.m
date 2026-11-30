@@ -400,7 +400,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.popover = [[NSPopover alloc] init];
     self.popover.contentViewController = controller;
     self.popover.behavior = NSPopoverBehaviorTransient;
-    self.popover.contentSize = NSMakeSize(320, 590);
+    self.popover.contentSize = NSMakeSize(320, 450);
 }
 
 - (void)togglePopover:(id)sender {
@@ -451,7 +451,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSView *view = [[NSView alloc] init];
     view.translatesAutoresizingMaskIntoConstraints = NO;
     [view.widthAnchor constraintEqualToConstant:320].active = YES;
-    [view.heightAnchor constraintEqualToConstant:590].active = YES;
+
     self.popoverRootView = view;
 
     NSTextField *title = [self label:@"MacSide" size:16 bold:YES];
@@ -1498,16 +1498,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     alert.informativeText = message;
     [alert addButtonWithTitle:ok];
     [alert addButtonWithTitle:@"Cancel"];
-    return [alert runModal] == NSAlertFirstButtonReturn;
+    return [self runModalAlert:alert] == NSAlertFirstButtonReturn;
 }
 
-- (void)showAlert:(NSString *)title message:(NSString *)message {
-    NSAlert *alert = [[NSAlert alloc] init];
-    alert.messageText = title;
-    alert.informativeText = message;
-    [alert addButtonWithTitle:@"OK"];
-
-    // The control center itself is kept above overlays; put modal errors above
+- (NSModalResponse)runModalAlert:(NSAlert *)alert {
+    // The control center itself is kept above overlays; put modal alerts above
     // it too, including when an app sheet is already open.
     NSWindow *alertWindow = alert.window;
     alertWindow.level = NSStatusWindowLevel + 6;
@@ -1515,7 +1510,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [NSApp activateIgnoringOtherApps:YES];
     [alertWindow makeKeyAndOrderFront:nil];
     [alertWindow orderFrontRegardless];
-    [alert runModal];
+    return [alert runModal];
+}
+
+- (void)showAlert:(NSString *)title message:(NSString *)message {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = title;
+    alert.informativeText = message;
+    [alert addButtonWithTitle:@"OK"];
+    [self runModalAlert:alert];
 }
 
 - (void)copyString:(NSString *)value {
