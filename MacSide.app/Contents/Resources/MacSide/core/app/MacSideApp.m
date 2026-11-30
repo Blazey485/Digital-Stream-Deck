@@ -1508,9 +1508,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     alertWindow.level = NSStatusWindowLevel + 6;
     alertWindow.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace;
     [NSApp activateIgnoringOtherApps:YES];
+    NSWindow *appWindow = self.window;
     [alertWindow makeKeyAndOrderFront:nil];
+    alertWindow.orderedIndex = 0;
     [alertWindow orderFrontRegardless];
-    return [alert runModal];
+    if (appWindow && appWindow != alertWindow) {
+        [appWindow orderBack:nil];
+    }
+    alertWindow.orderedIndex = 0;
+    [alertWindow orderFrontRegardless];
+    return [NSApp runModalForWindow:alertWindow];
 }
 
 - (void)showAlert:(NSString *)title message:(NSString *)message {
