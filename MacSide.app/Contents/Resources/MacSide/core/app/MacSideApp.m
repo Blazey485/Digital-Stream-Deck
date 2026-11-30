@@ -971,12 +971,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [task setStandardError:pipe];
 
     __weak typeof(self) weakSelf = self;
+    __block NSMutableString *taskOutput = [NSMutableString string];
     pipe.fileHandleForReading.readabilityHandler = ^(NSFileHandle *handle) {
         NSData *data = [handle availableData];
         if (!data.length) {
             return;
         }
         NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
+        @synchronized(taskOutput) {
+            [taskOutput appendString:text];
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             [weakSelf appendTextView:weakSelf.logView string:text];
         });
@@ -994,6 +998,19 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             [strongSelf appendTextView:strongSelf.logView string:@"\nMacSide server stopped.\n"];
             [strongSelf updateButtons];
             [strongSelf refreshConnectionInfo];
+
+            NSString *output = nil;
+            @synchronized(taskOutput) {
+                output = [taskOutput copy];
+            }
+            BOOL portInUse = [output rangeOfString:@"already in use" options:NSCaseInsensitiveSearch].location != NSNotFound;
+            if (portInUse) {
+                NSString *message = [NSString stringWithFormat:
+                    @"Port %@ is already in use. Stop the other server or use a different port.", port];
+                [strongSelf appendTextView:strongSelf.logView string:[@"\n" stringByAppendingString:message]];
+                [strongSelf updateServerStatus:message];
+                [strongSelf showAlert:@"Port in use" message:message];
+            }
         });
     }];
 
