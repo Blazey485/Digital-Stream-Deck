@@ -882,6 +882,42 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security"]];
 }
 
+- (void)resetAppToDefault {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"Reset MacSide to default?";
+    alert.informativeText = @"This removes all settings, paired devices, tokens, custom apps, scripts, scenes, clips, and resets every macOS permission for MacSide. The app will quit; reopen it to start fresh.";
+    [alert addButtonWithTitle:@"Reset everything"];
+    [alert addButtonWithTitle:@"Cancel"];
+    if ([self runModalAlert:alert] != NSAlertFirstButtonReturn) {
+        return;
+    }
+
+    [self stopServer];
+
+    // Reset all TCC permissions for this bundle.
+    [self runCommand:@"/usr/bin/tccutil" arguments:@[@"reset", @"All", @"local.macside.app"]];
+
+    // Remove app state (token, devices, layout, etc.).
+    NSFileManager *files = [NSFileManager defaultManager];
+    NSString *state = [self statePath];
+    [files removeItemAtPath:state error:nil];
+
+    // Remove user scripts, backups, and saved data.
+    NSString *macside = [NSHomeDirectory() stringByAppendingPathComponent:@".macside"];
+    [files removeItemAtPath:macside error:nil];
+
+    // Reset preferences.
+    [[NSUserDefaults standardUserDefaults] removePersistentDomainForName:@"local.macside.app"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+
+    NSAlert *done = [[NSAlert alloc] init];
+    done.messageText = @"Reset complete";
+    done.informativeText = @"MacSide has been reset to a fresh state. The app will now quit; reopen it to start over.";
+    [done addButtonWithTitle:@"Quit"];
+    [self runModalAlert:done];
+    [NSApp terminate:nil];
+}
+
 - (void)applyAppIcon {
     NSString *resource = [[NSBundle mainBundle] resourcePath] ?: @"";
     NSArray *candidates = @[
@@ -4294,7 +4330,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSScrollView *logScroll = [self scrollForTextView:self.permissionLogView];
     [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:150].active = YES;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, disclaimer, self.permissionButtons, logLabel, logScroll]];
+    NSButton *resetButton = [self redButton:@"Reset app to default" action:@selector(resetAppToDefault)];
+    NSTextField *resetNote = [self label:@"Removes all settings, devices, tokens, scripts, and resets every permission. The app quits; reopen it fresh." size:11 bold:NO];
+    resetNote.textColor = [NSColor systemOrangeColor];
+    NSStackView *resetRow = [NSStackView stackViewWithViews:@[resetButton, resetNote]];
+    resetRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    resetRow.alignment = NSLayoutAttributeCenterY;
+    resetRow.spacing = 8;
+    [self markWrappableRow:resetRow];
+
+    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, disclaimer, self.permissionButtons, logLabel, logScroll, resetRow]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
