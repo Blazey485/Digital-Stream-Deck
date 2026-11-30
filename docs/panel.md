@@ -124,12 +124,12 @@ can opt in to confirmation.
 **Shut down**, and **Read clipboard** require the master token (admin). Approved
 phones can still run ordinary buttons.
 
-Default pinned buttons on a fresh install: **Lock, Wi-Fi, Bluetooth, Sleep**.
+Default pinned buttons on a fresh install: **Lock, Wi-Fi, Sleep**.
 Favorite more from **i** or Arrange. Saved layouts keep your choices.
 
 ## Built-in actions
 
-The shipped `ACTIONS` list has **41 buttons**.
+The shipped `ACTIONS` list has **40 buttons**.
 
 Restart the server after editing `core/server.py`, then reload the page. The
 internal names are in `GET /actions`.
@@ -144,10 +144,10 @@ VSCodium, Spotify, Discord, Firefox, and Terminal.
 Terminal uses the first one it finds, in this order: Rex, kitty, Ghostty, iTerm,
 or Terminal. It does not start a new session.
 
-### System (22)
+### System (21)
 
 System Settings (menu), Refresh scripts (menu), Find my Mac, Send note (menu),
-Force note (menu), Lock, Wake, Unlock, Wi-Fi, Bluetooth, Dark/light,
+Force note (menu), Lock, Wake, Unlock, Wi-Fi, Dark/light,
 Brightness up, Brightness down, Battery (menu), LAN address (menu), Screenshot,
 Sleep, Empty trash (menu), Eject disks (menu), Quiet + lock (menu),
 Restart (menu), and Shut down (menu).
