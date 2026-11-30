@@ -629,12 +629,12 @@ ACTIONS = {
         "label": "Send files",
         "group": "Send to Mac",
         "subgroup": "Send files",
-        "icon": "\U0001f4ce",
+        "icon": "\U0001f4e4",
         "cmd": ["/bin/zsh", "-c", "echo 'Use the Send files button in the panel.'"],
         "timeout": 20,
         "confirm": False,
         "show_output": False,
-        "note": "Send files up to 10 MB to the Mac's Downloads folder. For larger files use AirDrop (Mac/iPhone) or LocalSend (Android/Windows/Linux).",
+        "note": "Files save to a folder named \"sent from phone\" in your Downloads (up to 10 MB each). For larger files use AirDrop (Mac/iPhone) or LocalSend (Android/Windows/Linux).",
         "done": "Files sent to the Mac.",
     },
 
@@ -4297,7 +4297,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
-        dest_dir = Path.home() / "Downloads" / "MacSide"
+        dest_dir = Path.home() / "Downloads" / "sent from phone"
         try:
             dest_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:

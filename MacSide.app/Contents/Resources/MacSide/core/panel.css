@@ -725,6 +725,30 @@
     overflow-wrap: anywhere;
   }
 
+  .action[data-action="send_file"] {
+    --accent: #4fd1c5;
+    background:
+      linear-gradient(160deg, rgba(79, 209, 197, .18), transparent 55%),
+      var(--surface-2);
+  }
+
+  .action[data-action="send_file"] .ico {
+    background: rgba(79, 209, 197, .18);
+  }
+
+  .action[data-action="clipboard_get"],
+  .action[data-action="clipboard_set"] {
+    --accent: #f6ad55;
+    background:
+      linear-gradient(160deg, rgba(246, 173, 85, .14), transparent 55%),
+      var(--surface-2);
+  }
+
+  .action[data-action="clipboard_get"] .ico,
+  .action[data-action="clipboard_set"] .ico {
+    background: rgba(246, 173, 85, .16);
+  }
+
   .action:active {
     transform: translateY(1px) scale(.975);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02), 0 4px 10px -8px #000;
