@@ -1,5 +1,8 @@
 name: Release
 
+# Published releases always sign/notarize. Local development can still build
+# an unsigned ZIP with: MACSIDE_ALLOW_UNSIGNED=1 /bin/zsh scripts/make-release.sh
+
 on:
   push:
     tags:
@@ -10,41 +13,71 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: write
-    env:
-      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build quick-download ZIP
-        run: /bin/zsh scripts/make-release.sh
+      - name: Build universal app
+        run: /bin/zsh scripts/build-app.sh
 
-      - name: Sign and notarize (when Apple credentials are configured)
-        if: env.MACOS_CERTIFICATE != '' && env.MACOS_CERTIFICATE_PASSWORD != '' && env.APPLE_ID != '' && env.APPLE_APP_PASSWORD != '' && env.APPLE_TEAM_ID != ''
+      # Secrets are scoped to the two steps that need them. A tagged release
+      # fails here if any Apple credential is missing; no unsigned ZIP is ever
+      # published. These env blocks are not inherited by later steps.
+      - name: Verify signing secrets (required for published releases)
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=0
+          [ -n "$MACOS_CERTIFICATE" ] || missing=1
+          [ -n "$MACOS_CERTIFICATE_PASSWORD" ] || missing=1
+          [ -n "$APPLE_ID" ] || missing=1
+          [ -n "$APPLE_APP_PASSWORD" ] || missing=1
+          [ -n "$APPLE_TEAM_ID" ] || missing=1
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Signing/notarization secrets are missing; refusing to publish an unsigned release." >&2
+            exit 1
+          fi
+
+      - name: Sign and notarize (required)
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: /bin/zsh scripts/sign-and-notarize.sh
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if [ ! -s MacSide.zip ] || [ ! -s SHA256SUMS ]; then
+            echo "::error::Signed release artifacts are missing; refusing to publish." >&2
+            exit 1
+          fi
           URL="https://github.com/Blazey485/MacSide/releases/download/$GITHUB_REF_NAME/MacSide.zip"
+          MANIFEST_URL="${URL%/*}/SHA256SUMS"
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
           One-line download (macOS):
 
           \`\`\`bash
-          curl -fL "$URL" -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+          curl -fsSL "$URL" -o MacSide.zip
+          unzip -q MacSide.zip
+          curl -fsSL "$MANIFEST_URL" -o SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+          cd MacSide && open MacSide.app
           \`\`\`
 
-          \`curl\` does not mark the download with macOS's quarantine flag, so this avoids the Gatekeeper "might be malware" warning. Browser downloads can still be quarantined; see the README for the one-time override.
+          \`curl\` uses TLS certificate verification by default, so this download is not marked with macOS's quarantine flag. Browser downloads can still be quarantined; see the README for the one-time override.
           EOF
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" MacSide.zip --clobber
+            gh release upload "$GITHUB_REF_NAME" MacSide.zip SHA256SUMS --clobber
             gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
-            gh release create "$GITHUB_REF_NAME" MacSide.zip \
+            gh release create "$GITHUB_REF_NAME" MacSide.zip SHA256SUMS \
               --title "$GITHUB_REF_NAME" \
               --notes-file "$RUNNER_TEMP/release-notes.md"
           fi

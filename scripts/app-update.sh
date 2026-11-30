@@ -7,6 +7,19 @@ APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_API="${MACSIDE_UPDATE_API:-https://api.github.com/repos/Blazey485/MacSide/releases/latest}"
 RELEASE_URL="${MACSIDE_RELEASE_URL:-https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip}"
 MODE="${1:-check}"
+TEAM_ID="${MACSIDE_TEAM_ID:-}"
+MANIFEST_URL="${MACSIDE_MANIFEST_URL:-}"
+HELPER="${0:h}/verify-release.sh"
+
+# Updates are only accepted over TLS. Never use -k or a plaintext URL.
+case "$REPO_API" in
+    https://*) ;;
+    *) print -r -- '{"ok":false,"message":"MACSIDE_UPDATE_API must use HTTPS."}'; exit 1 ;;
+esac
+case "$RELEASE_URL" in
+    https://*) ;;
+    *) print -r -- '{"ok":false,"message":"MACSIDE_RELEASE_URL must use HTTPS."}'; exit 1 ;;
+esac
 
 # In the installed app, APP_DIR is Contents/Resources/MacSide. When run from a
 # checkout, target that checkout's bundled app instead of the repo root.
@@ -57,6 +70,7 @@ CURRENT="$(version_from_plist "$VERSION_PLIST")"
 CURRENT_KEY="$(version_key "$CURRENT")"
 
 TMP="$(/usr/bin/mktemp -d /tmp/macside-app-update.XXXXXX)" || exit 1
+/bin/chmod 700 "$TMP" || exit 1
 trap '/bin/rm -rf "$TMP"' EXIT
 
 LATEST_JSON="$TMP/latest.json"
@@ -81,6 +95,30 @@ if [ -z "$LATEST" ]; then
     print -r -- '{"ok":false,"message":"GitHub did not return a version."}'
     exit 0
 fi
+
+# If a SHA256SUMS release asset exists, use it as the expected-hash manifest.
+# MACSIDE_MANIFEST_URL wins; the helper enforces HTTPS and verifies every hash.
+if [ -z "$MANIFEST_URL" ]; then
+    MANIFEST_URL="$("$PY" - "$LATEST_JSON" <<'PY'
+import json
+import sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        data = json.load(handle)
+    for asset in data.get("assets") or []:
+        if asset.get("name") == "SHA256SUMS":
+            url = asset.get("browser_download_url") or ""
+            if isinstance(url, str) and url.startswith("https://"):
+                print(url)
+            break
+except Exception:
+    pass
+PY
+)"
+fi
+MANIFEST_REQUIRED=0
+[ -z "$MANIFEST_URL" ] || MANIFEST_REQUIRED=1
+
 LATEST_KEY="$(version_key "$LATEST")"
 if [ "$LATEST_KEY" -gt "$CURRENT_KEY" ]; then
     HAS_UPDATE=1
@@ -114,38 +152,76 @@ if [ "$HAS_UPDATE" -ne 1 ]; then
     exit 0
 fi
 
+if [ -z "$TEAM_ID" ]; then
+    print -r -- '{"ok":false,"message":"MACSIDE_TEAM_ID must be set to install verified updates."}'
+    exit 1
+fi
+[ -f "$HELPER" ] || {
+    print -r -- '{"ok":false,"message":"Update verification helper is missing."}'
+    exit 1
+}
+
 if ! /usr/bin/curl -fsSL --connect-timeout 5 --max-time 120 \
     "$RELEASE_URL?t=$(/bin/date +%s)" -o "$TMP/MacSide.zip" >/dev/null 2>&1; then
     print -r -- '{"ok":false,"message":"Could not download the update."}'
     exit 0
 fi
-if ! /usr/bin/unzip -q "$TMP/MacSide.zip" -d "$TMP/unpacked" >/dev/null 2>&1; then
-    print -r -- '{"ok":false,"message":"The downloaded update was not a valid ZIP."}'
-    exit 0
+
+# Verify before extraction or execution: SHA-256 manifest when provided, ZIP
+# entry safety, code signature, Team ID, and notarization assessment.
+if ! /bin/zsh "$HELPER" verify-release "$TMP/MacSide.zip" "$TMP/unpacked" "$MANIFEST_URL" "$MANIFEST_REQUIRED"; then
+    print -r -- '{"ok":false,"message":"Update refused: signature, Team ID, notarization, or SHA-256 manifest verification failed."}'
+    exit 1
 fi
 
 SRC="$TMP/unpacked/MacSide"
-if [ ! -d "$SRC" ]; then
-    SRC="$(/usr/bin/find "$TMP/unpacked" -maxdepth 3 -type d -name MacSide -print 2>/dev/null | /usr/bin/head -1)"
-fi
-if [ ! -f "$SRC/core/server.py" ] || [ ! -d "$SRC/scripts" ]; then
+[ -d "$SRC" ] || {
     print -r -- '{"ok":false,"message":"The update package is missing MacSide runtime files."}'
-    exit 0
-fi
+    exit 1
+}
 
-/bin/mkdir -p "$STATE_DIR/backups" "$STATE_DIR/update"
+BACKUP=""
+restore_runtime() {
+    [ -n "$BACKUP" ] && [ -d "$BACKUP" ] || return 0
+    /usr/bin/find "$RUNTIME_DIR" -mindepth 1 -maxdepth 1 ! -name MacSide.app \
+        -exec /bin/rm -rf {} + 2>/dev/null || true
+    for name in core scripts; do
+        if [ -d "$BACKUP/$name" ]; then
+            /usr/bin/ditto "$BACKUP/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 || true
+        fi
+    done
+    for name in README.md TLDR.md INSTALL.txt Brewfile LICENSE install-helpers.command start.command update.command; do
+        if [ -e "$BACKUP/$name" ]; then
+            /bin/cp -p "$BACKUP/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 || true
+        fi
+    done
+}
+fail_install() {
+    restore_runtime
+    print -r -- "{\"ok\":false,\"message\":\"$1\"}"
+    exit 1
+}
+
+/bin/mkdir -p "$STATE_DIR/backups" "$STATE_DIR/update" || exit 1
 BACKUP="$STATE_DIR/backups/runtime-before-$CURRENT-$(/bin/date +%Y%m%d%H%M%S)"
-/bin/rm -rf "$BACKUP"
-/usr/bin/ditto "$RUNTIME_DIR" "$BACKUP" >/dev/null 2>&1 || true
+/bin/rm -rf "$BACKUP" || exit 1
+/usr/bin/ditto "$RUNTIME_DIR" "$BACKUP" >/dev/null 2>&1 || exit 1
 
 # Replace runtime files first; the running native app keeps executing from its
 # own bundle until the next launch, so nothing is swapped underneath it.
-/usr/bin/find "$RUNTIME_DIR" -mindepth 1 -maxdepth 1 ! -name MacSide.app -exec /bin/rm -rf {} + 2>/dev/null || true
-/usr/bin/ditto "$SRC/core" "$RUNTIME_DIR/core" >/dev/null
-/usr/bin/ditto "$SRC/scripts" "$RUNTIME_DIR/scripts" >/dev/null
+if ! /usr/bin/find "$RUNTIME_DIR" -mindepth 1 -maxdepth 1 ! -name MacSide.app \
+    -exec /bin/rm -rf {} + 2>/dev/null; then
+    fail_install "Could not clear the old runtime files."
+fi
+/usr/bin/ditto "$SRC/core" "$RUNTIME_DIR/core" >/dev/null 2>&1 \
+    || fail_install "Could not install the updated core files."
+/usr/bin/ditto "$SRC/scripts" "$RUNTIME_DIR/scripts" >/dev/null 2>&1 \
+    || fail_install "Could not install the updated helper scripts."
 for name in README.md TLDR.md INSTALL.txt Brewfile LICENSE install-helpers.command start.command update.command; do
     if [ -e "$SRC/$name" ]; then
-        /bin/cp -p "$SRC/$name" "$RUNTIME_DIR/$name"
+        if [ -L "$RUNTIME_DIR/$name" ]; then fail_install "Refusing to write through a symlink."; fi
+        /bin/cp -p "$SRC/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 \
+            || fail_install "Could not install $name."
     fi
 done
 /bin/chmod +x "$RUNTIME_DIR/Brewfile" "$RUNTIME_DIR"/*.command "$RUNTIME_DIR"/scripts/*.sh 2>/dev/null || true
@@ -154,18 +230,37 @@ done
 # the app shell itself updates as well as the bundled runtime.
 if [ -d "$SRC/MacSide.app" ]; then
     STAGED="$STATE_DIR/update/MacSide-new.app"
-    /bin/rm -rf "$STAGED"
-    /usr/bin/ditto "$SRC/MacSide.app" "$STAGED" >/dev/null 2>&1 || true
-    "$PY" - "$STAGED" "$LATEST" > "$STATE_DIR/update/app-update.json" <<'PY'
+    /bin/rm -rf "$STAGED" || fail_install "Could not clear the staged app bundle."
+    /usr/bin/ditto "$SRC/MacSide.app" "$STAGED" >/dev/null 2>&1 \
+        || fail_install "Could not stage the updated app bundle."
+    if ! /bin/zsh "$HELPER" verify-app "$STAGED" "$TEAM_ID"; then
+        /bin/rm -rf "$STAGED" || true
+        fail_install "Staged app bundle failed signature verification."
+    fi
+    if ! "$PY" - "$STAGED" "$LATEST" "$TEAM_ID" > "$STATE_DIR/update/app-update.json" <<'PY'
 import json
 import sys
-print(json.dumps({"bundle": sys.argv[1], "version": sys.argv[2], "needs_restart": True}))
+print(json.dumps({
+    "bundle": sys.argv[1],
+    "version": sys.argv[2],
+    "needs_restart": True,
+    "team_id": sys.argv[3],
+    "verified": True,
+}))
 PY
+    then
+        fail_install "Could not record the staged app update."
+    fi
+    printf '%s\n' "$TEAM_ID" > "$STATE_DIR/update/expected-team-id" \
+        || fail_install "Could not record the expected Team ID."
 fi
 
-"$PY" - "$LATEST" > "$STATE_DIR/update/installed.json" <<'PY'
+if ! "$PY" - "$LATEST" > "$STATE_DIR/update/installed.json" <<'PY'
 import json
 import sys
 print(json.dumps({"ok": True, "available": True, "version": sys.argv[1], "needs_restart": True}))
 PY
-/bin/cat "$STATE_DIR/update/installed.json"
+then
+    fail_install "Could not record the installed version."
+fi
+/bin/cat "$STATE_DIR/update/installed.json" || exit 1

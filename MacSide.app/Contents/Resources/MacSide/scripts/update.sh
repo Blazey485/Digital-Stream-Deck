@@ -4,44 +4,100 @@
 set -u
 
 RELEASE_URL="${MACSIDE_RELEASE_URL:-https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip}"
+TEAM_ID="${MACSIDE_TEAM_ID:-}"
+MANIFEST_URL="${MACSIDE_MANIFEST_URL:-}"
+
+case "$RELEASE_URL" in
+    https://*) ;;
+    *) echo "MACSIDE_RELEASE_URL must use HTTPS." >&2; exit 1 ;;
+esac
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$APP_DIR" || exit 0
 
 # --apply SOURCE DEST [ETAG] is run from a freshly unpacked release, so this
-# script can replace itself without being edited while it is executing.
+# script can replace itself without being edited while it is executing. The
+# caller only sets MACSIDE_UPDATE_VERIFIED after signature/manifest checks.
 if [ "${1:-}" = "--apply" ]; then
     SRC="${2:-}"
     DST="${3:-}"
     ETAG="${4:-}"
     [ -d "$SRC" ] && [ -d "$DST" ] || exit 0
+    [ "${MACSIDE_UPDATE_VERIFIED:-}" = "1" ] || {
+        echo "MacSide update refused: no verified download marker." >&2
+        exit 1
+    }
+    [ -n "$TEAM_ID" ] || { echo "MACSIDE_TEAM_ID is required." >&2; exit 1; }
 
-    /bin/mkdir -p "$DST/core"
+    HELPER="${0:h}/verify-release.sh"
+    [ -f "$HELPER" ] || { echo "Update verification helper is missing." >&2; exit 1; }
+    /bin/zsh "$HELPER" verify-app "$SRC/MacSide.app" "$TEAM_ID" || exit 1
+    if [ -d "$SRC/MacSide.app" ]; then
+        for p in "$DST/core" "$DST/scripts" "$DST/MacSide.app"; do
+            if [ -L "$p" ]; then echo "Refusing to write through symlink: $p" >&2; exit 1; fi
+        done
+    fi
+
+    /bin/mkdir -p "$DST/core" || exit 1
     for name in server.py panel.html panel.css panel.js Logo.png manifest.webmanifest sw.js LICENSE; do
-        [ -f "$SRC/core/$name" ] && /bin/cp "$SRC/core/$name" "$DST/core/$name"
+        if [ -f "$SRC/core/$name" ]; then
+            if [ -L "$DST/core/$name" ]; then exit 1; fi
+            /bin/cp "$SRC/core/$name" "$DST/core/$name" || exit 1
+        fi
     done
     for name in README.md TLDR.md INSTALL.txt Brewfile install-helpers.command; do
-        [ -f "$SRC/$name" ] && /bin/cp -p "$SRC/$name" "$DST/$name"
+        if [ -f "$SRC/$name" ]; then
+            if [ -L "$DST/$name" ]; then exit 1; fi
+            /bin/cp -p "$SRC/$name" "$DST/$name" || exit 1
+        fi
     done
     # Older releases kept docs and the Brewfile in core/. Clean up on upgrade.
     /bin/rm -f "$DST/core/README.md" "$DST/core/TLDR.md" "$DST/core/INSTALL.txt" \
-        "$DST/core/Brewfile"
-    /bin/cp "$SRC/start.command" "$SRC/update.command" "$DST/"
+        "$DST/core/Brewfile" || exit 1
+    for name in start.command update.command; do
+        if [ -L "$DST/$name" ]; then exit 1; fi
+        /bin/cp "$SRC/$name" "$DST/$name" || exit 1
+    done
+
+    # Stage the signed app first and swap only after it verifies in place. A
+    # failed swap restores the previous bundle instead of leaving a half-apply.
     if [ -d "$SRC/MacSide.app" ]; then
-        # ditto preserves the code signature and notarization ticket.
-        /usr/bin/ditto "$SRC/MacSide.app" "$DST/MacSide.app"
+        STAGED="$DST/.MacSide-new.app"
+        OLD="$DST/.MacSide-old.app"
+        /bin/rm -rf "$STAGED" "$OLD" || exit 1
+        /usr/bin/ditto "$SRC/MacSide.app" "$STAGED" >/dev/null 2>&1 || exit 1
+        /bin/zsh "$HELPER" verify-app "$STAGED" "$TEAM_ID" || {
+            /bin/rm -rf "$STAGED" || true
+            exit 1
+        }
+        if [ -d "$DST/MacSide.app" ]; then
+            /bin/mv "$DST/MacSide.app" "$OLD" || {
+                /bin/rm -rf "$STAGED" || true
+                exit 1
+            }
+        fi
+        if ! /bin/mv "$STAGED" "$DST/MacSide.app"; then
+            if [ -d "$OLD" ]; then /bin/mv "$OLD" "$DST/MacSide.app" || true; fi
+            exit 1
+        fi
+        /bin/rm -rf "$OLD" || true
     fi
-    /bin/mkdir -p "$DST/scripts"
+
+    /bin/mkdir -p "$DST/scripts" || exit 1
     for file in "$SRC"/scripts/*(.N); do
-        /bin/cp "$file" "$DST/scripts/${file:t}"
+        if [ -L "$DST/scripts/${file:t}" ]; then exit 1; fi
+        /bin/cp "$file" "$DST/scripts/${file:t}" || exit 1
     done
     if [ -n "$ETAG" ]; then
-        /bin/mkdir -p "$DST/.state"
-        printf '%s\n' "$ETAG" > "$DST/.state/release-etag"
+        /bin/mkdir -p "$DST/.state" || exit 1
+        printf '%s\n' "$ETAG" > "$DST/.state/release-etag" || exit 1
     fi
     echo "MacSide updated from release ZIP."
     exit 0
 fi
+
+# A normal invocation must not inherit a marker from an earlier shell.
+unset MACSIDE_UPDATE_VERIFIED
 
 GIT_BIN=/usr/bin/git
 if [ ! -x "$GIT_BIN" ] || ! "$GIT_BIN" --version >/dev/null 2>&1; then
@@ -84,15 +140,30 @@ fi
 
 # No Git history: this came from a release ZIP. Check the asset's ETag first
 # so an unchanged release does not re-download on every launch.
-TMP="$(/usr/bin/mktemp -d /tmp/macside-update.XXXXXX 2>/dev/null || true)"
-[ -n "$TMP" ] || exit 0
+TMP="$(/usr/bin/mktemp -d /tmp/macside-update.XXXXXX)" || exit 1
+/bin/chmod 700 "$TMP" || exit 1
 trap '/bin/rm -rf "$TMP"' EXIT
+
+if [ -z "$TEAM_ID" ]; then
+    echo "MacSide update refused: set MACSIDE_TEAM_ID to the expected Developer Team ID." >&2
+    exit 1
+fi
+HELPER="${0:h}/verify-release.sh"
+if [ ! -f "$HELPER" ]; then
+    echo "MacSide update refused: verification helper is missing." >&2
+    exit 1
+fi
+MANIFEST_REQUIRED=0
+[ -z "$MANIFEST_URL" ] || MANIFEST_REQUIRED=1
+[ -n "$MANIFEST_URL" ] || MANIFEST_URL="${RELEASE_URL%/*}/SHA256SUMS"
 
 ETAG="$(/usr/bin/curl -fsSLI --connect-timeout 5 --max-time 15 "$RELEASE_URL" 2>/dev/null \
     | /usr/bin/awk 'tolower($1) == "etag:" { gsub(/\r/, ""); print $2 }' \
     | /usr/bin/tail -1)"
 SAVED=""
-[ -f "$APP_DIR/.state/release-etag" ] && SAVED="$(/bin/cat "$APP_DIR/.state/release-etag")"
+if [ -f "$APP_DIR/.state/release-etag" ]; then
+    SAVED="$(/bin/cat "$APP_DIR/.state/release-etag")" || exit 1
+fi
 if [ -n "$ETAG" ] && [ "$ETAG" = "$SAVED" ]; then
     exit 0
 fi
@@ -103,11 +174,16 @@ if ! /usr/bin/curl -fsSL --connect-timeout 5 --max-time 60 \
     exit 0
 fi
 
-if ! /usr/bin/unzip -q "$TMP/MacSide.zip" -d "$TMP" >/dev/null 2>&1; then
-    echo "MacSide update skipped: bad download."
-    exit 0
+# Verify before unpacking or executing the downloaded script: manifest hashes,
+# ZIP entry safety, code signature, Team ID and notarization assessment.
+if ! /bin/zsh "$HELPER" verify-release "$TMP/MacSide.zip" "$TMP/unpacked" "$MANIFEST_URL" "$MANIFEST_REQUIRED"; then
+    echo "MacSide update refused: signature, Team ID, notarization, or SHA-256 manifest verification failed." >&2
+    exit 1
 fi
 
-SRC="$TMP/MacSide"
-[ -d "$SRC" ] || exit 0
+SRC="$TMP/unpacked/MacSide"
+[ -d "$SRC" ] || exit 1
+MACSIDE_UPDATE_VERIFIED=1
+MACSIDE_TEAM_ID="$TEAM_ID"
+export MACSIDE_UPDATE_VERIFIED MACSIDE_TEAM_ID
 exec /bin/zsh "$SRC/scripts/update.sh" --apply "$SRC" "$APP_DIR" "$ETAG"
