@@ -2827,7 +2827,6 @@ class MacSideServer(ThreadingHTTPServer):
         custom_apps,
         devices=None,
         allowed_ips=None,
-        admin_url="",
         layout=None,
         allow_terminal=False,
     ):
@@ -2843,7 +2842,6 @@ class MacSideServer(ThreadingHTTPServer):
         )
         self.actions, self.groups = self.build_actions(self.custom_apps)
         self.devices = devices or {"pending": {}, "approved": {}}
-        self.admin_url = admin_url
         self.allowed_ips = set(allowed_ips or ())
         self._fail_lock = threading.Lock()
         self._custom_lock = threading.Lock()
@@ -3032,7 +3030,7 @@ class MacSideServer(ThreadingHTTPServer):
 
             scenes = []
             for entry in clean["custom_scenes"]:
-                scene, problem = sanitize_custom_scene(entry, self.actions)
+                scene, _ = sanitize_custom_scene(entry, self.actions)
                 if scene:
                     scenes.append(scene)
             save_custom_scenes(scenes)
@@ -4856,7 +4854,6 @@ def main():
             custom_apps,
             devices=devices,
             allowed_ips=allowed_ips,
-            admin_url=display_url,
             layout=layout,
             allow_terminal=allow_terminal,
         )

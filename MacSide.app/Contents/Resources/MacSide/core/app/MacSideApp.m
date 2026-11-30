@@ -88,7 +88,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) NSTabView *tabs;
-@property (nonatomic) BOOL layoutIsNarrow;
 @property (nonatomic) BOOL clampingWindowFrame;
 @property (nonatomic) BOOL didInitialClamp;
 
@@ -172,7 +171,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSButton *forgetSafeNetworkButton;
 @property (nonatomic, strong) NSButton *popoverForgetSafeNetworkButton;
 @property (nonatomic, strong) NSButton *autoStartSafeWiFiButton;
-@property (nonatomic, strong) NSButton *popoverAutoStartSafeWiFiButton;
 @property (nonatomic, strong) NSTextField *safeWiFiStatus;
 @property (nonatomic, strong) NSTextField *popoverSafeWiFiStatus;
 @property (nonatomic, strong) NSStackView *popoverWiFiBox;
@@ -185,7 +183,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSPopover *popover;
-@property (nonatomic, strong) NSViewController *popoverController;
 @property (nonatomic, strong) NSView *popoverRootView;
 @property (nonatomic, strong) NSTextField *popoverStatus;
 @property (nonatomic, strong) NSTextField *popoverURLField;
@@ -893,7 +890,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     NSViewController *controller = [[NSViewController alloc] init];
     controller.view = [self popoverView];
-    self.popoverController = controller;
 
     self.popover = [[NSPopover alloc] init];
     self.popover.contentViewController = controller;
@@ -942,10 +938,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // Back to a menu bar agent once the optional window is gone.
     self.window.level = NSNormalWindowLevel;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-}
-
-- (void)quitApp {
-    [NSApp terminate:nil];
 }
 
 - (void)quitAndReopen {
@@ -1351,7 +1343,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         : @"Wi-Fi: none";
     NSControlStateValue state = [self autoStartOnSafeWiFi] ? NSControlStateValueOn : NSControlStateValueOff;
     self.autoStartSafeWiFiButton.state = state;
-    self.popoverAutoStartSafeWiFiButton.state = state;
 }
 
 - (void)toggleAutoStartSafeWiFi:(NSButton *)sender {
@@ -2550,14 +2541,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return [NSString stringWithFormat:@"'%@'", escaped];
 }
 
-- (NSString *)loginShellCommandPrefix {
-    NSString *path = [[[NSProcessInfo processInfo] environment] objectForKey:@"PATH"] ?: @"";
-    NSString *brewPaths = @"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin";
-    // Single-quote the inherited PATH: an untrusted PATH with spaces or shell
-    // metacharacters must not turn into extra commands.
-    return [NSString stringWithFormat:@"export PATH=%@;", [self shellQuote:[NSString stringWithFormat:@"%@:%@", brewPaths, path]]];
-}
-
 - (NSString *)helperCommandPrefix {
     // Keep the original fixed helper PATH; quoting it only removes any shell
     // parsing ambiguity without changing which binaries are found.
@@ -2975,10 +2958,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     });
 }
 
-- (void)showToast:(NSString *)message {
-    [self announceStatus:message];
-}
-
 - (BOOL)confirm:(NSString *)title message:(NSString *)message ok:(NSString *)ok {
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = title;
@@ -3225,7 +3204,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     for (NSTabViewItem *item in self.tabs.tabViewItems) {
         [self applyWrappableOrientation:narrow inView:item.view];
     }
-    self.layoutIsNarrow = narrow;
 }
 
 // Resizing near a screen edge must not push the window off to the right where
@@ -3958,7 +3936,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     NSTextField *logLabel = [self label:@"Permission output" size:12 bold:YES];
     self.permissionLogView = [self textView:@"Choose one permission at a time, or request all. Approve macOS prompts.\n" editable:NO];
-    self.permissionLogView.editable = NO;
     NSScrollView *logScroll = [self scrollForTextView:self.permissionLogView];
     [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:150].active = YES;
 

@@ -34,7 +34,7 @@
 		</data>
 		<key>Resources/MacSide/core/app/MacSideApp.m</key>
 		<data>
-		zCgP2u6F0gAOIbHnHiMYbgttFps=
+		t8tfmW1FFfG8VuoosRVr6GxvCZQ=
 		</data>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
 		<data>
@@ -54,11 +54,11 @@
 		</data>
 		<key>Resources/MacSide/core/panel.js</key>
 		<data>
-		170WSLXP+U9cPb62GiNIiAsQocE=
+		8bf6u48Iamjxjr06TPpyT7CJ6Vs=
 		</data>
 		<key>Resources/MacSide/core/server.py</key>
 		<data>
-		mrOKAzQcr5umW+tbEukfOFX4Iqs=
+		i/E7DRGKFdDYb0V6LaG1tObINJ8=
 		</data>
 		<key>Resources/MacSide/core/sw.js</key>
 		<data>
@@ -260,7 +260,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			RNRkjD4/DxXTOtSkvr2YlqOUtndMYGVQC6ruuM9l80s=
+			xqe+1iFdcKSHoZfLKElPiUJ5CRDgO3FhnUFgTqzndTE=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
@@ -295,14 +295,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			HL5WZkuyJH8GsVjjUHgO2eYPGvQDIvc6JH6oTZM0a0M=
+			KqdgZPCEKSKLZmkj7eZQj/LYHDJ6vOLJRudkXzA8RI4=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/server.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			AZKG/rrdtDXHvh9s6sFU4lgXfkAYo+x1tZZH4mJgmmw=
+			H8k8q5axokaDBRmvLqdAVmbuHcMtT4tUZD3L7DyHkzk=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/sw.js</key>

@@ -423,7 +423,7 @@
 		renderNav();
 	}
 
-	function openOutputPicker(action) {
+	function openOutputPicker() {
 		return new Promise(function (resolve) {
 			state.outputPickerResolve = resolve;
 			clear(els.outputPickerList);
@@ -4914,7 +4914,7 @@
 
 		var text = null;
 		if (action.name === "audio_output_select") {
-			text = await openOutputPicker(action);
+			text = await openOutputPicker();
 			if (text === null) {
 				return;
 			}
