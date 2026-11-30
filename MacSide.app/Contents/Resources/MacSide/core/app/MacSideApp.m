@@ -3038,14 +3038,19 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     // When the control center window is visible, attach the alert as a sheet so
     // it is guaranteed to sit on top of that window instead of behind it.
+    // Run a nested run loop (instead of blocking the main thread) so the sheet's
+    // completion handler can fire and the app does not freeze.
     if (self.window.isVisible && [NSApp modalWindow] == nil) {
         __block NSModalResponse response = NSAlertSecondButtonReturn;
-        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        __block BOOL done = NO;
         [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
             response = result;
-            dispatch_semaphore_signal(done);
+            done = YES;
         }];
-        dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+        while (!done) {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                     beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
         return response;
     }
     return [alert runModal];
