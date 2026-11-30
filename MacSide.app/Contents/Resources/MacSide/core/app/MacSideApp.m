@@ -14,6 +14,49 @@ static NSArray<NSString *> *MacSideThemeOrder;
 static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
+// Buttons and pickers show a pointing hand on hover so it is obvious they are
+// clickable, including the borderless theme cards.
+@interface MacSideButton : NSButton
+@end
+
+@implementation MacSideButton
+// Let the first click on an inactive window both activate it and press the
+// control instead of being swallowed as a focus-only click.
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    (void)event;
+    return YES;
+}
+
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    if (self.isEnabled) {
+        [self addCursorRect:self.bounds cursor:[NSCursor pointingHandCursor]];
+    }
+}
+
+- (void)setEnabled:(BOOL)enabled {
+    [super setEnabled:enabled];
+    [self resetCursorRects];
+}
+@end
+
+@interface MacSidePopUpButton : NSPopUpButton
+@end
+
+@implementation MacSidePopUpButton
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    (void)event;
+    return YES;
+}
+
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    if (self.isEnabled) {
+        [self addCursorRect:self.bounds cursor:[NSCursor pointingHandCursor]];
+    }
+}
+@end
+
 @interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
@@ -351,16 +394,30 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)openControlCenter {
     [self.popover close];
-    // Accessory apps cannot be activated, so a click can be swallowed just to
-    // focus the window. Make it a normal app while the control center is open.
+    // An accessory app's windows do not reliably become key, so the first click
+    // gets swallowed just to focus them. While the optional control center is
+    // open, act like a normal app so every click reaches the control.
+    //
+    // Utilities such as notification/island overlays can sit above normal
+    // windows and intercept both clicks and hover. Put the control center above
+    // them while it is open so every control stays reachable.
+    self.window.level = NSStatusWindowLevel + 5;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self.window makeKeyAndOrderFront:nil];
+    [self.window makeKeyWindow];
     [NSApp activateIgnoringOtherApps:YES];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [NSApp activateIgnoringOtherApps:YES];
+        [weakSelf.window makeKeyAndOrderFront:nil];
+    });
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
     (void)notification;
     // Back to a menu bar agent once the optional window is gone.
+    self.window.level = NSNormalWindowLevel;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 }
 
@@ -386,7 +443,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     NSTextField *wifiTitle = [self label:@"Safe Wi-Fi · auto-start" size:12 bold:YES];
     self.popoverSSIDLabel = [self label:@"Wi-Fi: none" size:11 bold:NO];
-    self.popoverSafeNetworksPopup = [[NSPopUpButton alloc] init];
+    self.popoverSafeNetworksPopup = [[MacSidePopUpButton alloc] init];
     self.popoverSafeNetworksPopup.translatesAutoresizingMaskIntoConstraints = NO;
     self.popoverSafeNetworksPopup.font = [NSFont systemFontOfSize:11];
     [self.popoverSafeNetworksPopup addItemsWithTitles:@[@"No networks marked safe"]];
@@ -1339,7 +1396,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (NSButton *)button:(NSString *)title action:(SEL)action {
-    NSButton *button = [[NSButton alloc] init];
+    NSButton *button = [[MacSideButton alloc] init];
     button.translatesAutoresizingMaskIntoConstraints = NO;
     button.title = title;
     button.bezelStyle = NSBezelStyleRounded;
@@ -1657,19 +1714,26 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (NSButton *)themeButtonForTheme:(NSString *)name action:(SEL)action {
-    NSButton *button = [self button:@"" action:action];
+    NSButton *button = [[MacSideButton alloc] init];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    button.bezelStyle = NSBezelStyleRounded;
+    button.target = self;
+    button.action = action;
+    button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
     button.tag = (NSInteger)[MacSideThemeOrder indexOfObject:name];
     NSString *label = MacSideThemes[name][@"label"] ?: name;
     button.title = label;
     button.toolTip = [NSString stringWithFormat:@"%@ — preview the colors on this card", label];
-    [button setButtonType:NSButtonTypeToggle];
-    button.state = NSControlStateValueOff;
+    // Momentary buttons always send their action on every click. Selection is
+    // shown by the preview frame and check badge, not by button state.
+    [button setButtonType:NSButtonTypeMomentaryPushIn];
     button.image = [self swatchImageForTheme:name selected:NO];
     button.imagePosition = NSImageAbove;
     button.imageScaling = NSImageScaleProportionallyUpOrDown;
     button.bordered = NO;
     button.accessibilityLabel = [NSString stringWithFormat:@"%@ theme", label];
     [button.widthAnchor constraintGreaterThanOrEqualToConstant:112].active = YES;
+    [button resetCursorRects];
     return button;
 }
 
@@ -1724,6 +1788,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                                                        defer:NO];
     window.title = @"MacSide";
     window.minSize = NSMakeSize(780, 580);
+    window.acceptsMouseMovedEvents = YES;
     window.delegate = self;
     self.window = window;
 
@@ -1792,7 +1857,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (NSView *)serverTabView {
     NSView *view = [[NSView alloc] init];
-    view.translatesAutoresizingMaskIntoConstraints = NO;
 
     self.serverStatus = [self label:@"Preparing token..." size:13 bold:NO];
     NSTextField *urlLabel = [self label:@"Setup URL" size:12 bold:YES];
@@ -1849,7 +1913,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (NSView *)devicesTabView {
     NSView *view = [[NSView alloc] init];
-    view.translatesAutoresizingMaskIntoConstraints = NO;
 
     NSTextField *intro = [self label:@"Devices with approved access can control this Mac. Pending requests wait here." size:13 bold:NO];
     self.approveDeviceButton = [self button:@"Approve device" action:@selector(approveSelectedDevice)];
@@ -1898,14 +1961,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (NSView *)updatesTabView {
     NSView *view = [[NSView alloc] init];
-    view.translatesAutoresizingMaskIntoConstraints = NO;
 
     self.currentVersionLabel = [self label:@"Installed version: ?" size:14 bold:YES];
     self.latestVersionLabel = [self label:@"Latest version: not checked" size:13 bold:NO];
     NSButton *check = [self button:@"Check for updates" action:@selector(checkForUpdates)];
     self.installUpdateButton = [self button:@"Install update" action:@selector(installUpdateButtonPressed)];
     self.installUpdateButton.enabled = NO;
-    self.autoUpdateButton = [[NSButton alloc] init];
+    self.autoUpdateButton = [[MacSideButton alloc] init];
     self.autoUpdateButton.translatesAutoresizingMaskIntoConstraints = NO;
     self.autoUpdateButton.title = @"Update automatically when MacSide opens";
     self.autoUpdateButton.buttonType = NSButtonTypeSwitch;
@@ -1937,7 +1999,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (NSView *)helpersTabView {
     NSView *view = [[NSView alloc] init];
-    view.translatesAutoresizingMaskIntoConstraints = NO;
 
     NSTextField *intro = [self label:@"Optional helpers add Bluetooth switching, audio output switching, and QR in the terminal." size:13 bold:NO];
     NSTextField *commandLabel = [self label:@"Install commands" size:12 bold:YES];
@@ -1977,7 +2038,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (NSView *)themesTabView {
     NSView *view = [[NSView alloc] init];
-    view.translatesAutoresizingMaskIntoConstraints = NO;
 
     NSTextField *intro = [self label:@"Pick a preset card for this Mac app and a starting card for phones that have not chosen a color yet." size:13 bold:NO];
 
@@ -2032,12 +2092,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (NSView *)wifiTabView {
     NSView *view = [[NSView alloc] init];
-    view.translatesAutoresizingMaskIntoConstraints = NO;
 
     NSTextField *intro = [self label:@"Mark the Wi-Fi networks you trust. When this Mac joins one, MacSide starts the server automatically." size:13 bold:NO];
     self.currentSSIDLabel = [self label:@"Current Wi-Fi: none" size:14 bold:YES];
 
-    self.safeNetworksPopup = [[NSPopUpButton alloc] init];
+    self.safeNetworksPopup = [[MacSidePopUpButton alloc] init];
     self.safeNetworksPopup.translatesAutoresizingMaskIntoConstraints = NO;
     [self.safeNetworksPopup addItemsWithTitles:@[@"No networks marked safe"]];
     [self.safeNetworksPopup.widthAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
