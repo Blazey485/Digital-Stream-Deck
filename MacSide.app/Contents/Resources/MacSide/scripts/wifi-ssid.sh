@@ -18,16 +18,22 @@ case "$OUTPUT" in
         ;;
 esac
 
-# `networksetup` can return success with no SSID (or "not associated") on
-# current macOS versions, especially before Location Services is granted.
-# Try the system profiler next instead of concluding Wi-Fi is off.
+# `networksetup` reports "not associated" and `system_profiler` stopped
+# printing `SSID:` lines on current macOS. The current SSID is the first
+# indented key under "Current Network Information:" (a line ending in `:`),
+# which macOS shows as `<redacted>` until Location Services is granted.
 if [ -z "$SSID" ]; then
     SSID="$(/usr/sbin/system_profiler SPAirPortDataType 2>/dev/null | /usr/bin/awk '
         /Current Network Information:/ { in_network=1; next }
-        in_network && /SSID: / {
-            sub(/^[[:space:]]*SSID: /, "")
-            print
-            exit
+        /Other Local Wi-Fi Networks:/ { in_network=0 }
+        in_network && /^[[:space:]]+[^[:space:]].*:[[:space:]]*$/ {
+            name=$0
+            sub(/^[[:space:]]*/, "", name)
+            sub(/:[[:space:]]*$/, "", name)
+            if (name != "<redacted>") {
+                print name
+                exit
+            }
         }
     ')"
 fi

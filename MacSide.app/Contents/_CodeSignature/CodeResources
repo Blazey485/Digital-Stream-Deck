@@ -18,7 +18,7 @@
 		</data>
 		<key>Resources/MacSide/README.md</key>
 		<data>
-		WW9rLplNX/kHReqAkqwavqcPTLo=
+		0u/UaLYabEmQgViYSosDYGijdmI=
 		</data>
 		<key>Resources/MacSide/TLDR.md</key>
 		<data>
@@ -34,7 +34,7 @@
 		</data>
 		<key>Resources/MacSide/core/app/MacSideApp.m</key>
 		<data>
-		t8tfmW1FFfG8VuoosRVr6GxvCZQ=
+		y+hB/WY5NsPAMqsXA96nKvcDdFs=
 		</data>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
 		<data>
@@ -86,7 +86,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/build-app.sh</key>
 		<data>
-		NzHytL03rbls19LYvY8Shwu5bWk=
+		ROB+CrSBQvB9L2svZ+DGglJx7MY=
 		</data>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
 		<data>
@@ -190,7 +190,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/wifi-ssid.sh</key>
 		<data>
-		lun8ayABYRiwxMJfwGlH5FtyOEs=
+		k7wyH+Qr/cp6wWuGWBKkYF3Yjng=
 		</data>
 		<key>Resources/MacSide/start.command</key>
 		<data>
@@ -232,7 +232,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			8V5ydH/6HAKuTZc+ZP1aKAI8hLay3lkOOlFJ+eyjPXw=
+			NPvBlBC50x7gx9I2uyfpsjKhOSfcSKwoZHLt6PQtE1A=
 			</data>
 		</dict>
 		<key>Resources/MacSide/TLDR.md</key>
@@ -260,7 +260,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			xqe+1iFdcKSHoZfLKElPiUJ5CRDgO3FhnUFgTqzndTE=
+			Si2JMqGLmlB3RvG5XFe/HQ1Mb76T5hMXAp88Nd4Mmz0=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
@@ -351,7 +351,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			RcPFLuF1FRlxww1JdLTEbMaIxQi1YaUDmv3oxCR1GRA=
+			8qTQSiJkYE/Gf8e9/YMQzSj3TKU+uNr1niCGJ8aRGyM=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
@@ -533,7 +533,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			+bZWGUQHpcgOOCIto2RQOasmZBCKME7zojk74QT/EhM=
+			dJYHQk5149rHwmE7yrmOv5/wZR5dHukuvOVDD2yrCPs=
 			</data>
 		</dict>
 		<key>Resources/MacSide/start.command</key>

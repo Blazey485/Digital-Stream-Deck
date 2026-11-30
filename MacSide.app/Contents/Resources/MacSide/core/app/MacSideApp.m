@@ -142,6 +142,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, copy) NSString *permissionWaitKind;
 @property (nonatomic) NSInteger permissionWaitCount;
 @property (nonatomic, strong) NSTimer *permissionStatusTimer;
+@property (nonatomic, strong) id locationManager;
 @property (nonatomic, strong) NSDictionary<NSString *, NSNumber *> *lastPermissionStates;
 @property (nonatomic, strong) NSNumber *cachedBluetoothGranted;
 @property (nonatomic) NSTimeInterval cachedBluetoothAt;
@@ -702,7 +703,17 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             [[NSUserDefaults standardUserDefaults] setBool:(status == 0) forKey:MacSideAutomationGrantedKey];
         }];
     } else if ([kind isEqualToString:@"location"]) {
-        // Opening Settings is the only way to grant it; never claim success.
+        // CoreWLAN needs real Location Services authorization to expose the
+        // current SSID. Ask for it first, then offer Settings as fallback.
+        Class managerClass = NSClassFromString(@"CLLocationManager");
+        if (managerClass) {
+            if (!self.locationManager) {
+                self.locationManager = [[managerClass alloc] init];
+            }
+            if ([self.locationManager respondsToSelector:@selector(requestWhenInUseAuthorization)]) {
+                [self.locationManager performSelector:@selector(requestWhenInUseAuthorization)];
+            }
+        }
         [self openLocationSettings];
         [self realLocationAuthorized];
     }
@@ -1259,6 +1270,31 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return [[self runtimePath] stringByAppendingPathComponent:@"scripts/wifi-ssid.sh"];
 }
 
+// Read the SSID in-process. `networksetup` reports "not associated" and
+// `system_profiler` omits the SSID on current macOS versions; CoreWLAN is the
+// reliable source when Location Services is granted to MacSide.app.
+- (NSString *)coreWLANSSID {
+    static BOOL coreWLANLoaded = NO;
+    if (!coreWLANLoaded) {
+        dlopen("/System/Library/Frameworks/CoreWLAN.framework/CoreWLAN", RTLD_LAZY);
+        coreWLANLoaded = YES;
+    }
+    Class clientClass = NSClassFromString(@"CWWiFiClient");
+    if (!clientClass || ![clientClass respondsToSelector:@selector(sharedWiFiClient)]) {
+        return nil;
+    }
+    id client = [clientClass performSelector:@selector(sharedWiFiClient)];
+    if (![client respondsToSelector:@selector(interface)]) {
+        return nil;
+    }
+    id interface = [client performSelector:@selector(interface)];
+    if (![interface respondsToSelector:@selector(ssid)]) {
+        return nil;
+    }
+    NSString *ssid = [self trim:[interface performSelector:@selector(ssid)]];
+    return ssid.length && ![ssid isEqualToString:@"<redacted>"] ? ssid : nil;
+}
+
 - (NSArray<NSString *> *)safeNetworks {
     NSArray *saved = [[NSUserDefaults standardUserDefaults] stringArrayForKey:MacSideSafeNetworksKey] ?: @[];
     NSMutableArray *clean = [NSMutableArray array];
@@ -1357,7 +1393,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)markCurrentNetworkSafe {
     if (!self.currentSSID.length) {
-        [self showAlert:@"No Wi-Fi network" message:@"Connect to a Wi-Fi network first, then mark it safe."];
+        NSString *tip = [self realLocationAuthorized]
+            ? @"Connect to a Wi-Fi network first, then mark it safe."
+            : @"MacSide cannot read the Wi-Fi network name. Enable Location Services for MacSide in System Settings → Privacy & Security → Location Services, then try again.";
+        [self showAlert:@"No Wi-Fi network" message:tip];
         return;
     }
     NSMutableArray *safe = [[self safeNetworks] mutableCopy];
@@ -1404,6 +1443,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)refreshWiFiState {
+    NSString *liveSSID = [self coreWLANSSID];
+    if (liveSSID.length) {
+        self.wifiLastError = nil;
+        [self handleWiFiSSID:liveSSID];
+        return;
+    }
     NSString *script = [self wifiScriptPath];
     if (self.wifiRefreshInFlight || ![[NSFileManager defaultManager] fileExistsAtPath:script]) {
         return;
@@ -1425,7 +1470,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         }
         strongSelf.wifiLastError = nil;
         NSString *firstLine = [[output componentsSeparatedByString:@"\n"] firstObject] ?: @"";
-        [strongSelf handleWiFiSSID:[strongSelf trim:firstLine]];
+        NSString *ssid = [strongSelf trim:firstLine];
+        if (!ssid.length && ![strongSelf realLocationAuthorized]) {
+            strongSelf.wifiLastError = @"Location Services is off for MacSide. Enable it in Privacy & Security → Location Services to read the Wi-Fi network name.";
+        }
+        [strongSelf handleWiFiSSID:ssid];
     }];
 }
 

@@ -56,6 +56,7 @@ resample_icon 1024 icon_512x512@2x
 /usr/bin/plutil -replace CFBundleIconFile -string MacSide.icns "$PLIST"
 /usr/bin/plutil -replace NSAppleEventsUsageDescription -string "MacSide controls System Events for Lock, Brightness, Sleep, and shortcuts." "$PLIST"
 /usr/bin/plutil -replace NSScreenCaptureUsageDescription -string "MacSide captures the screen only when you press the Screenshot button." "$PLIST"
+/usr/bin/plutil -replace NSLocationUsageDescription -string "MacSide needs Location Services to identify the current Wi-Fi network for safe-network auto-start." "$PLIST"
 
 # Copy only source/runtime files. State, git metadata, old archives, and the
 # app bundle itself never go inside the app.

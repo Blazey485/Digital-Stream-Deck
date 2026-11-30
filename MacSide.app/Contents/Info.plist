@@ -28,6 +28,8 @@
 	<string>MacSide controls System Events for Lock, Brightness, Sleep, and shortcuts.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>MacSide needs Location Services to identify the current Wi-Fi network for safe-network auto-start.</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>MacSide captures the screen only when you press the Screenshot button.</string>
 </dict>
