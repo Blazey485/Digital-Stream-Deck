@@ -361,16 +361,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)requestScreenRecordingPermission {
-    // Do not repeatedly trigger Screen Recording while already granted. macOS
-    // does not let an app grant itself permission; after a prompt or Settings
-    // visit, `refreshPermissionCheckmarks` verifies the result.
+    // If already granted, don't re-trigger macOS or open Settings repeatedly.
     if ([self permissionGrantedForKind:@"screenRecording"]) {
         [self refreshPermissionCheckmarks];
         return;
     }
-    NSString *script = @"set -u; shot=$(/usr/bin/mktemp /tmp/macside-perm.XXXXXX.png 2>/dev/null || true); if [ -n \"$shot\" ]; then /usr/sbin/screencapture -x -R0,0,1,1 \"$shot\" >/dev/null 2>&1 || true; /bin/rm -f \"$shot\"; fi; echo 'Screen Recording prompt requested. Approve it or enable MacSide in Privacy & Security.'";
+    // `request-permissions.sh` triggers Screen Recording and always returns;
+    // then verify. No separate `screencapture` + Settings double-trigger.
+    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/request-permissions.sh"];
     __weak typeof(self) weakSelf = self;
-    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", script] completion:^(NSString *output, NSInteger status) {
+    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
         (void)output; (void)status;
         __strong typeof(weakSelf) strongSelf = weakSelf;
         [strongSelf openScreenCaptureSettings];
@@ -1724,22 +1724,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (NSModalResponse)runModalAlert:(NSAlert *)alert {
-    // The control center itself is kept above overlays; put modal alerts above
-    // it too, including when an app sheet is already open.
+    // Let NSAlert run its own modal lifecycle so OK/Cancel reliably stop modal.
+    // Keep it above the control center; do not manually reorder/orderBack it.
     NSWindow *alertWindow = alert.window;
     alertWindow.level = NSStatusWindowLevel + 6;
     alertWindow.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace;
     [NSApp activateIgnoringOtherApps:YES];
-    NSWindow *appWindow = self.window;
     [alertWindow makeKeyAndOrderFront:nil];
-    alertWindow.orderedIndex = 0;
-    [alertWindow orderFrontRegardless];
-    if (appWindow && appWindow != alertWindow) {
-        [appWindow orderBack:nil];
-    }
-    alertWindow.orderedIndex = 0;
-    [alertWindow orderFrontRegardless];
-    return [NSApp runModalForWindow:alertWindow];
+    return [alert runModal];
 }
 
 - (void)showAlert:(NSString *)title message:(NSString *)message {
