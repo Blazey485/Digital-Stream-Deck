@@ -19,7 +19,7 @@ PLIST="$APP/Contents/Info.plist"
 TMP="$(/usr/bin/mktemp -d /tmp/macside-app.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
 
-/usr/bin/clang -O2 -fobjc-arc -framework Foundation -framework AppKit -framework QuartzCore \
+/usr/bin/clang -O2 -fobjc-arc -framework Foundation -framework AppKit -framework QuartzCore -framework ApplicationServices \
     -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
     "$SRC" -o "$TMP/MacSide"
 /bin/cp "$TMP/MacSide" "$OUT"

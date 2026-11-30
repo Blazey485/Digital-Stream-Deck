@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
+#import <ApplicationServices/ApplicationServices.h>
+#import <CoreGraphics/CGWindow.h>
 #import <unistd.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -109,6 +111,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextView *updateLogView;
 @property (nonatomic, strong) NSTextView *permissionLogView;
 @property (nonatomic, strong) NSStackView *permissionButtons;
+@property (nonatomic, strong) NSArray<NSString *> *permissionFlowSteps;
+@property (nonatomic) NSInteger permissionFlowIndex;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
 
@@ -342,113 +346,161 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)requestAllPermissions {
-    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/request-permissions.sh"];
-    if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
-        [self showAlert:@"Permissions" message:@"The permission helper is missing from the app bundle."];
-        return;
-    }
-    __weak typeof(self) weakSelf = self;
-    [self setPermissionLog:@"Requesting macOS permissions. Approve any system prompts; macOS will not ask again after you choose Don’t Allow.\n"];
-    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf) {
-            return;
-        }
-        [strongSelf appendPermissionLog:[NSString stringWithFormat:@"%@\n", output ?: @""]];
-        [strongSelf appendPermissionLog:[NSString stringWithFormat:@"Permission check finished (%ld).\n", (long)status]];
-        [strongSelf refreshPermissionCheckmarks];
-    }];
+    [self setPermissionLog:@"Permission setup starts now. Approve each macOS prompt, then press Continue to move to the next one.\n"];
+    self.permissionFlowSteps = @[@"screenRecording", @"accessibility", @"automation", @"bluetooth", @"location"];
+    self.permissionFlowIndex = 0;
+    [self showNextPermissionPrompt];
 }
 
 - (void)requestScreenRecordingPermission {
-    // If already granted, don't re-trigger macOS or open Settings repeatedly.
-    if ([self permissionGrantedForKind:@"screenRecording"]) {
-        [self refreshPermissionCheckmarks];
-        return;
-    }
-    // `request-permissions.sh` triggers Screen Recording and always returns;
-    // then verify. No separate `screencapture` + Settings double-trigger.
-    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/request-permissions.sh"];
-    __weak typeof(self) weakSelf = self;
-    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
-        (void)output; (void)status;
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        [strongSelf openScreenCaptureSettings];
-        [strongSelf refreshPermissionCheckmarks];
-    }];
-}
-
-- (BOOL)permissionGrantedForKind:(NSString *)kind {
-    if ([kind isEqualToString:@"screenRecording"]) {
-        NSString *path = [[NSTemporaryDirectory() stringByAppendingPathComponent:@"macside-permission-check.png"] stringByStandardizingPath];
-        [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
-        NSArray<NSString *> *arguments = @[@"/usr/sbin/screencapture", @"-x", @"-R0,0,1,1", path];
-        NSTask *task = [[NSTask alloc] init];
-        task.launchPath = arguments[0];
-        task.arguments = [arguments subarrayWithRange:NSMakeRange(1, arguments.count - 1)];
-        task.standardOutput = [NSPipe pipe];
-        task.standardError = [NSPipe pipe];
-        @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
-        BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:path];
-        NSData *data = exists ? [NSData dataWithContentsOfFile:path] : nil;
-        [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
-        return exists && data.length > 0 && task.terminationStatus == 0;
-    }
-    if ([kind isEqualToString:@"accessibility"]) {
-        // `osascript` UI elements check is not a pure non-prompting check;
-        // use it only for status refresh, never as a repeated request.
-        NSArray<NSString *> *arguments = @[@"/usr/bin/osascript", @"-e", @"tell application \"System Events\" to return UI elements enabled"];
-        NSTask *task = [[NSTask alloc] init];
-        task.launchPath = arguments[0];
-        task.arguments = [arguments subarrayWithRange:NSMakeRange(1, arguments.count - 1)];
-        NSPipe *pipe = [NSPipe pipe];
-        task.standardOutput = pipe;
-        task.standardError = [NSPipe pipe];
-        @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
-        NSString *output = [[NSString alloc] initWithData:[[pipe fileHandleForReading] readDataToEndOfFile] encoding:NSUTF8StringEncoding] ?: @"";
-        return task.terminationStatus == 0 && [output.lowercaseString rangeOfString:@"true"].location != NSNotFound;
-    }
-    return NO;
-}
-
-- (void)openScreenCaptureSettings {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]];
+    [self beginPermissionFlowForKind:@"screenRecording"];
 }
 
 - (void)requestAccessibilityPermission {
-    NSString *script = @"/usr/bin/osascript -e 'tell application \"System Events\" to return UI elements enabled' 2>/dev/null || true; echo 'Accessibility prompt requested. Approve it or enable MacSide in Privacy & Security.'";
-    __weak typeof(self) weakSelf = self;
-    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", script] completion:^(NSString *output, NSInteger status) {
-        (void)output; (void)status;
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        [strongSelf openPrivacySettings];
-        [strongSelf refreshPermissionCheckmarks];
-    }];
+    [self beginPermissionFlowForKind:@"accessibility"];
 }
 
 - (void)requestAutomationPermission {
-    NSString *script = @"/usr/bin/osascript -e 'tell application \"System Events\" to get name of first application process' >/dev/null 2>&1 || true; echo 'Automation prompt requested. Approve it or enable MacSide in Privacy & Security.'";
-    __weak typeof(self) weakSelf = self;
-    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", script] completion:^(NSString *output, NSInteger status) {
-        (void)output; (void)status;
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        [strongSelf openPrivacySettings];
-        [strongSelf refreshPermissionCheckmarks];
-    }];
+    [self beginPermissionFlowForKind:@"automation"];
 }
 
 - (void)requestBluetoothPermission {
-    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/request-permissions.sh"];
-    __weak typeof(self) weakSelf = self;
-    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
-        (void)output; (void)status;
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        [strongSelf openPrivacySettings];
-    }];
+    [self beginPermissionFlowForKind:@"bluetooth"];
 }
 
 - (void)openLocationSettings {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"]];
+}
+
+- (void)beginPermissionFlowForKind:(NSString *)kind {
+    self.permissionFlowSteps = @[kind];
+    self.permissionFlowIndex = 0;
+    [self showNextPermissionPrompt];
+}
+
+- (NSString *)permissionTitleForKind:(NSString *)kind {
+    if ([kind isEqualToString:@"screenRecording"]) return @"Screen Recording";
+    if ([kind isEqualToString:@"accessibility"]) return @"Accessibility";
+    if ([kind isEqualToString:@"automation"]) return @"Automation";
+    if ([kind isEqualToString:@"bluetooth"]) return @"Bluetooth";
+    if ([kind isEqualToString:@"location"]) return @"Location Services";
+    return @"Permission";
+}
+
+- (NSString *)permissionMessageForKind:(NSString *)kind {
+    if ([kind isEqualToString:@"screenRecording"])
+        return @"Lets the Screenshot button capture your screen. macOS will show its own prompt when you press Continue.";
+    if ([kind isEqualToString:@"accessibility"])
+        return @"Needed for Lock, Brightness, Sleep, and keyboard shortcuts. macOS will show its own Accessibility prompt when you press Continue.";
+    if ([kind isEqualToString:@"automation"])
+        return @"Needed to control System Events. Approve the automation prompt, or enable MacSide in Privacy & Security > Automation.";
+    if ([kind isEqualToString:@"bluetooth"])
+        return @"Needed by the Bluetooth toggle helper (blueutil). No macOS prompt appears; install blueutil via Homebrew if missing.";
+    if ([kind isEqualToString:@"location"])
+        return @"Needed for Wi-Fi name detection on newer macOS versions. Enable MacSide in Privacy & Security > Location Services.";
+    return @"Approve this permission for MacSide.";
+}
+
+- (NSString *)permissionSettingsURLForKind:(NSString *)kind {
+    if ([kind isEqualToString:@"screenRecording"])
+        return @"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+    if ([kind isEqualToString:@"accessibility"])
+        return @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+    if ([kind isEqualToString:@"automation"])
+        return @"x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
+    if ([kind isEqualToString:@"bluetooth"])
+        return @"x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth";
+    if ([kind isEqualToString:@"location"])
+        return @"x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices";
+    return @"x-apple.systempreferences:com.apple.preference.security";
+}
+
+- (void)showNextPermissionPrompt {
+    if (!self.permissionFlowSteps.count || self.permissionFlowIndex >= (NSInteger)self.permissionFlowSteps.count) {
+        self.permissionFlowSteps = nil;
+        [self appendPermissionLog:@"Permission setup finished.\n"];
+        [self refreshPermissionCheckmarks];
+        return;
+    }
+
+    NSString *kind = self.permissionFlowSteps[(NSUInteger)self.permissionFlowIndex];
+    NSString *name = [self permissionTitleForKind:kind];
+    if ([self permissionGrantedForKind:kind]) {
+        [self appendPermissionLog:[NSString stringWithFormat:@"%@ already granted.\n", name]];
+        [self advancePermissionFlow];
+        return;
+    }
+
+    NSString *title = [NSString stringWithFormat:@"%@ (%ld of %ld)",
+        name, (long)(self.permissionFlowIndex + 1), (long)self.permissionFlowSteps.count];
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = title;
+    alert.informativeText = [self permissionMessageForKind:kind];
+    [alert addButtonWithTitle:@"Continue"];
+    [alert addButtonWithTitle:@"Skip"];
+    NSModalResponse response = [self runModalAlert:alert];
+    if (response == NSAlertFirstButtonReturn) {
+        [self appendPermissionLog:[NSString stringWithFormat:@"Requesting %@...\n", name]];
+        [self triggerPermissionForKind:kind];
+        [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:[self permissionSettingsURLForKind:kind]]];
+    } else {
+        [self appendPermissionLog:[NSString stringWithFormat:@"Skipped %@.\n", name]];
+    }
+    [self advancePermissionFlow];
+}
+
+- (void)advancePermissionFlow {
+    self.permissionFlowIndex += 1;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [weakSelf showNextPermissionPrompt];
+    });
+}
+
+- (void)triggerPermissionForKind:(NSString *)kind {
+    if ([kind isEqualToString:@"screenRecording"]) {
+        CGRequestScreenCaptureAccess();
+    } else if ([kind isEqualToString:@"accessibility"]) {
+        NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
+        AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+    } else if ([kind isEqualToString:@"automation"]) {
+        [self runCommandAsync:@"/usr/bin/osascript" arguments:@[@"-e", @"tell application \"System Events\" to get name of first application process"]
+                   completion:^(NSString *output, NSInteger status) { (void)output; (void)status; }];
+    }
+}
+
+- (BOOL)permissionGrantedForKind:(NSString *)kind {
+    if ([kind isEqualToString:@"screenRecording"]) {
+        return CGPreflightScreenCaptureAccess();
+    }
+    if ([kind isEqualToString:@"accessibility"]) {
+        return AXIsProcessTrustedWithOptions(NULL);
+    }
+    if ([kind isEqualToString:@"automation"]) {
+        NSTask *task = [[NSTask alloc] init];
+        task.launchPath = @"/usr/bin/osascript";
+        task.arguments = @[@"-e", @"tell application \"System Events\" to get name of first application process"];
+        task.standardOutput = [NSPipe pipe];
+        task.standardError = [NSPipe pipe];
+        @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
+        return task.terminationStatus == 0;
+    }
+    if ([kind isEqualToString:@"bluetooth"]) {
+        for (NSString *path in @[@"/opt/homebrew/bin/blueutil", @"/usr/local/bin/blueutil"]) {
+            if ([[NSFileManager defaultManager] isExecutableFileAtPath:path]) {
+                NSTask *task = [[NSTask alloc] init];
+                task.launchPath = path;
+                task.arguments = @[@"--power"];
+                task.standardOutput = [NSPipe pipe];
+                task.standardError = [NSPipe pipe];
+                @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
+                return task.terminationStatus == 0;
+            }
+        }
+        return NO;
+    }
+    return NO;
 }
 
 - (void)openPrivacySettings {
@@ -2043,12 +2095,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 #pragma mark - Window construction
 
 - (void)buildWindow {
-    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(80, 80, 940, 720)
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(80, 80, 500, 500)
                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                                      backing:NSBackingStoreBuffered
                                                        defer:NO];
     window.title = @"MacSide";
-    window.minSize = NSMakeSize(780, 580);
+    window.minSize = NSMakeSize(420, 360);
+    window.maxSize = NSMakeSize(500, 500);
     window.acceptsMouseMovedEvents = YES;
     window.delegate = self;
     self.window = window;
