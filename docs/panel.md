@@ -177,10 +177,11 @@ keys.
 
 Audio output needs `switchaudio-osx`. Exact volume runs 0–100 through a slider.
 
-### Send to Mac (3)
+### Send to Mac (4)
 
-Read clipboard, Send to clipboard (both under the menu), and Send files
-(upload files from the phone to the Mac's Downloads folder).
+Read clipboard, Send to clipboard (both under the menu), Send files
+(upload files from the phone to the Mac's `sent from phone` Downloads folder),
+and Receive from Mac (download a file/folder the Mac staged for the phone).
 
 Clipboard contents may include secrets, and **Send to clipboard** replaces what
 is there. Nothing is passed through a shell.
