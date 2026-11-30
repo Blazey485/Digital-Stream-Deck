@@ -11,11 +11,36 @@ if [ -z "$DEVICE" ]; then
 fi
 
 OUTPUT="$($NETWORKSETUP -getairportnetwork "$DEVICE" 2>/dev/null)"
+SSID=""
 case "$OUTPUT" in
     "Current Wi-Fi Network: "*)
-        printf '%s\n' "${OUTPUT#Current Wi-Fi Network: }"
-        ;;
-    *)
-        printf '\n'
+        SSID="${OUTPUT#Current Wi-Fi Network: }"
         ;;
 esac
+
+# `networksetup` can return success with no SSID (or "not associated") on
+# current macOS versions, especially before Location Services is granted.
+# Try the system profiler next instead of concluding Wi-Fi is off.
+if [ -z "$SSID" ]; then
+    SSID="$(/usr/sbin/system_profiler SPAirPortDataType 2>/dev/null | /usr/bin/awk '
+        /Current Network Information:/ { in_network=1; next }
+        in_network && /SSID: / {
+            sub(/^[[:space:]]*SSID: /, "")
+            print
+            exit
+        }
+    ')"
+fi
+
+AIRPORT=/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport
+if [ -z "$SSID" ] && [ -x "$AIRPORT" ]; then
+    SSID="$("$AIRPORT" -I 2>/dev/null | /usr/bin/awk -F': ' '/ SSID/ { print $2; exit }')"
+fi
+
+# Trim accidental leading/trailing whitespace from profiler output.
+SSID="${SSID#"${SSID%%[![:space:]]*}"}"
+SSID="${SSID%"${SSID##*[![:space:]]}"}"
+
+if [ -n "$SSID" ]; then
+    printf '%s\n' "$SSID"
+fi
