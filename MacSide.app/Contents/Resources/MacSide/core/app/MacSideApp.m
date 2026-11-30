@@ -445,7 +445,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)requestAllPermissions {
     [self setPermissionLog:@"Permission setup starts now. Approve each macOS prompt, then press Continue to move to the next one.\n"];
-    self.permissionFlowSteps = @[@"screenRecording", @"accessibility", @"automation", @"bluetooth", @"location"];
+    self.permissionFlowSteps = @[@"screenRecording", @"accessibility", @"automation", @"location"];
     self.permissionFlowIndex = 0;
     [self showNextPermissionPrompt];
 }
@@ -4271,7 +4271,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [buttons addObject:[self button:@"Screen Recording" action:@selector(requestScreenRecordingPermission)]];
     [buttons addObject:[self button:@"Accessibility" action:@selector(requestAccessibilityPermission)]];
     [buttons addObject:[self button:@"Automation" action:@selector(requestAutomationPermission)]];
-    [buttons addObject:[self button:@"Bluetooth" action:@selector(requestBluetoothPermission)]];
     [buttons addObject:[self button:@"Location Services" action:@selector(openLocationSettings)]];
     [buttons addObject:[self button:@"Open Privacy & Security" action:@selector(openPrivacySettings)]];
     // Only the five permission rows are checked; the three action buttons use
@@ -4279,7 +4278,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     for (NSUInteger i = 0; i < buttons.count; i++) {
         buttons[i].tag = -1;
     }
-    NSArray<NSString *> *permissionKinds = @[@"screenRecording", @"accessibility", @"automation", @"bluetooth", @"location"];
+    NSArray<NSString *> *permissionKinds = @[@"screenRecording", @"accessibility", @"automation", @"location"];
     for (NSUInteger i = 0; i < permissionKinds.count && i + 2 < buttons.count; i++) {
         buttons[i + 2].tag = (NSInteger)i;
     }
