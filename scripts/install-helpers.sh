@@ -18,7 +18,7 @@ if brew bundle check --file "$APP_DIR/Brewfile" >/dev/null 2>&1; then
 fi
 
 echo "MacSide: installing optional helpers from Brewfile..."
-if "$APP_DIR/Brewfile" >/dev/null 2>&1; then
+if brew bundle install --file "$APP_DIR/Brewfile" >/dev/null 2>&1; then
     echo "MacSide: optional helpers are ready."
 else
     echo "MacSide: optional helper install failed; continuing without them." >&2
