@@ -1783,6 +1783,69 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return value >= 1 && value <= 65535 && [port rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location != NSNotFound;
 }
 
+- (void)freePort:(NSString *)port {
+    if (!port.length) {
+        return;
+    }
+    // Find PIDs listening on the port (quietly, no log spam).
+    NSTask *task = [[NSTask alloc] init];
+    [task setLaunchPath:@"/usr/sbin/lsof"];
+    [task setArguments:@[@"-ti", [NSString stringWithFormat:@"tcp:%@", port]]];
+    NSPipe *pipe = [NSPipe pipe];
+    [task setStandardOutput:pipe];
+    [task setStandardError:pipe];
+    @try {
+        [task launch];
+        [task waitUntilExit];
+    } @catch (NSException *exception) {
+        return;
+    }
+    NSData *data = [[pipe fileHandleForReading] readDataToEndOfFile];
+    NSString *output = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
+    NSMutableArray *pids = [NSMutableArray array];
+    for (NSString *line in [output componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
+        NSString *pid = [self trim:line];
+        if (pid.length && [pid integerValue] > 0 && [pid integerValue] != getpid()) {
+            [pids addObject:pid];
+        }
+    }
+    if (!pids.count) {
+        return;
+    }
+    // Terminate them, then force-kill anything still alive.
+    for (NSString *pid in pids) {
+        NSTask *killTask = [[NSTask alloc] init];
+        [killTask setLaunchPath:@"/bin/kill"];
+        [killTask setArguments:@[pid]];
+        @try { [killTask launch]; [killTask waitUntilExit]; } @catch (NSException *e) {}
+    }
+    [NSThread sleepForTimeInterval:0.4];
+    NSTask *check = [[NSTask alloc] init];
+    [check setLaunchPath:@"/usr/sbin/lsof"];
+    [check setArguments:@[@"-ti", [NSString stringWithFormat:@"tcp:%@", port]]];
+    NSPipe *checkPipe = [NSPipe pipe];
+    [check setStandardOutput:checkPipe];
+    [check setStandardError:checkPipe];
+    @try {
+        [check launch];
+        [check waitUntilExit];
+    } @catch (NSException *e) {
+        return;
+    }
+    NSData *checkData = [[checkPipe fileHandleForReading] readDataToEndOfFile];
+    NSString *checkOutput = [[NSString alloc] initWithData:checkData encoding:NSUTF8StringEncoding] ?: @"";
+    for (NSString *line in [checkOutput componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
+        NSString *pid = [self trim:line];
+        if (pid.length && [pid integerValue] > 0 && [pid integerValue] != getpid()) {
+            NSTask *force = [[NSTask alloc] init];
+            [force setLaunchPath:@"/bin/kill"];
+            [force setArguments:@[@"-9", pid]];
+            @try { [force launch]; [force waitUntilExit]; } @catch (NSException *e) {}
+        }
+    }
+    [NSThread sleepForTimeInterval:0.2];
+}
+
 - (void)startServer {
     if (self.serverTask) {
         return;
@@ -1792,6 +1855,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self showAlert:@"Invalid port" message:@"Use a port number from 1 to 65535."];
         return;
     }
+    // If something else is already bound to this port (e.g. a crashed previous
+    // instance), free it before starting so the user does not get repeated
+    // "port in use" popups.
+    [self freePort:port];
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/app-server.sh"];
     if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
         [self showAlert:@"Missing bundled files" message:@"The MacSide runtime is missing from this app bundle."];
