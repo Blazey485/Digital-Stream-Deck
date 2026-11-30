@@ -558,7 +558,7 @@ Helpers in `scripts/`: `app-server.sh`, `app-swap.sh`, `app-update.sh`,
 `screenshot.sh`, `set-clipboard.sh`, `space.sh`, `toggle-bluetooth.sh`,
 `toggle-wifi.sh`, `unlock.sh`, `launch.sh`, `update.sh`,
 `request-permissions.sh`. No arbitrary script path from phone. The release ZIP
-includes these helpers; `build-app.sh`, `make-release.sh`, and
+includes these helpers; `build-app.sh`, `make-icon.py`, `make-release.sh`, and
 `sign-and-notarize.sh` are repo-only build tools.
 
 ## Project files
@@ -583,6 +583,7 @@ MacSide/
     ├── panel.html        # phone UI markup
     ├── panel.css         # phone UI styles
     ├── panel.js          # phone UI behavior
+    ├── Logo.png          # brand mark served to the phone panel; app icon source
     ├── app/              # MacSideApp.m source (build-time only)
     ├── launcher/         # legacy launcher source (build-time only)
     └── LICENSE

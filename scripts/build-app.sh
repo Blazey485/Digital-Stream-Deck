@@ -6,11 +6,14 @@ set -eu
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$APP_DIR/MacSide.app"
 SRC="$APP_DIR/core/app/MacSideApp.m"
+LOGO="$APP_DIR/core/Logo.png"
 OUT="$APP/Contents/MacOS/MacSide"
 RESOURCES="$APP/Contents/Resources/MacSide"
+ICON="$APP/Contents/Resources/MacSide.icns"
 PLIST="$APP/Contents/Info.plist"
 
 [ -f "$SRC" ] || { echo "Missing $SRC" >&2; exit 1; }
+[ -f "$LOGO" ] || { echo "Missing $LOGO" >&2; exit 1; }
 /bin/mkdir -p "${OUT:h}" "$RESOURCES"
 
 TMP="$(/usr/bin/mktemp -d /tmp/macside-app.XXXXXX)"
@@ -22,6 +25,26 @@ trap '/bin/rm -rf "$TMP"' EXIT
 /bin/cp "$TMP/MacSide" "$OUT"
 /bin/chmod 755 "$OUT"
 
+# Build the app icon from the same logo the phone panel uses. Pad it to a
+# transparent square first so the slightly non-square source is not stretched.
+/usr/bin/python3 "$APP_DIR/scripts/make-icon.py" "$LOGO" "$TMP/icon-base.png"
+ICONSET="$TMP/MacSide.iconset"
+/bin/mkdir -p "$ICONSET"
+resample_icon() {
+    /usr/bin/sips -z "$1" "$1" "$TMP/icon-base.png" --out "$ICONSET/$2.png" >/dev/null
+}
+resample_icon 16 icon_16x16
+resample_icon 32 icon_16x16@2x
+resample_icon 32 icon_32x32
+resample_icon 64 icon_32x32@2x
+resample_icon 128 icon_128x128
+resample_icon 256 icon_128x128@2x
+resample_icon 256 icon_256x256
+resample_icon 512 icon_256x256@2x
+resample_icon 512 icon_512x512
+resample_icon 1024 icon_512x512@2x
+/usr/bin/iconutil -c icns "$ICONSET" -o "$ICON"
+
 # Make this a normal visible app with a window, not the old menu-bar launcher.
 /usr/bin/plutil -replace LSUIElement -bool NO "$PLIST"
 /usr/bin/plutil -replace CFBundleIdentifier -string local.macside.app "$PLIST"
@@ -29,6 +52,7 @@ trap '/bin/rm -rf "$TMP"' EXIT
 /usr/bin/plutil -replace CFBundleVersion -string 1.1.0 "$PLIST"
 /usr/bin/plutil -replace LSMinimumSystemVersion -string 11.0 "$PLIST"
 /usr/bin/plutil -replace NSHighResolutionCapable -bool YES "$PLIST"
+/usr/bin/plutil -replace CFBundleIconFile -string MacSide.icns "$PLIST"
 
 # Copy only source/runtime files. State, git metadata, old archives, and the
 # app bundle itself never go inside the app.

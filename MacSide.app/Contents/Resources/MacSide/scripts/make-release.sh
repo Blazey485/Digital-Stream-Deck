@@ -15,7 +15,9 @@ SKIP_APP_BUILD="${MACSIDE_SKIP_APP_BUILD:-${MACSIDE_SKIP_LAUNCHER_BUILD:-0}}"
 if [ "$SKIP_APP_BUILD" != "1" ] \
     && { [ ! -x "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
          || [ "$APP_DIR/core/app/MacSideApp.m" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/scripts/build-app.sh" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ]; }; then
+         || [ "$APP_DIR/core/Logo.png" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
+         || [ "$APP_DIR/scripts/build-app.sh" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
+         || [ "$APP_DIR/scripts/make-icon.py" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ]; }; then
     /bin/zsh "$APP_DIR/scripts/build-app.sh"
 fi
 
