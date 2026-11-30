@@ -4686,6 +4686,51 @@
 		}
 	}
 
+	async function copyShotToPhone() {
+		try {
+			if (!state.shotUrl) {
+				await showShotOnPhone();
+			}
+			// Try the Clipboard API so the image is directly pasteable.
+			var response = await fetch("/screenshot/image", {
+				headers: await authHeaders(),
+				cache: "no-store"
+			});
+			if (!response.ok) {
+				throw new Error("Could not load the screenshot.");
+			}
+			var blob = await response.blob();
+			if (
+				window.navigator &&
+				navigator.clipboard &&
+				typeof navigator.clipboard.write === "function" &&
+				typeof ClipboardItem !== "undefined"
+			) {
+				try {
+					await navigator.clipboard.write([
+						new ClipboardItem({ [blob.type || "image/png"]: blob })
+					]);
+					els.shotMsg.textContent =
+						"Copied to phone clipboard. Paste anywhere.";
+					setStatus("ok", "Copied to phone clipboard.");
+					return;
+				} catch (clipErr) {
+					// Fall through to the manual save hint below.
+				}
+			}
+			// Clipboard API unavailable (e.g. plain HTTP) — show the image
+			// so it can be long-pressed to save/share.
+			els.shotPhoneView.hidden = false;
+			els.shotPhoneActions.hidden = false;
+			els.shotChoices.hidden = true;
+			els.shotMsg.textContent =
+				"Clipboard copy is not available here. Long-press the image to save or share it.";
+		} catch (err) {
+			els.shotMsg.textContent =
+				err.message || "Could not copy to phone.";
+		}
+	}
+
 	function bytesToBase64(bytes) {
 		var binary = "";
 		for (var i = 0; i < bytes.length; i += 8192) {
@@ -5508,7 +5553,7 @@
 			"Could not save to Downloads."
 		);
 	});
-	els.shotPhone.addEventListener("click", showShotOnPhone);
+	els.shotPhone.addEventListener("click", copyShotToPhone);
 	els.shotDelete.addEventListener("click", function () {
 		screenshotChoice(
 			"/screenshot/delete",
