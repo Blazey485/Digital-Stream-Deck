@@ -87,6 +87,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
+@property (nonatomic, strong) NSWindow *guideWindow;
 @property (nonatomic, strong) NSTabView *tabs;
 
 @property (nonatomic, strong) NSTextField *headerStatus;
@@ -1994,6 +1995,87 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self runModalAlert:alert];
 }
 
+#pragma mark - Guide
+
+- (NSAttributedString *)guideAttributedString {
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] init];
+    NSDictionary *titleStyle = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:20 weight:NSFontWeightBold],
+        NSForegroundColorAttributeName: [NSColor labelColor]
+    };
+    NSDictionary *headingStyle = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:14 weight:NSFontWeightSemibold],
+        NSForegroundColorAttributeName: [NSColor labelColor]
+    };
+    NSDictionary *bodyStyle = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:13],
+        NSForegroundColorAttributeName: [NSColor secondaryLabelColor]
+    };
+    [text appendAttributedString:[[NSAttributedString alloc] initWithString:@"MacSide quick guide\n\n" attributes:titleStyle]];
+
+    NSArray *sections = @[
+        @{@"h": @"1. Start the server",
+          @"b": @"Click the MacSide icon in the menu bar and open the control center. Set a port (default 47829) and press Start. The Server tab shows live status and output. If you only want it on trusted networks, use Auto-start on safe Wi-Fi instead."},
+        @{@"h": @"2. Pair your phone",
+          @"b": @"Join the same trusted Wi-Fi on both devices. Open the setup URL or scan the QR code in the Server tab with the phone camera. The QR link carries the master token, so the phone stores it automatically. Approve the new device in the Devices tab if it does not appear as approved already."},
+        @{@"h": @"3. Master token and QR",
+          @"b": @"The master token is hidden by default. Use Reveal to see it or Copy token to copy it. Change QR & master token generates a new token and QR code, restarts a running server, and requires every phone to scan the new QR code. Keep the token private."},
+        @{@"h": @"4. Permissions",
+          @"b": @"Use the Permissions tab to grant Screen Recording, Accessibility, Automation, Bluetooth, and Location one at a time. macOS prompts can appear behind the control center window — if you do not see a prompt, move the window aside and look behind it. Live checkmarks show what is granted."},
+        @{@"h": @"5. Optional helpers",
+          @"b": @"Helpers add Bluetooth switching, audio output switching, and QR in the terminal. In the Helpers tab, Check helpers verifies them and Install helpers installs from the bundled Brewfile. Homebrew is required; Copy brew command gives you the manual command."},
+        @{@"h": @"6. Safe Wi-Fi auto-start",
+          @"b": @"In the Wi-Fi tab, mark your trusted networks safe and enable Auto-start on safe Wi-Fi. The server starts when you join a safe network. A manual Stop is respected until the network changes."},
+        @{@"h": @"7. Themes and updates",
+          @"b": @"Themes changes this Mac app's colors and the default color for phones that have not picked one. Updates shows the current and latest version, with an optional automatic update setting."},
+        @{@"h": @"8. Stay safe",
+          @"b": @"Use MacSide only on a trusted LAN. Terminal commands require the master token and their text is never logged. Quit & reopen cleanly restarts the app if a change needs a fresh start."}
+    ];
+    for (NSDictionary *section in sections) {
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:[section[@"h"] stringByAppendingString:@"\n"] attributes:headingStyle]];
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:[section[@"b"] stringByAppendingString:@"\n\n"] attributes:bodyStyle]];
+    }
+    return text;
+}
+
+- (void)showGuide {
+    if (self.guideWindow) {
+        [self.guideWindow makeKeyAndOrderFront:nil];
+        [NSApp activateIgnoringOtherApps:YES];
+        return;
+    }
+
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(120, 120, 520, 600)
+                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
+                                                      backing:NSBackingStoreBuffered
+                                                        defer:NO];
+    window.title = @"MacSide guide";
+    window.minSize = NSMakeSize(420, 360);
+    // Keep ownership while closed so the Guide button can reopen it safely.
+    window.releasedWhenClosed = NO;
+    window.level = NSStatusWindowLevel + 7;
+
+    NSView *content = window.contentView;
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:content.bounds];
+    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    scroll.hasVerticalScroller = YES;
+    scroll.drawsBackground = YES;
+
+    NSTextView *text = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 520, 600)];
+    text.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    text.editable = NO;
+    text.selectable = YES;
+    text.font = [NSFont systemFontOfSize:13];
+    text.textContainerInset = NSMakeSize(12, 12);
+    [text.textStorage setAttributedString:[self guideAttributedString]];
+    scroll.documentView = text;
+    [content addSubview:scroll];
+
+    self.guideWindow = window;
+    [window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
 - (void)copyString:(NSString *)value {
     NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
     [pasteboard clearContents];
@@ -2348,10 +2430,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self addTab:@"Themes" view:[self themesTabView]];
     [self addTab:@"Wi-Fi" view:[self wifiTabView]];
 
+    NSButton *guide = [self button:@"Guide" action:@selector(showGuide)];
     NSButton *reopen = [self button:@"Quit & reopen" action:@selector(quitAndReopen)];
+    NSStackView *bottom = [NSStackView stackViewWithViews:@[guide, reopen]];
+    bottom.translatesAutoresizingMaskIntoConstraints = NO;
+    bottom.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    bottom.distribution = NSStackViewDistributionFillEqually;
+    bottom.spacing = 8;
     [content addSubview:top];
     [content addSubview:self.tabs];
-    [content addSubview:reopen];
+    [content addSubview:bottom];
     [NSLayoutConstraint activateConstraints:@[
         [top.topAnchor constraintEqualToAnchor:content.topAnchor constant:16],
         [top.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
@@ -2359,9 +2447,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self.tabs.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:14],
         [self.tabs.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
         [self.tabs.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-20],
-        [self.tabs.bottomAnchor constraintEqualToAnchor:reopen.topAnchor constant:-12],
-        [reopen.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
-        [reopen.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-14]
+        [self.tabs.bottomAnchor constraintEqualToAnchor:bottom.topAnchor constant:-12],
+        [bottom.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
+        [bottom.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-20],
+        [bottom.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-14]
     ]];
 
     self.autoUpdateButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -2565,6 +2654,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSView *view = [[NSView alloc] init];
 
     NSTextField *intro = [self label:@"Approve only what you want MacSide to use. macOS requires you to click Allow; apps cannot grant permissions to themselves." size:13 bold:NO];
+    NSTextField *disclaimer = [self label:@"Disclaimer: macOS permission popups can appear behind this window. If no prompt shows up, move the control center aside and look behind it before clicking again." size:12 bold:NO];
+    disclaimer.textColor = [NSColor systemOrangeColor];
     NSMutableArray<NSButton *> *buttons = [NSMutableArray array];
     [buttons addObject:[self button:@"Request all permissions" action:@selector(requestAllPermissions)]];
     [buttons addObject:[self button:@"Reset prompts & start over" action:@selector(resetPermissionPrompts)]];
@@ -2589,19 +2680,19 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.permissionLogView = [self textView:@"Choose one permission at a time, or request all. Approve macOS prompts.\n" editable:NO];
     self.permissionLogView.editable = NO;
     NSScrollView *logScroll = [self scrollForTextView:self.permissionLogView];
-    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
+    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:150].active = YES;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, self.permissionButtons, logLabel, logScroll]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, disclaimer, self.permissionButtons, logLabel, logScroll]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 12;
+    stack.spacing = 8;
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:12],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
-        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16],
+        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12],
         [self.permissionButtons.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor]
     ]];
     return view;
