@@ -127,8 +127,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextField *popoverSafeWiFiStatus;
 @property (nonatomic, strong) NSStackView *popoverWiFiBox;
 @property (nonatomic, copy) NSString *currentSSID;
+@property (nonatomic, copy) NSString *lastConnectionURL;
 @property (nonatomic, copy) NSString *manualStopSSID;
 @property (nonatomic, strong) NSTimer *wifiTimer;
+@property (nonatomic) BOOL wifiRefreshInFlight;
 
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSPopover *popover;
@@ -803,13 +805,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)refreshWiFiState {
     NSString *script = [self wifiScriptPath];
-    if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
+    if (self.wifiRefreshInFlight || ![[NSFileManager defaultManager] fileExistsAtPath:script]) {
         return;
     }
+    self.wifiRefreshInFlight = YES;
     __weak typeof(self) weakSelf = self;
     [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || status != 0) {
+        if (!strongSelf) {
+            return;
+        }
+        strongSelf.wifiRefreshInFlight = NO;
+        if (status != 0) {
             return;
         }
         NSString *firstLine = [[output componentsSeparatedByString:@"\n"] firstObject] ?: @"";
@@ -892,10 +899,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.currentHost = host;
     self.currentPort = port;
     NSString *url = [NSString stringWithFormat:@"http://%@:%@/#t=%@", host, port, token];
-    self.setupURLField.stringValue = url;
+    BOOL connectionChanged = ![url isEqualToString:self.lastConnectionURL];
+    if (connectionChanged) {
+        self.setupURLField.stringValue = url;
+        self.popoverURLField.stringValue = url;
+        self.qrView.image = [self qrImageForString:url];
+        self.lastConnectionURL = url;
+    }
     [self updateTokenDisplay];
-    self.qrView.image = [self qrImageForString:url];
-    self.popoverURLField.stringValue = url;
 
     NSString *running = self.serverTask ? @"Running" : @"Stopped";
     if ([host isEqualToString:@"127.0.0.1"]) {
