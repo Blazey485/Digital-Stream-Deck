@@ -79,7 +79,15 @@ BACKUP_FORMAT = "macside-backup-v1"
 BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
+UI_FILE = STATE_DIR / "ui.json"
 TERMINAL_FLAG = STATE_DIR / "allow_terminal"
+# Phone themes are set as defaults by the Mac app. A phone that already chose
+# a color keeps its own saved choice; these only apply to new phones.
+PHONE_THEMES = ("standard", "oled", "contrast", "ocean", "sunset", "forest")
+DEFAULT_PHONE_THEME = "standard"
+PANEL_THEME_MARKER = (
+    b'<meta name="macside-default-theme" content="standard" />'
+)
 DEFAULT_PINNED = ["lock", "wifi_toggle", "bluetooth_toggle", "sleep"]
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
@@ -1709,6 +1717,22 @@ def save_layout(data):
     os.replace(tmp, LAYOUT_FILE)
 
 
+def load_ui_prefs():
+    """Read Mac-app-owned UI defaults, ignoring bad or stale values."""
+    data = {}
+    if UI_FILE.exists():
+        try:
+            loaded = json.loads(UI_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except (OSError, ValueError):
+            pass
+    theme = data.get("phone_theme")
+    if not isinstance(theme, str) or theme not in PHONE_THEMES:
+        theme = DEFAULT_PHONE_THEME
+    return {"phone_theme": theme}
+
+
 def load_activity():
     """Return recent, sanitized activity entries. Never include input text."""
     if not ACTIVITY_FILE.exists():
@@ -3202,6 +3226,14 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 {"ok": False, "message": "panel.html is missing next to server.py."},
             )
             return
+        # The Mac app writes ui.json; serve its phone color as the starting
+        # theme. Phones with a saved color keep their own choice (panel.js).
+        theme = load_ui_prefs()["phone_theme"].encode("ascii")
+        body = body.replace(
+            PANEL_THEME_MARKER,
+            b'<meta name="macside-default-theme" content="' + theme + b'" />',
+            1,
+        )
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

@@ -45,8 +45,9 @@ resample_icon 512 icon_512x512
 resample_icon 1024 icon_512x512@2x
 /usr/bin/iconutil -c icns "$ICONSET" -o "$ICON"
 
-# Make this a normal visible app with a window, not the old menu-bar launcher.
-/usr/bin/plutil -replace LSUIElement -bool NO "$PLIST"
+# Menu bar agent: no Dock tile by default. The window opens on demand from the
+# menu bar popover.
+/usr/bin/plutil -replace LSUIElement -bool YES "$PLIST"
 /usr/bin/plutil -replace CFBundleIdentifier -string local.macside.app "$PLIST"
 /usr/bin/plutil -replace CFBundleShortVersionString -string 1.1.0 "$PLIST"
 /usr/bin/plutil -replace CFBundleVersion -string 1.1.0 "$PLIST"

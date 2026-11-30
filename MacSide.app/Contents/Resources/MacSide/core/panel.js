@@ -169,21 +169,33 @@
 		}
 	}
 
-	function currentTheme() {
+	// The Mac app can set a starting color for phones that have never picked
+	// one. It is served in panel.html so it is available before any API call.
+	function defaultTheme() {
 		try {
-			var saved =
-				localStorage.getItem(THEME_KEY) || "standard";
-			return THEMES.indexOf(saved) >= 0
-				? saved
-				: "standard";
+			var meta = document.querySelector(
+				'meta[name="macside-default-theme"]'
+			);
+			var name = meta && meta.getAttribute("content");
+			return THEMES.indexOf(name) >= 0 ? name : "standard";
 		} catch (err) {
 			return "standard";
 		}
 	}
 
-	function applyTheme(name) {
+	function currentTheme() {
+		try {
+			var saved = localStorage.getItem(THEME_KEY);
+			if (THEMES.indexOf(saved) >= 0) {
+				return saved;
+			}
+		} catch (err) {}
+		return defaultTheme();
+	}
+
+	function applyTheme(name, persist) {
 		var theme =
-			THEMES.indexOf(name) >= 0 ? name : "standard";
+			THEMES.indexOf(name) >= 0 ? name : defaultTheme();
 		state.theme = theme;
 		document.documentElement.setAttribute(
 			"data-theme",
@@ -202,9 +214,11 @@
 			"aria-label",
 			els.themeBtn.title
 		);
-		try {
-			localStorage.setItem(THEME_KEY, theme);
-		} catch (err) {}
+		if (persist !== false) {
+			try {
+				localStorage.setItem(THEME_KEY, theme);
+			} catch (err) {}
+		}
 	}
 
 	function closeThemePicker() {
@@ -940,7 +954,9 @@
 		state.showAll =
 			localStorage.getItem(SHOW_ALL_KEY) === "1";
 	} catch (err) {}
-	applyTheme(currentTheme());
+	// Do not save the Mac-side default here: only an explicit phone choice
+	// should create a saved theme, so later default changes still apply.
+	applyTheme(currentTheme(), false);
 
 	function saveToken(value) {
 		state.token = value;

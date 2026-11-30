@@ -6,6 +6,11 @@
 // inside this app bundle under Resources/MacSide. User state lives in
 // ~/Library/Application Support/MacSide/state so updates never erase it.
 
+static NSString *const MacSideMacThemeDefaultsKey = @"MacSideTheme";
+static NSString *const MacSidePhoneThemeDefaultsKey = @"MacSidePhoneTheme";
+static NSArray<NSString *> *MacSideThemeOrder;
+static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
+
 @interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
@@ -39,6 +44,22 @@
 @property (nonatomic, strong) NSTextView *brewCommandsView;
 @property (nonatomic, strong) NSTextView *brewLogView;
 
+@property (nonatomic, strong) NSStackView *topBar;
+@property (nonatomic, strong) NSArray<NSButton *> *macThemeButtons;
+@property (nonatomic, strong) NSArray<NSButton *> *phoneThemeButtons;
+@property (nonatomic, strong) NSTextField *themeStatus;
+
+@property (nonatomic, strong) NSStatusItem *statusItem;
+@property (nonatomic, strong) NSPopover *popover;
+@property (nonatomic, strong) NSViewController *popoverController;
+@property (nonatomic, strong) NSView *popoverRootView;
+@property (nonatomic, strong) NSTextField *popoverStatus;
+@property (nonatomic, strong) NSTextField *popoverURLField;
+@property (nonatomic, strong) NSImageView *popoverQRView;
+@property (nonatomic, strong) NSButton *popoverStartButton;
+@property (nonatomic, strong) NSButton *popoverStopButton;
+
+@property (nonatomic, strong) id eventMonitor;
 @property (nonatomic, strong) NSTask *serverTask;
 @property (nonatomic, strong) NSPipe *serverPipe;
 @property (nonatomic, assign) BOOL tokenVisible;
@@ -49,6 +70,53 @@
 @end
 
 @implementation MacSideAppDelegate
+
++ (void)initialize {
+    if (self != [MacSideAppDelegate class]) {
+        return;
+    }
+    MacSideThemeOrder = @[
+        @"standard", @"oled", @"contrast", @"ocean", @"sunset", @"forest"
+    ];
+    MacSideThemes = @{
+        @"standard": @{
+            @"label": @"Standard", @"dark": @YES,
+            @"bg": @"#111820", @"surface": @"#151d27", @"control": @"#1d2835",
+            @"accent": @"#6ee7b7", @"text": @"#e9f0f8", @"muted": @"#94a8bd",
+            @"line": @"#2a3b4f"
+        },
+        @"oled": @{
+            @"label": @"OLED", @"dark": @YES,
+            @"bg": @"#000000", @"surface": @"#050505", @"control": @"#141414",
+            @"accent": @"#66ffc2", @"text": @"#f2fff9", @"muted": @"#8aa398",
+            @"line": @"#26352f"
+        },
+        @"contrast": @{
+            @"label": @"Contrast", @"dark": @YES,
+            @"bg": @"#000000", @"surface": @"#050505", @"control": @"#1a1a00",
+            @"accent": @"#ffff4d", @"text": @"#ffffff", @"muted": @"#e6e6e6",
+            @"line": @"#777700"
+        },
+        @"ocean": @{
+            @"label": @"Ocean", @"dark": @YES,
+            @"bg": @"#07111c", @"surface": @"#0b1b2a", @"control": @"#12304a",
+            @"accent": @"#55c9ff", @"text": @"#e7f6ff", @"muted": @"#8fb7d4",
+            @"line": @"#1d3a55"
+        },
+        @"sunset": @{
+            @"label": @"Sunset", @"dark": @YES,
+            @"bg": @"#1a0d13", @"surface": @"#25121b", @"control": @"#43212f",
+            @"accent": @"#ffa46b", @"text": @"#fff0e8", @"muted": @"#d9a9b2",
+            @"line": @"#543040"
+        },
+        @"forest": @{
+            @"label": @"Forest", @"dark": @YES,
+            @"bg": @"#08150f", @"surface": @"#0d1f16", @"control": @"#163523",
+            @"accent": @"#8ee58f", @"text": @"#eaffea", @"muted": @"#9fcaab",
+            @"line": @"#244631"
+        }
+    };
+}
 
 - (void)applyPendingAppUpdate {
     NSString *marker = [[self statePath] stringByAppendingPathComponent:@"update/app-update.json"];
@@ -72,9 +140,12 @@
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     (void)notification;
     [self applyPendingAppUpdate];
+    [self buildMenu];
+    [self installQuitShortcut];
+    [self applyAppIcon];
     [self buildWindow];
-    [self.window makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
+    [self buildStatusBar];
+    [self applyMacTheme];
     [self refreshConnectionInfo];
     [self reloadDevices];
     [self updateVersionLabel];
@@ -85,14 +156,237 @@
     }
 }
 
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    (void)sender;
+    [self stopServer];
+    return NSTerminateNow;
+}
+
 - (void)applicationWillTerminate:(NSNotification *)notification {
     (void)notification;
     [self stopServer];
 }
 
+// MacSide is a menu bar app: closing the optional window must not quit it.
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
     (void)sender;
-    return YES;
+    return NO;
+}
+
+- (void)buildMenu {
+    NSMenu *mainMenu = [[NSMenu alloc] init];
+
+    NSMenuItem *appItem = [[NSMenuItem alloc] initWithTitle:@"MacSide" action:nil keyEquivalent:@""];
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"MacSide"];
+    NSMenuItem *about = [[NSMenuItem alloc] initWithTitle:@"About MacSide"
+                                                   action:@selector(orderFrontStandardAboutPanel:)
+                                            keyEquivalent:@""];
+    about.target = NSApp;
+    [appMenu addItem:about];
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *hide = [[NSMenuItem alloc] initWithTitle:@"Hide MacSide"
+                                                  action:@selector(hide:)
+                                           keyEquivalent:@"h"];
+    hide.target = NSApp;
+    [appMenu addItem:hide];
+    NSMenuItem *hideOthers = [[NSMenuItem alloc] initWithTitle:@"Hide Others"
+                                                        action:@selector(hideOtherApplications:)
+                                                 keyEquivalent:@"h"];
+    hideOthers.keyEquivalentModifierMask = NSEventModifierFlagOption | NSEventModifierFlagCommand;
+    hideOthers.target = NSApp;
+    [appMenu addItem:hideOthers];
+    NSMenuItem *showAll = [[NSMenuItem alloc] initWithTitle:@"Show All"
+                                                     action:@selector(unhideAllApplications:)
+                                              keyEquivalent:@""];
+    showAll.target = NSApp;
+    [appMenu addItem:showAll];
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *quit = [[NSMenuItem alloc] initWithTitle:@"Quit MacSide"
+                                                  action:@selector(terminate:)
+                                           keyEquivalent:@"q"];
+    quit.target = NSApp;
+    [appMenu addItem:quit];
+    appItem.submenu = appMenu;
+    [mainMenu addItem:appItem];
+
+    NSMenuItem *editItem = [[NSMenuItem alloc] initWithTitle:@"Edit" action:nil keyEquivalent:@""];
+    NSMenu *editMenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [editMenu addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+    [editMenu addItemWithTitle:@"Redo" action:@selector(redo:) keyEquivalent:@"Z"];
+    [editMenu addItem:[NSMenuItem separatorItem]];
+    [editMenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+    [editMenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    [editMenu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    editItem.submenu = editMenu;
+    [mainMenu addItem:editItem];
+
+    NSMenuItem *windowItem = [[NSMenuItem alloc] initWithTitle:@"Window" action:nil keyEquivalent:@""];
+    NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
+    [windowMenu addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [windowMenu addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
+    windowItem.submenu = windowMenu;
+    [mainMenu addItem:windowItem];
+
+    [NSApp setMainMenu:mainMenu];
+    [NSApp setWindowsMenu:windowMenu];
+}
+
+- (void)applyAppIcon {
+    NSString *resource = [[NSBundle mainBundle] resourcePath] ?: @"";
+    NSArray *candidates = @[
+        [resource stringByAppendingPathComponent:@"MacSide.icns"],
+        [resource stringByAppendingPathComponent:@"MacSide/core/Logo.png"]
+    ];
+    for (NSString *path in candidates) {
+        if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+            continue;
+        }
+        NSImage *image = [[NSImage alloc] initWithContentsOfFile:path];
+        if (image) {
+            [NSApp setApplicationIconImage:image];
+            return;
+        }
+    }
+}
+
+#pragma mark - Menu bar
+
+// LSUIElement apps do not always show a main menu, so keep ⌘Q working when the
+// optional window is focused as well as from the menu bar popover.
+- (void)installQuitShortcut {
+    self.eventMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+        handler:^NSEvent *(NSEvent *event) {
+            BOOL command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
+            NSString *key = [event charactersIgnoringModifiers];
+            if (command && [key isEqualToString:@"q"]) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [NSApp terminate:nil];
+                });
+                return nil;
+            }
+            return event;
+        }];
+}
+
+- (NSImage *)statusItemImage {
+    NSString *resource = [[NSBundle mainBundle] resourcePath] ?: @"";
+    NSArray *candidates = @[
+        [resource stringByAppendingPathComponent:@"MacSide.icns"],
+        [resource stringByAppendingPathComponent:@"MacSide/core/Logo.png"]
+    ];
+    for (NSString *path in candidates) {
+        if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+            continue;
+        }
+        NSImage *image = [[NSImage alloc] initWithContentsOfFile:path];
+        if (image) {
+            image.size = NSMakeSize(18, 18);
+            [image setTemplate:YES];
+            return image;
+        }
+    }
+    return [NSImage imageNamed:NSImageNameApplicationIcon];
+}
+
+- (void)buildStatusBar {
+    self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
+    NSStatusBarButton *button = self.statusItem.button;
+    button.image = [self statusItemImage];
+    button.toolTip = @"MacSide — click for controls";
+    [button setAccessibilityLabel:@"MacSide"];
+    [button setAccessibilityHelp:@"Show MacSide controls"];
+    button.target = self;
+    button.action = @selector(togglePopover:);
+
+    NSViewController *controller = [[NSViewController alloc] init];
+    controller.view = [self popoverView];
+    self.popoverController = controller;
+
+    self.popover = [[NSPopover alloc] init];
+    self.popover.contentViewController = controller;
+    self.popover.behavior = NSPopoverBehaviorTransient;
+    self.popover.contentSize = NSMakeSize(320, 430);
+}
+
+- (void)togglePopover:(id)sender {
+    (void)sender;
+    if (self.popover.isShown) {
+        [self.popover close];
+        return;
+    }
+    [self refreshConnectionInfo];
+    NSButton *button = self.statusItem.button;
+    [self.popover showRelativeToRect:button.bounds ofView:button preferredEdge:NSRectEdgeMinY];
+}
+
+- (void)openControlCenter {
+    [self.popover close];
+    [self.window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)quitApp {
+    [NSApp terminate:nil];
+}
+
+- (NSView *)popoverView {
+    NSView *view = [[NSView alloc] init];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
+    [view.widthAnchor constraintEqualToConstant:320].active = YES;
+    [view.heightAnchor constraintEqualToConstant:430].active = YES;
+    self.popoverRootView = view;
+
+    NSTextField *title = [self label:@"MacSide" size:16 bold:YES];
+    self.popoverStatus = [self label:@"Stopped" size:11 bold:NO];
+    self.popoverStartButton = [self button:@"Start" action:@selector(startServer)];
+    self.popoverStopButton = [self button:@"Stop" action:@selector(stopServer)];
+    NSStackView *serverRow = [NSStackView stackViewWithViews:@[self.popoverStartButton, self.popoverStopButton]];
+    serverRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    serverRow.distribution = NSStackViewDistributionFillEqually;
+    serverRow.spacing = 8;
+
+    self.popoverURLField = [self field:@""];
+    self.popoverURLField.font = [NSFont systemFontOfSize:10];
+    self.popoverURLField.cell.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    NSButton *copyURL = [self button:@"Copy URL" action:@selector(copySetupURL)];
+    NSButton *openURL = [self button:@"Open" action:@selector(openPanel)];
+    NSStackView *urlRow = [NSStackView stackViewWithViews:@[self.popoverURLField, copyURL, openURL]];
+    urlRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    urlRow.alignment = NSLayoutAttributeCenterY;
+    urlRow.spacing = 6;
+
+    self.popoverQRView = [[NSImageView alloc] init];
+    self.popoverQRView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.popoverQRView.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [self.popoverQRView.widthAnchor constraintEqualToConstant:120].active = YES;
+    [self.popoverQRView.heightAnchor constraintEqualToConstant:120].active = YES;
+    NSTextField *qrNote = [self label:@"Scan with the phone to pair." size:11 bold:NO];
+    qrNote.textColor = [NSColor secondaryLabelColor];
+    NSStackView *qrColumn = [NSStackView stackViewWithViews:@[self.popoverQRView, qrNote]];
+    qrColumn.orientation = NSUserInterfaceLayoutOrientationVertical;
+    qrColumn.alignment = NSLayoutAttributeCenterX;
+    qrColumn.spacing = 6;
+
+    NSButton *openWindow = [self button:@"Open control center" action:@selector(openControlCenter)];
+    NSButton *quit = [self button:@"Quit MacSide" action:@selector(quitApp)];
+    NSStackView *actions = [NSStackView stackViewWithViews:@[openWindow, quit]];
+    actions.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    actions.distribution = NSStackViewDistributionFillEqually;
+    actions.spacing = 8;
+
+    NSStackView *stack = [NSStackView stackViewWithViews:@[title, self.popoverStatus, serverRow, urlRow, qrColumn, actions]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.spacing = 12;
+    [view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:14],
+        [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:14],
+        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-14],
+        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-14]
+    ]];
+    return view;
 }
 
 #pragma mark - Paths and process helpers
@@ -288,6 +582,8 @@
     self.setupURLField.stringValue = url;
     [self updateTokenDisplay];
     self.qrView.image = [self qrImageForString:url];
+    self.popoverURLField.stringValue = url;
+    self.popoverQRView.image = self.qrView.image;
 
     NSString *running = self.serverTask ? @"Running" : @"Stopped";
     if ([host isEqualToString:@"127.0.0.1"]) {
@@ -421,8 +717,11 @@
 }
 
 - (void)updateButtons {
-    self.startButton.enabled = self.serverTask ? NO : YES;
-    self.stopButton.enabled = self.serverTask ? YES : NO;
+    BOOL running = self.serverTask != nil;
+    self.startButton.enabled = !running;
+    self.stopButton.enabled = running;
+    self.popoverStartButton.enabled = !running;
+    self.popoverStopButton.enabled = running;
 }
 
 #pragma mark - Devices
@@ -855,6 +1154,7 @@
 - (void)updateServerStatus:(NSString *)string {
     self.serverStatus.stringValue = string;
     self.headerStatus.stringValue = string;
+    self.popoverStatus.stringValue = string;
 }
 
 - (void)updateDeviceStatus:(NSString *)string {
@@ -904,6 +1204,209 @@
     }
 }
 
+#pragma mark - Themes
+
+- (NSColor *)colorWithHex:(NSString *)hex {
+    NSString *clean = [[hex stringByReplacingOccurrencesOfString:@"#" withString:@""] uppercaseString];
+    if (clean.length != 6) {
+        return [NSColor controlBackgroundColor];
+    }
+    unsigned value = 0;
+    [[NSScanner scannerWithString:clean] scanHexInt:&value];
+    return [NSColor colorWithCalibratedRed:((value >> 16) & 0xFF) / 255.0
+                                     green:((value >> 8) & 0xFF) / 255.0
+                                      blue:(value & 0xFF) / 255.0
+                                     alpha:1.0];
+}
+
+- (NSColor *)themeColor:(NSString *)key palette:(NSDictionary *)palette {
+    NSString *hex = palette[key];
+    return hex ? [self colorWithHex:hex] : [NSColor controlBackgroundColor];
+}
+
+- (CGColorRef)themeCGColor:(NSString *)key palette:(NSDictionary *)palette {
+    NSColor *color = [[self themeColor:key palette:palette] colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    return color ? color.CGColor : [NSColor controlBackgroundColor].CGColor;
+}
+
+- (NSString *)savedMacTheme {
+    NSString *name = [[NSUserDefaults standardUserDefaults] stringForKey:MacSideMacThemeDefaultsKey];
+    return [MacSideThemeOrder containsObject:name] ? name : @"standard";
+}
+
+- (NSString *)phoneThemeFromFile {
+    NSString *path = [[self statePath] stringByAppendingPathComponent:@"ui.json"];
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    NSDictionary *json = data
+        ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil]
+        : nil;
+    NSString *name = [json isKindOfClass:[NSDictionary class]] ? json[@"phone_theme"] : nil;
+    if (![MacSideThemeOrder containsObject:name]) {
+        name = [[NSUserDefaults standardUserDefaults] stringForKey:MacSidePhoneThemeDefaultsKey];
+    }
+    return [MacSideThemeOrder containsObject:name] ? name : @"standard";
+}
+
+- (void)savePhoneTheme:(NSString *)name {
+    if (![MacSideThemeOrder containsObject:name]) {
+        return;
+    }
+    NSString *path = [[self statePath] stringByAppendingPathComponent:@"ui.json"];
+    NSDictionary *json = @{@"phone_theme": name};
+    NSData *data = [NSJSONSerialization dataWithJSONObject:json
+                                                   options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys
+                                                     error:nil];
+    [data writeToFile:path atomically:YES];
+    [self chmodPath:path mode:0600];
+    [[NSUserDefaults standardUserDefaults] setObject:name forKey:MacSidePhoneThemeDefaultsKey];
+}
+
+- (void)applyThemeToView:(NSView *)view palette:(NSDictionary *)palette {
+    NSColor *control = [self themeColor:@"control" palette:palette];
+    NSColor *accent = [self themeColor:@"accent" palette:palette];
+    NSColor *text = [self themeColor:@"text" palette:palette];
+    NSColor *line = [self themeColor:@"line" palette:palette];
+
+    for (NSView *child in view.subviews) {
+        if ([child isKindOfClass:[NSButton class]]) {
+            NSButton *button = (NSButton *)child;
+            button.bezelColor = control;
+            button.contentTintColor = accent;
+        } else if ([child isKindOfClass:[NSTextField class]]) {
+            NSTextField *field = (NSTextField *)child;
+            field.textColor = text;
+            field.drawsBackground = field.editable;
+            if (field.editable) {
+                field.backgroundColor = control;
+            }
+        } else if ([child isKindOfClass:[NSTextView class]]) {
+            NSTextView *textView = (NSTextView *)child;
+            textView.drawsBackground = YES;
+            textView.backgroundColor = control;
+            textView.textColor = text;
+            textView.insertionPointColor = text;
+        } else if ([child isKindOfClass:[NSScrollView class]]) {
+            NSScrollView *scroll = (NSScrollView *)child;
+            scroll.drawsBackground = YES;
+            scroll.backgroundColor = control;
+            scroll.wantsLayer = YES;
+            scroll.layer.backgroundColor = [self themeCGColor:@"control" palette:palette];
+        } else if ([child isKindOfClass:[NSTableView class]]) {
+            NSTableView *table = (NSTableView *)child;
+            table.backgroundColor = control;
+            table.gridColor = line;
+        }
+        [self applyThemeToView:child palette:palette];
+    }
+}
+
+- (void)applyMacTheme {
+    NSString *name = [self savedMacTheme];
+    NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
+    BOOL dark = [palette[@"dark"] boolValue];
+    self.window.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    self.window.backgroundColor = [self themeColor:@"bg" palette:palette];
+
+    NSView *content = self.window.contentView;
+    content.wantsLayer = YES;
+    content.layer.backgroundColor = [self themeCGColor:@"bg" palette:palette];
+    self.tabs.wantsLayer = YES;
+    self.tabs.layer.backgroundColor = [self themeCGColor:@"bg" palette:palette];
+
+    for (NSTabViewItem *item in self.tabs.tabViewItems) {
+        NSView *root = item.view;
+        root.wantsLayer = YES;
+        root.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
+        [self applyThemeToView:root palette:palette];
+    }
+    if (self.topBar) {
+        [self applyThemeToView:self.topBar palette:palette];
+    }
+    if (self.popoverRootView) {
+        [self applyThemeToView:self.popoverRootView palette:palette];
+        self.popoverStatus.textColor = [self themeColor:@"muted" palette:palette];
+    }
+    self.headerStatus.textColor = [self themeColor:@"muted" palette:palette];
+    self.deviceStatus.textColor = [self themeColor:@"muted" palette:palette];
+    [self refreshThemeButtons];
+    [self updateThemeStatus];
+}
+
+- (NSImage *)swatchImageForTheme:(NSString *)name {
+    NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
+    NSColor *background = [self themeColor:@"bg" palette:palette];
+    NSColor *accent = [self themeColor:@"accent" palette:palette];
+    NSColor *line = [self themeColor:@"line" palette:palette];
+    NSSize size = NSMakeSize(30, 30);
+    return [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        NSBezierPath *outer = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:6 yRadius:6];
+        [background setFill];
+        [outer fill];
+        [line setStroke];
+        [outer stroke];
+        NSRect inner = NSInsetRect(rect, 4, 4);
+        NSBezierPath *blob = [NSBezierPath bezierPathWithRoundedRect:inner xRadius:4 yRadius:4];
+        [accent setFill];
+        [blob fill];
+        return YES;
+    }];
+}
+
+- (NSButton *)themeButtonForTheme:(NSString *)name action:(SEL)action {
+    NSButton *button = [self button:@"" action:action];
+    button.tag = (NSInteger)[MacSideThemeOrder indexOfObject:name];
+    button.title = MacSideThemes[name][@"label"] ?: name;
+    button.image = [self swatchImageForTheme:name];
+    button.imagePosition = NSImageAbove;
+    button.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [button.widthAnchor constraintGreaterThanOrEqualToConstant:92].active = YES;
+    return button;
+}
+
+- (void)chooseMacTheme:(NSButton *)sender {
+    NSString *name = (sender.tag >= 0 && sender.tag < (NSInteger)MacSideThemeOrder.count)
+        ? MacSideThemeOrder[(NSUInteger)sender.tag] : @"standard";
+    [[NSUserDefaults standardUserDefaults] setObject:name forKey:MacSideMacThemeDefaultsKey];
+    [self applyMacTheme];
+}
+
+- (void)choosePhoneTheme:(NSButton *)sender {
+    NSString *name = (sender.tag >= 0 && sender.tag < (NSInteger)MacSideThemeOrder.count)
+        ? MacSideThemeOrder[(NSUInteger)sender.tag] : @"standard";
+    [self savePhoneTheme:name];
+    [self refreshThemeButtons];
+    [self updateThemeStatus];
+}
+
+- (void)refreshThemeButtons {
+    NSString *mac = [self savedMacTheme];
+    NSString *phone = [self phoneThemeFromFile];
+    for (NSButton *button in self.macThemeButtons) {
+        NSString *name = MacSideThemeOrder[button.tag];
+        BOOL selected = [name isEqualToString:mac];
+        button.title = selected
+            ? [@"✓ " stringByAppendingString:MacSideThemes[name][@"label"]]
+            : MacSideThemes[name][@"label"];
+    }
+    for (NSButton *button in self.phoneThemeButtons) {
+        NSString *name = MacSideThemeOrder[button.tag];
+        BOOL selected = [name isEqualToString:phone];
+        button.title = selected
+            ? [@"✓ " stringByAppendingString:MacSideThemes[name][@"label"]]
+            : MacSideThemes[name][@"label"];
+    }
+}
+
+- (void)updateThemeStatus {
+    if (!self.themeStatus) {
+        return;
+    }
+    NSString *mac = MacSideThemes[[self savedMacTheme]][@"label"] ?: @"Standard";
+    NSString *phone = MacSideThemes[[self phoneThemeFromFile]][@"label"] ?: @"Standard";
+    self.themeStatus.stringValue = [NSString stringWithFormat:
+        @"Mac: %@ · New phones: %@. Phones that already picked a color keep theirs.", mac, phone];
+}
+
 #pragma mark - Window construction
 
 - (void)buildWindow {
@@ -945,6 +1448,7 @@
     top.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     top.alignment = NSLayoutAttributeCenterY;
     top.distribution = NSStackViewDistributionFill;
+    self.topBar = top;
 
     self.tabs = [[NSTabView alloc] init];
     self.tabs.translatesAutoresizingMaskIntoConstraints = NO;
@@ -952,6 +1456,7 @@
     [self addTab:@"Devices" view:[self devicesTabView]];
     [self addTab:@"Updates" view:[self updatesTabView]];
     [self addTab:@"Helpers" view:[self helpersTabView]];
+    [self addTab:@"Themes" view:[self themesTabView]];
 
     [content addSubview:top];
     [content addSubview:self.tabs];
@@ -1159,6 +1664,61 @@
     return view;
 }
 
+- (NSView *)themesTabView {
+    NSView *view = [[NSView alloc] init];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
+
+    NSTextField *intro = [self label:@"Pick presets for this Mac app and for phones that have not chosen a color yet." size:13 bold:NO];
+
+    NSTextField *macTitle = [self label:@"Mac window colors" size:14 bold:YES];
+    NSTextField *macNote = [self label:@"Changes this app only. The phone panel is not affected." size:12 bold:NO];
+    macNote.textColor = [NSColor secondaryLabelColor];
+    NSMutableArray *macButtons = [NSMutableArray array];
+    for (NSString *name in MacSideThemeOrder) {
+        [macButtons addObject:[self themeButtonForTheme:name action:@selector(chooseMacTheme:)]];
+    }
+    self.macThemeButtons = macButtons;
+    NSStackView *macRow = [NSStackView stackViewWithViews:macButtons];
+    macRow.translatesAutoresizingMaskIntoConstraints = NO;
+    macRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    macRow.distribution = NSStackViewDistributionFillEqually;
+    macRow.spacing = 6;
+
+    NSTextField *phoneTitle = [self label:@"Phone color for new phones" size:14 bold:YES];
+    NSTextField *phoneNote = [self label:@"Applies only to phones with no saved color. Phones that already picked one keep it." size:12 bold:NO];
+    phoneNote.textColor = [NSColor secondaryLabelColor];
+    NSMutableArray *phoneButtons = [NSMutableArray array];
+    for (NSString *name in MacSideThemeOrder) {
+        [phoneButtons addObject:[self themeButtonForTheme:name action:@selector(choosePhoneTheme:)]];
+    }
+    self.phoneThemeButtons = phoneButtons;
+    NSStackView *phoneRow = [NSStackView stackViewWithViews:phoneButtons];
+    phoneRow.translatesAutoresizingMaskIntoConstraints = NO;
+    phoneRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    phoneRow.distribution = NSStackViewDistributionFillEqually;
+    phoneRow.spacing = 6;
+
+    self.themeStatus = [self label:@"" size:12 bold:NO];
+    self.themeStatus.textColor = [NSColor secondaryLabelColor];
+
+    NSStackView *stack = [NSStackView stackViewWithViews:@[
+        intro, macTitle, macNote, macRow, phoneTitle, phoneNote, phoneRow, self.themeStatus
+    ]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 10;
+    [view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
+        [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
+        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
+        [macRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
+        [phoneRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
+    ]];
+    return view;
+}
+
 @end
 
 int main(int argc, const char *argv[]) {
@@ -1166,7 +1726,8 @@ int main(int argc, const char *argv[]) {
         NSApplication *app = [NSApplication sharedApplication];
         MacSideAppDelegate *delegate = [[MacSideAppDelegate alloc] init];
         app.delegate = delegate;
-        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        // A menu bar agent: no Dock tile and no window until it is opened.
+        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
         [app run];
         return 0;
     }

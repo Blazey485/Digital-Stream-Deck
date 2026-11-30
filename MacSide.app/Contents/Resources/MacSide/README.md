@@ -95,9 +95,12 @@ Open → Open, or run `xattr -dr com.apple.quarantine /path/to/MacSide`.
 
 #### Mac app control center
 
-**`MacSide.app` is the normal way to run MacSide.** Double-click it, run
-`open MacSide.app`, or use the one-line download above. It opens a normal window
-with four tabs (token controls live in **Server**):
+**`MacSide.app` is a normal menu bar app.** Double-click it, run
+`open MacSide.app`, or use the one-line download above. There is no window or
+Dock tile until you ask for one: click the MacSide icon in the menu bar to get
+**Start/Stop**, the setup URL, the QR code, and **Open control center** or **Quit**.
+The full control center opens from that popover and has five tabs (token
+controls live in **Server**):
 
 - **Server** — choose a port (default `47829`), press **Start**, and the bundled
   Python server starts. The setup URL and QR code appear in the window; use
@@ -110,6 +113,13 @@ with four tabs (token controls live in **Server**):
   automatic checks when the app opens. Token and device approvals are preserved.
 - **Helpers** — show the Brew install commands, check helper status, install
   from `Brewfile`, or copy `brew install blueutil switchaudio-osx qrencode`.
+- **Themes** — pick a preset that recolors the whole Mac app window, and a
+  separate starting color for phones that have never chosen one. Phones that
+  already picked a color keep their saved choice.
+
+Closing the control center window does not quit MacSide — it stays in the menu
+bar. Use **Quit MacSide** in the menu bar popover or **⌘Q** to quit and stop the
+server.
 
 The app keeps state in `~/Library/Application Support/MacSide/state`, outside
 the app bundle. On first launch it imports an existing `.state/` folder next to
@@ -177,8 +187,10 @@ never share token/QR/devices.
   chips each have their own toggle; **Show all groups** restores the tabs.
 - Six themes (Standard, OLED, Contrast, Ocean, Sunset, Forest) saved per phone;
   **◐** or **Settings → Change theme** opens a picker with a color preview for
-  each theme; tap one to apply it. Filter searches visible group/label/name/note;
-  hidden excluded, pinned included.
+  each theme; tap one to apply it. The app's **Themes** tab only sets the default
+  for phones that have never chosen a color; an existing phone color is never
+  overwritten. Filter searches visible group/label/name/note; hidden excluded,
+  pinned included.
 - **i** shows note, Run, favorite/unfavorite, hide. **Settings → Arrange buttons**
   reorders, pins as many buttons as you like, hides/restores, reset default.
   Layout `.state/layout.json`, shared.

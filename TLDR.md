@@ -41,14 +41,19 @@ code, so helpers are not needed to pair a phone.
 
 ## 2. Start the server
 
-Double-click **`MacSide.app`**. It opens a normal window with controls; approve
-any macOS permission popups. If Python 3.9+ is missing, the app finds/installs
-it with Homebrew.
+Double-click **`MacSide.app`**. It lives in the menu bar — no window or Dock
+tile until you open the control center. Approve any macOS permission popups. If
+Python 3.9+ is missing, the app finds/installs it with Homebrew.
 
-1. In **Server**, confirm the port (`47829` by default) and press **Start**.
-2. The setup URL and QR code appear in the window. Scan that QR with the phone,
-   or press **Copy URL**/**Open**.
-3. Press **Stop** in the app when you are done. No Ctrl+C and no Rex tab.
+1. Click the MacSide icon in the menu bar and press **Start**. The port is
+   `47829` by default; to change it, open **control center → Server**.
+2. The setup URL and QR code appear in the menu bar popover. Scan that QR with
+   the phone, or press **Copy URL**/**Open**.
+3. Press **Stop** in the popover when you are done. No Ctrl+C and no Rex tab.
+
+Choose **Open control center** in the popover for the full window with Devices,
+Updates, Helpers, and Themes. Closing that window leaves MacSide in the menu
+bar; **Quit MacSide** in the popover or **⌘Q** quits and stops the server.
 
 The same window has:
 
@@ -58,6 +63,8 @@ The same window has:
   automatic checks at launch. Token and device approvals are preserved.
 - **Helpers** — show/copy the Brew commands, check status, or install helpers.
 - **Server** — **Reveal** and **Copy token** for the master token.
+- **Themes** — pick a color for the whole Mac app window, and a separate
+  starting color for new phones. A phone that already chose a color keeps it.
 
 Private state lives in `~/Library/Application Support/MacSide/state`, outside
 the app bundle. An older folder install's `.state/` is imported on first launch
@@ -153,7 +160,8 @@ the same tab.
 - The filter field searches every action group, including the menu-only actions. The **◐**
   button (or **Settings → Change theme**) opens a picker showing all six colors —
   Standard, OLED, Contrast, Ocean, Sunset, Forest — with a preview of each. Tap one
-  to use it.
+  to use it. The Mac app's **Themes** tab can also choose the color a brand-new
+  phone starts with; phones that already picked a color keep theirs.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
   A green dot next to "Mac online" lights up while the Mac is running. They
   refresh immediately after an action, so Mute/unmute stays in sync.
@@ -178,7 +186,7 @@ the same tab.
 
 ## 6. Stop or fix
 
-- Press **Stop** in `MacSide.app`, or use **Ctrl+C** if you launched manually.
+- Press **Stop** in the menu bar popover, or use **Ctrl+C** if you launched manually.
 - If the phone says **Offline**, the app server stopped, the Mac slept, or the
   network changed. Press **Start** again and reload the page.
 - If you need the full explanations, go back to [README.md](README.md).

@@ -14,18 +14,22 @@ MACSIDE - EASY START (macOS)
    or run xattr -dr com.apple.quarantine MacSide.
 
 2. Double-click MacSide.app.
-   This is a normal app window, with no separate terminal to watch. Leave the
-   app open while you use the phone.
+   It lives in the menu bar, with no separate terminal or Dock tile. Leave it
+   running while you use the phone.
 
-   In the Server tab, press Start. The phone address and QR code appear in the
-   window. Use Copy URL or Open if you do not want to scan the QR.
+   Click the MacSide icon in the menu bar and press Start. The phone address
+   and QR code appear in the popover. Use Copy URL or Open if you do not want
+   to scan the QR. Choose Open control center for the full window.
 
-   Other tabs in the same window:
+   Other tabs in the control center window:
    - Devices: approve pending phones, or select a device and press Remove
      device to revoke its access.
    - Updates: Check for updates, install when offered, or turn on automatic
      checks when the app opens. Your token and approved devices are kept.
    - Helpers: see the Brew commands, check optional helpers, or install them.
+   - Themes: pick a preset for the whole Mac app window. A second set of
+     presets chooses the starting color for phones that have never picked one;
+     phones that already picked a color keep it.
 
    In the Server tab, Reveal shows the master token and Copy token copies it.
 
@@ -50,8 +54,9 @@ optional Run in Terminal buttons on the phone. You do not need to install or
 uninstall Rex for normal setup.
 
 STOPPING MACSIDE
-Press Stop in the MacSide app. If you started it manually in a terminal, press
-Ctrl+C there instead. The phone page will then show Offline.
+Press Stop in the MacSide menu bar popover. Quit MacSide or Cmd+Q also stops the
+server. If you started it manually in a terminal, press Ctrl+C there instead.
+The phone page will then show Offline.
 
 RUN IN TERMINAL (OPTIONAL)
 The >_ button at the top right of the phone panel runs your saved scripts in a
