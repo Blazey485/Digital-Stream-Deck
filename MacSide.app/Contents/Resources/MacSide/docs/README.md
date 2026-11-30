@@ -2,7 +2,12 @@
 
 [← Back to README](../README.md)
 
-Detailed guides split by topic. The main [README](../README.md) stays short and keeps the original section anchors.
+These are the detailed guides, split up by topic.
+
+The main [README](../README.md) stays short. It keeps the original section
+anchors so older links still work.
+
+## Pick a guide
 
 | Topic | Guide |
 |---|---|
@@ -15,3 +20,11 @@ Detailed guides split by topic. The main [README](../README.md) stays short and 
 | 🔄 Releases and updates | [Updates and releases](updates-and-releases.md) |
 | ⌨️ Script commands | [Commands](commands.md) |
 | 📁 Repo and bundle layout | [Project files](project-files.md) |
+
+## Where to start
+
+New to MacSide? Read [Quick start](quick-start.md) first. It walks through the
+install, the first launch, and pairing your phone.
+
+Everything else is reference material. Dip into it when you need a specific
+answer.

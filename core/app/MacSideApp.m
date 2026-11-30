@@ -183,7 +183,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, copy) NSString *wifiLastError;
 @property (nonatomic, strong) NSTimer *wifiTimer;
 @property (nonatomic) BOOL wifiRefreshInFlight;
-
+@property (nonatomic) BOOL responsiveLayoutPending;
+@property (nonatomic) BOOL hasResponsiveLayoutNarrow;
+@property (nonatomic) BOOL lastResponsiveLayoutNarrow;
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSPopover *popover;
 @property (nonatomic, strong) NSView *popoverRootView;
@@ -907,7 +909,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.popover = [[NSPopover alloc] init];
     self.popover.contentViewController = controller;
     self.popover.behavior = NSPopoverBehaviorTransient;
-    self.popover.contentSize = NSMakeSize(320, 360);
+    self.popover.contentSize = [controller.view fittingSize];
 }
 
 - (void)togglePopover:(id)sender {
@@ -1047,8 +1049,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [NSLayoutConstraint activateConstraints:@[
         [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:14],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:14],
-        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-14],
-        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-14]
+        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-14]
     ]];
     return view;
 }
@@ -1445,39 +1446,48 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)refreshWiFiState {
-    NSString *liveSSID = [self coreWLANSSID];
-    if (liveSSID.length) {
-        self.wifiLastError = nil;
-        [self handleWiFiSSID:liveSSID];
-        return;
-    }
-    NSString *script = [self wifiScriptPath];
-    if (self.wifiRefreshInFlight || ![[NSFileManager defaultManager] fileExistsAtPath:script]) {
-        return;
-    }
-    self.wifiRefreshInFlight = YES;
     __weak typeof(self) weakSelf = self;
-    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf) {
-            return;
-        }
-        strongSelf.wifiRefreshInFlight = NO;
-        if (status != 0) {
-            strongSelf.wifiLastError = [NSString stringWithFormat:@"Wi-Fi check failed: %@",
-                [strongSelf lastOutputLine:output] ?: @"unknown error"];
-            [strongSelf refreshSafeNetworkUI];
-            [strongSelf announceStatus:strongSelf.wifiLastError];
-            return;
-        }
-        strongSelf.wifiLastError = nil;
-        NSString *firstLine = [[output componentsSeparatedByString:@"\n"] firstObject] ?: @"";
-        NSString *ssid = [strongSelf trim:firstLine];
-        if (!ssid.length && ![strongSelf realLocationAuthorized]) {
-            strongSelf.wifiLastError = @"Location Services is off for MacSide. Enable it in Privacy & Security → Location Services to read the Wi-Fi network name.";
-        }
-        [strongSelf handleWiFiSSID:ssid];
-    }];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *liveSSID = [weakSelf coreWLANSSID];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) {
+                return;
+            }
+            if (liveSSID.length) {
+                strongSelf.wifiLastError = nil;
+                [strongSelf handleWiFiSSID:liveSSID];
+                return;
+            }
+            NSString *script = [strongSelf wifiScriptPath];
+            if (strongSelf.wifiRefreshInFlight || ![[NSFileManager defaultManager] fileExistsAtPath:script]) {
+                return;
+            }
+            strongSelf.wifiRefreshInFlight = YES;
+            __weak typeof(strongSelf) weakInner = strongSelf;
+            [strongSelf runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
+                __strong typeof(weakInner) s = weakInner;
+                if (!s) {
+                    return;
+                }
+                s.wifiRefreshInFlight = NO;
+                if (status != 0) {
+                    s.wifiLastError = [NSString stringWithFormat:@"Wi-Fi check failed: %@",
+                        [s lastOutputLine:output] ?: @"unknown error"];
+                    [s refreshSafeNetworkUI];
+                    [s announceStatus:s.wifiLastError];
+                    return;
+                }
+                s.wifiLastError = nil;
+                NSString *firstLine = [[output componentsSeparatedByString:@"\n"] firstObject] ?: @"";
+                NSString *ssid = [s trim:firstLine];
+                if (!ssid.length && ![s realLocationAuthorized]) {
+                    s.wifiLastError = @"Location Services is off for MacSide. Enable it in Privacy & Security → Location Services to read the Wi-Fi network name.";
+                }
+                [s handleWiFiSSID:ssid];
+            }];
+        });
+    });
 }
 
 - (void)handleWiFiSSID:(NSString *)ssid {
@@ -3019,9 +3029,25 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (NSModalResponse)runModalAlert:(NSAlert *)alert {
-    // Let NSAlert own its modal lifecycle at a normal window level: forcing
-    // status-window level covered other apps' dialogs and full-screen content.
+    // Popovers float above normal windows; if one is open while a modal alert
+    // runs, the alert can be hidden behind it. Close it first.
+    if (self.popover.isShown) {
+        [self.popover close];
+    }
     [NSApp activateIgnoringOtherApps:YES];
+
+    // When the control center window is visible, attach the alert as a sheet so
+    // it is guaranteed to sit on top of that window instead of behind it.
+    if (self.window.isVisible && [NSApp modalWindow] == nil) {
+        __block NSModalResponse response = NSAlertSecondButtonReturn;
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+            response = result;
+            dispatch_semaphore_signal(done);
+        }];
+        dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+        return response;
+    }
     return [alert runModal];
 }
 
@@ -3251,6 +3277,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // the layout (maxSize was a constant and never became narrow).
     CGFloat width = NSWidth(self.window.contentView.frame);
     BOOL narrow = width > 0.0 && width <= 520.0;
+    // Skip the full recursive walk when the narrow/wide state did not change.
+    if (self.hasResponsiveLayoutNarrow && narrow == self.lastResponsiveLayoutNarrow) {
+        return;
+    }
+    self.hasResponsiveLayoutNarrow = YES;
+    self.lastResponsiveLayoutNarrow = narrow;
     [self applyWrappableOrientation:narrow inView:self.window.contentView];
     for (NSTabViewItem *item in self.tabs.tabViewItems) {
         [self applyWrappableOrientation:narrow inView:item.view];
@@ -3300,9 +3332,22 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)windowDidResize:(NSNotification *)notification {
-    if (notification.object == self.window) {
-        [self updateResponsiveLayout];
+    if (notification.object != self.window) {
+        return;
     }
+    if (self.responsiveLayoutPending) {
+        return;
+    }
+    self.responsiveLayoutPending = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        strongSelf.responsiveLayoutPending = NO;
+        [strongSelf updateResponsiveLayout];
+    });
 }
 
 - (void)windowDidChangeScreen:(NSNotification *)notification {
@@ -3673,11 +3718,21 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     ]];
 
     self.autoUpdateButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"] ? NSControlStateValueOn : NSControlStateValueOff;
-    [self updateResponsiveLayout];
-    if (!self.didInitialClamp) {
-        self.didInitialClamp = YES;
-        [self keepWindowOnScreen];
-    }
+    // Defer so the initial layout pass is not re-entered while constraints are
+    // still being activated (which logs a layout-recursion warning and can
+    // stall the UI).
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        [strongSelf updateResponsiveLayout];
+        if (!strongSelf.didInitialClamp) {
+            strongSelf.didInitialClamp = YES;
+            [strongSelf keepWindowOnScreen];
+        }
+    });
 }
 
 - (void)controlTextDidChange:(NSNotification *)notification {
@@ -3848,12 +3903,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.deviceEmptyLabel = [self label:@"No devices yet. Pair a phone and its request will appear here." size:13 bold:NO];
     self.deviceEmptyLabel.alignment = NSTextAlignmentCenter;
     self.deviceEmptyLabel.hidden = YES;
-    [view addSubview:self.deviceEmptyLabel];
-    [NSLayoutConstraint activateConstraints:@[
-        [self.deviceEmptyLabel.centerXAnchor constraintEqualToAnchor:tableScroll.centerXAnchor],
-        [self.deviceEmptyLabel.centerYAnchor constraintEqualToAnchor:tableScroll.centerYAnchor],
-        [self.deviceEmptyLabel.widthAnchor constraintLessThanOrEqualToAnchor:tableScroll.widthAnchor constant:-24]
-    ]];
 
     self.deviceStatus = [self label:@"" size:12 bold:NO];
     self.deviceStatus.textColor = [NSColor secondaryLabelColor];
@@ -3863,6 +3912,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.spacing = 12;
     [view addSubview:stack];
+    // The empty-state label is centered on the table's scroll view, so it must
+    // join the hierarchy after the stack puts that scroll view in the tree.
+    [view addSubview:self.deviceEmptyLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.deviceEmptyLabel.centerXAnchor constraintEqualToAnchor:tableScroll.centerXAnchor],
+        [self.deviceEmptyLabel.centerYAnchor constraintEqualToAnchor:tableScroll.centerYAnchor],
+        [self.deviceEmptyLabel.widthAnchor constraintLessThanOrEqualToAnchor:tableScroll.widthAnchor constant:-24]
+    ]];
     [NSLayoutConstraint activateConstraints:@[
         [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],

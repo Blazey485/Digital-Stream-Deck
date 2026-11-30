@@ -2,16 +2,42 @@
 
 [← README](../README.md) · [All docs](README.md)
 
-Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/panel.css`,
-`/panel.js`, `/logo.png`, `/Logo.png`, `/manifest.webmanifest`, `/sw.js`,
-`/favicon.ico`, `/health`, `/crypto`, `/pair/status`, `POST /pair/request`.
-Others auth; **admin** master. Phone requests use
-RSA-OAEP-SHA256 encrypted auth (`X-MacSide-Auth`, plus `X-MacSide-Enc` on
-encrypted secrets); plain Bearer from a CLI needs `X-MacSide-CLI: 1` or loopback.
-`POST` JSON object; chunked 411; Content-Length ≤128 KB (≤2 MB for
-`/backup/restore`); malformed 400; oversized 413; `OPTIONS` 405. Handled action
-results HTTP200 with `ok`. Panel assets are fixed files only; no arbitrary file
-server.
+The panel is a normal web page talking to a small HTTP API. This page lists the
+routes and the rules around them.
+
+## No auth needed
+
+These routes are open:
+
+`GET /`, `/index.html`, `/panel.html`, `/panel.css`, `/panel.js`, `/logo.png`,
+`/Logo.png`, `/manifest.webmanifest`, `/sw.js`, `/favicon.ico`, `/health`,
+`/crypto`, `/pair/status`, and `POST /pair/request`.
+
+Everything else needs auth. Endpoints marked **admin** need the master token.
+
+## Auth rules
+
+- Phone requests use RSA-OAEP-SHA256 encrypted auth: `X-MacSide-Auth`, plus
+  `X-MacSide-Enc` on encrypted secrets.
+
+- A plain Bearer token from a CLI needs `X-MacSide-CLI: 1`, or must come from
+  loopback.
+
+## Request rules
+
+- `POST` bodies must be JSON objects. Chunked bodies get `411`.
+
+- `Content-Length` is limited to 128 KB, or 2 MB for `/backup/restore`.
+
+- Malformed bodies get `400`, and oversized ones get `413`.
+
+- `OPTIONS` gets `405`.
+
+- An action that ran successfully returns HTTP `200` with `ok`.
+
+- Panel assets are fixed files only. There is no arbitrary file server.
+
+## Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -47,10 +73,23 @@ server.
 | `GET` | `/screenshot/image` | **admin** staged PNG |
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
 
-`/pair/status` unknown/pending/approved; `/pair/request` `{secret,name}`;
-admin endpoints `POST`; running a scene and screenshot copy/save/delete,
-activity clear, and clipboard clear accept `POST` `{}`. `/scene/save` and
-`/scene/delete` need their named JSON fields. Admin-only buttons are refused for
-approved devices, and scenes cannot chain them. For CLI/older integrations,
-plain `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` must include
-`X-MacSide-CLI: 1` or come from loopback; `?t=<token>` setup links are rejected.
+## Details
+
+- `/pair/status` returns unknown, pending, or approved. `/pair/request` takes
+  `{secret,name}`.
+
+- Admin endpoints are `POST`.
+
+- Running a scene, screenshot copy/save/delete, activity clear, and clipboard
+  clear accept `POST` with `{}`.
+
+- `/scene/save` and `/scene/delete` need their named JSON fields.
+
+- Admin-only buttons are refused for approved devices, and scenes cannot chain
+  them.
+
+- For CLI and older integrations, a plain
+  `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` must include
+  `X-MacSide-CLI: 1` or come from loopback.
+
+- `?t=<token>` setup links are rejected.

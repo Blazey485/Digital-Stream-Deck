@@ -2,65 +2,188 @@
 
 [← README](../README.md) · [All docs](README.md)
 
-**Trusted LAN only; no HTTPS; don't port-forward.** Fixed argv, no shell from
-phone, no arbitrary file server. Approved phones can run normal whitelisted
-buttons; admin-only actions (`unlock`, `shutdown`, `restart`, `sleep`,
-`empty_trash`, `screenshot`, `clipboard_get`) and script management require the
-master token. Phone-made scenes only chain existing no-input buttons and cannot
-include admin-only actions. Trusted custom scripts/actions are **not sandboxed**
-and run as your macOS user. Keep the app state folder, `.state` for terminal use,
-token, QR, screenshots, saved clips, custom scenes, scripts, and backup files
-private. Clip notes are plain text on the Mac: never store passwords or codes
-there. Backups exclude the token and device approvals. Firewall/local-network
-allow server.
+MacSide is built for a **trusted LAN only**.
+
+- It does not use HTTPS.
+
+- Do not forward the port.
+
+- Do not expose it to the internet.
+
+The server uses fixed argv and never runs a shell command from the phone. It
+does not serve arbitrary files.
+
+Approved phones can run normal whitelisted buttons.
+
+These admin-only actions require the master token: `unlock`, `shutdown`,
+`restart`, `sleep`, `empty_trash`, `screenshot`, and `clipboard_get`. Script
+management needs it too.
+
+Phone-made scenes can only chain existing no-input buttons. They cannot include
+admin-only actions.
+
+Trusted custom scripts and actions are **not sandboxed**. They run as your macOS
+user.
+
+Keep these private:
+
+- the app state folder, and `.state` for terminal use
+
+- the token and the QR code
+
+- screenshots and saved clips
+
+- custom scenes, scripts, and backup files
+
+Clip notes are plain text on the Mac. Never store passwords or codes there.
+
+Backups exclude the token and device approvals. Allow the server through the
+firewall and local-network settings.
 
 ## Auth
 
-- Master token random URL-safe 12 bytes ~96 bits; app state folder (or
-  `.state/token` for terminal use) `0600`, parent `0700`; `MACSIDE_TOKEN`;
-  `--token` testing; `--new-token`; `--print-token`. Setup links use only the
-  `#t=` fragment; `?t=<token>` is no longer accepted. Token is not sent with the
-  page request; access logs suppress it and terminal startup hides the raw
-  token/URL, while the app's server log and displayed URL stay masked until
-  **Reveal**. `--print-token` prints the token and exits. Rotation doesn't
-  revoke devices. Master can approve/revoke; device cannot.
-- Browser `localStorage`: master token + random 32-hex device secret + name/
-  group/theme. Clearing data forgets local creds; server approval remains until
-  revoked. Pending→approved; revoke removes; persisted `devices.json` in the
-  app state folder (or `.state/` for terminal use); survive restarts. Pairing
-  5/60s/IP; name ≤40; secret 32–64 lowercase hex.
-- **Encrypted auth:** in-memory ephemeral 2048-bit RSA at startup via
-  `/usr/bin/openssl`; the server refuses to start if the key cannot be generated.
-  `/crypto` returns `rsa-oaep-sha256`, n,e. The phone encrypts with RSA-OAEP and
-  SHA-256 (MGF1-SHA256); `X-MacSide-Auth` is the base64 ciphertext of
-  `token\ntimestamp\nnonce`, and requests with encrypted secrets send
-  `enc:"rsa-oaep-sha256"` in the JSON body with a matching
-  `X-MacSide-Enc: rsa-oaep-sha256` header, which is validated. If encryption is
-  unavailable the phone panel shows an error and fails closed — there is no
-  silent cleartext Bearer fallback. The native Mac app also uses encrypted auth
-  for admin calls. Timestamp ±120s; one-time nonce 300s; restart invalidates
-  key; one retry. Sniffer can't reuse token. **Not HTTPS;
-  Mac can decrypt; trusted LAN.** Unlock password and typed terminal commands
-  are separately encrypted the same way; the password is never saved.
-- **Plain Bearer for CLI/older integrations:**
-  `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` is accepted only when the
-  caller adds an explicit `X-MacSide-CLI: 1` header or connects from loopback.
-  A phone panel cannot silently downgrade to it; admin needs master.
-- Wrong auth 5/60s →60s block; pending 403; non-admin 403; unknown 404; 429.
-  Same-origin Origin or absent; no CORS; preflight 405. Optional IPv4
-  `--allow-ip`; loopback+bind auto; otherwise 403. CSP, no frame, no-referrer,
-  no-store, nosniff. `.state` and the app state folder are Git-ignored; no
-  secrets committed.
+### The master token
+
+The master token is random and URL-safe, made from 12 bytes, or about 96 bits.
+
+It lives in the app state folder, or in `.state/token` for terminal use. The file
+is `0600` and its parent folder is `0700`.
+
+You can supply it with `MACSIDE_TOKEN`.
+
+These flags are for testing and maintenance:
+
+- `--token` — pass a token directly. Testing only.
+
+- `--new-token` — rotate the token, then start.
+
+- `--print-token` — print the token and exit.
+
+Setup links use only the `#t=` fragment. `?t=<token>` is no longer accepted.
+
+The token is not sent with the page request. Access logs suppress it, and
+terminal startup hides the raw token and URL.
+
+The app's server log and displayed URL stay masked until you press **Reveal**.
+
+Rotation does not revoke devices.
+
+The master token can approve and revoke devices. A device token cannot.
+
+### The phone browser
+
+The browser's `localStorage` holds the master token, a random 32-hex device
+secret, and the device name, group, and theme.
+
+Clearing browser data forgets the local credentials, but the server approval
+stays until you revoke it.
+
+A device moves from pending to approved, and revoking removes it. Approved
+devices are saved in `devices.json`, in the app state folder or `.state/` for
+terminal use, and survive restarts.
+
+Pairing attempts are limited to 5 per 60 seconds per IP. Names are at most 40
+characters. The device secret is 32–64 lowercase hex characters.
+
+### Encrypted auth
+
+At startup the server makes an in-memory, ephemeral 2048-bit RSA key through
+`/usr/bin/openssl`. If the key cannot be generated, the server refuses to start.
+
+`/crypto` returns `rsa-oaep-sha256` along with `n` and `e`.
+
+The phone encrypts with RSA-OAEP and SHA-256 (MGF1-SHA256).
+
+`X-MacSide-Auth` carries the base64 ciphertext of `token\ntimestamp\nnonce`.
+
+Requests that include encrypted secrets also send `enc:"rsa-oaep-sha256"` in the
+JSON body, with a matching `X-MacSide-Enc: rsa-oaep-sha256` header, which is
+validated.
+
+If encryption is unavailable, the phone panel shows an error and fails closed.
+There is no silent cleartext Bearer fallback.
+
+The native Mac app also uses encrypted auth for admin calls.
+
+Timestamps are valid for ±120 seconds, and a nonce is single-use for 300
+seconds. A server restart invalidates the key, and the client retries once.
+
+Someone sniffing the network cannot reuse the token. **This is still not HTTPS,
+though: the Mac can decrypt everything, so keep it on a trusted LAN.**
+
+The Unlock password and typed terminal commands are encrypted the same way. The
+password is never saved.
+
+### Plain Bearer for CLI and older integrations
+
+`Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` is accepted only when the caller
+also sends an explicit `X-MacSide-CLI: 1` header, or connects from loopback.
+
+A phone panel cannot silently downgrade to this. Admin calls still need the
+master token.
+
+### Rejections and headers
+
+- Five wrong auth attempts in 60 seconds trigger a 60-second block.
+
+- A pending device gets `403`.
+
+- A non-admin call gets `403`.
+
+- An unknown route gets `404`.
+
+- Rate-limited calls get `429`.
+
+Requests must be same-origin or have no `Origin` header. There is no CORS, and
+preflight gets `405`.
+
+Optional IPv4 allowlisting uses `--allow-ip`. Loopback plus bind is allowed
+automatically. Anything else gets `403`.
+
+Responses set CSP, `no-frame`, `no-referrer`, `no-store`, and `nosniff` headers.
+
+`.state` and the app state folder are Git-ignored, and no secrets are committed.
 
 ## Runtime state
 
-Native app: `~/Library/Application Support/MacSide/state/` holds `token`,
-`devices.json`, `custom-apps.json`, `layout.json`, `activity.json`,
-`clipboard.json`, `custom-scenes.json`, `screenshot.png`, and update markers.
-Terminal use keeps the same files in `./.state/`; `panel-qr.png` and
-`release-etag` are written there when needed. Both are private and untouched by
-app updates. Automatic backups live in `~/.macside/backup.json` and
-`~/.macside/backups/`. `.gitignore` also excludes `.DS_Store`, `__pycache__`,
-`*.py[cod]`, `*.pyo`, `*.log`, `*.bak`, `MacSide.zip`. `screenshot.png` can be
-sensitive; delete it. Scripts live in `~/.macside/scripts`, not in `.state` or
-the app update area.
+The native app stores state in
+`~/Library/Application Support/MacSide/state/`. It holds:
+
+- `token`
+
+- `devices.json`
+
+- `custom-apps.json`
+
+- `layout.json`
+
+- `activity.json`
+
+- `clipboard.json`
+
+- `custom-scenes.json`
+
+- `screenshot.png`
+
+- update markers
+
+Terminal use keeps the same files in `./.state/`. `panel-qr.png` and
+`release-etag` are written there when needed.
+
+Both locations are private and are never touched by app updates.
+
+Automatic backups live in `~/.macside/backup.json` and `~/.macside/backups/`.
+
+`.gitignore` also excludes:
+
+- `.DS_Store`
+
+- `__pycache__`
+
+- `*.py[cod]`, `*.pyo`, `*.log`, `*.bak`
+
+- `MacSide.zip`
+
+`screenshot.png` can contain sensitive content. Delete it when you are done.
+
+Scripts live in `~/.macside/scripts`, not in `.state` or the app update area.

@@ -34,7 +34,7 @@
 		</data>
 		<key>Resources/MacSide/core/app/MacSideApp.m</key>
 		<data>
-		5gMD4LXXEkTeUtRrNVC3sr8JXrU=
+		TLJfGk4oDR8iod1UOwyUQcbJqJU=
 		</data>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
 		<data>
@@ -66,43 +66,43 @@
 		</data>
 		<key>Resources/MacSide/docs/README.md</key>
 		<data>
-		N7s1iHdyBOtVqmseWz2et8L0zig=
+		tluk6H11mwJSqnNomptT9uniqJ8=
 		</data>
 		<key>Resources/MacSide/docs/commands.md</key>
 		<data>
-		JckXC5M4OQMnAm2xNUF1NCHdhh0=
+		tVxUcH9A0Jg++ExOSfqMhOrNX/8=
 		</data>
 		<key>Resources/MacSide/docs/customization.md</key>
 		<data>
-		a7Dc6mmKz9Gf0F5urgvLbHad/bg=
+		81oCAvQk/0Z6/Zo7DlL/aggWKpo=
 		</data>
 		<key>Resources/MacSide/docs/http-api.md</key>
 		<data>
-		ajq2xHi4U95trJxZA7zvR7Zdw5E=
+		t5W8s6OUh5fldkd0/PeFjkJ7VAM=
 		</data>
 		<key>Resources/MacSide/docs/panel.md</key>
 		<data>
-		+1BfDUqTIv0bQ8rb/wrLoxbIUDk=
+		X9Chuw7QDU1yGZpblKaIZsTAub0=
 		</data>
 		<key>Resources/MacSide/docs/permissions.md</key>
 		<data>
-		/xjcgi09nFWdgluYEJ22fBkoo2E=
+		xLb9kWY4ilyFdWDFbzeBpVDL7VM=
 		</data>
 		<key>Resources/MacSide/docs/project-files.md</key>
 		<data>
-		Fk8sK9kHfvfTqA9HjR1NARFRhcY=
+		M7MJvJ2AuGXw5orlJtSWIRVukwQ=
 		</data>
 		<key>Resources/MacSide/docs/quick-start.md</key>
 		<data>
-		S4UV2vZm2tqLMULLUUsM5wliQg0=
+		DoBr1VEeNhDHmBLdEHl8cqnphmo=
 		</data>
 		<key>Resources/MacSide/docs/security.md</key>
 		<data>
-		C9mHAsWkx97n0ioNYcelP8PxkSo=
+		WE0DdFeWoat3Cp+t/Q80LvRzLWg=
 		</data>
 		<key>Resources/MacSide/docs/updates-and-releases.md</key>
 		<data>
-		tHvnCNA5b+2MbDhZ+hBDIq/4cuo=
+		Zzv01pvwDCmDE5EthNWuTyScmT8=
 		</data>
 		<key>Resources/MacSide/install-helpers.command</key>
 		<data>
@@ -304,7 +304,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			xq+A/qQBrJlZVhjL4Ak6URjg3cEg1v6kS6lvLh2XdLQ=
+			/ehXQ8vIe5oWzo1X3KS3tjUK7Bmb5UF7dVM7rQ/pF2c=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
@@ -360,70 +360,70 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			Buc+VL3dJNbBWa+8hVt+sGoofS1TTbk6rV4xOuLwXng=
+			R3RejPPxX5soK3oHz9sOCpY1iMxcLRWfWgc9dddZvpA=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/commands.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			GIxYiNKfFKrRSXsEj4kj//VfhM0xPLLcKU7M5nhhn2M=
+			KqIRJ6cxtwDtY2MHamX9DbyN3+Zdg1Wnrt8LMeqUrh8=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/customization.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			f2ARPhGmnp6Yu/+L/2GP2q1tbslsV8skSEl6VExCDYg=
+			BwwKpBw8gKAZFP1wLX5kzqD59xlVQIgHorTgomYhiEU=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/http-api.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			W+d0TxyijqXBD0iknY1LyO6VZec3l1fh1ZUMxs8qf9o=
+			habxYXj4dFNXSor1j/7PQA5TMQ4ZJk1i4UwMcBqNA6k=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/panel.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			Hl1jDNiSiwQ4jGoIqeBt049e8YgRuCWGLKBXn54z98E=
+			YV3Lq22lrOw9P12sBynnfq+YGk5vazp8iPsMUbntJD4=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/permissions.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			Pip8SjtS1Ba1oURHNxUSHUB+L5PLDCZJAaJpjERBo/I=
+			ZtjjzvWIGaF5KOvQS1BmJXcB8BLUqegGmUHjD4m4P2c=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/project-files.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			2UdKbONtcfdaGuH27jJUfSbPLO5NukJ2SzxQv4V4fuM=
+			Vl4wrAL5w3WvgdfmvoLeqTGrarI03WnASlm3n8Is+WE=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/quick-start.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			nrR6cUUcK34YfDe6wvYMpgLd+ne8nT4ssCNo0L/1Zmw=
+			6PvgzV9zeV9kUfMK/aWIsg3O8/XyU3MrB4X60gnECS4=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/security.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			ql2sag1z9sPBeqwZPaqNZb5s7Ix2eBi27eQoLaGwssk=
+			nWZbjTZblWXOBJe6sS1qPYQhoGNlud/bdBxCLmBnRPc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/updates-and-releases.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			rAq0tLv+mz6esb6106bCFChYpM5vIbNwMc23gbiJE7E=
+			GFgp6QS/z/G5tppwCQjjKEyBnA0VnBj2lVOgBpGYBRg=
 			</data>
 		</dict>
 		<key>Resources/MacSide/install-helpers.command</key>

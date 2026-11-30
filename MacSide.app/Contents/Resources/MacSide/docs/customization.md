@@ -2,64 +2,137 @@
 
 [← README](../README.md) · [All docs](README.md)
 
+There are three ways to add your own buttons: installed apps, custom scripts, and
+Run in Terminal.
+
 ## Installed apps
 
-**⋯ → Add or remove apps** scans standard app folders, verifies `/usr/bin/open -Ra`,
-partial matching, one exact auto-resolve; optional label/tab/icon; saved
-`.state/custom-apps.json`; fixed `open -a`; no shell; remove same screen;
-unknown/uninstalled apps fail.
+Use **⋯ → Add or remove apps** on the phone.
+
+MacSide scans the standard app folders and checks each app with
+`/usr/bin/open -Ra`.
+
+It supports partial matching and resolves one exact match for you.
+
+You can optionally set a label, tab, and icon. Your choices are saved in
+`.state/custom-apps.json`.
+
+Apps are opened with a fixed `open -a` call, with no shell involved. You can
+remove an app from the same screen. Unknown or uninstalled apps fail.
 
 ## Custom scripts
 
-**⋯ → Manage scripts** or `~/.macside/scripts/`. `.sh` and `.py`; valid files
-become `script_*`; reload on panel reload/`/actions`/`/action`, **Refresh scripts**,
-save/delete;
-deleted not callable; no restart. Symlinks, non-files, invalid/unreadable names
-ignored; `config.json` not a script. `~/.macside` outside app; updates don't
-overwrite.
+Open **⋯ → Manage scripts** on the phone, or drop files in `~/.macside/scripts/`
+on the Mac. Both `.sh` and `.py` files work.
 
-Phone can create/edit/delete; two-tap **Delete → Confirm?**; optional label,
-group, icon, note, timeout 1–300 default 60, confirm. Filename stem 1–64 chars,
-starts alphanumeric, only letters/numbers/space/`.`/`_`/`-`, ends `.sh`/`.py`;
-no `/`, `\\`, `..`, hidden names/path. Body ≤16 KB UTF-8; HTTP ≤128 KB; atomic;
-refuses symlink; `0600`, folder `0700`. Fixed `/bin/zsh file.sh` or
-`/usr/bin/python3 file.py`; `.sh` needn't be executable; no shell interpolation;
-**no phone input passed to scripts**. Optional `config.json` per filename
-(`label`, `group`, `icon`, `note`, `timeout`, `confirm`; defaults generated
-label, `Scripts`, `⚡️`, note, 60, false; `0600`). Collisions disambiguated;
-cannot override built-ins.
+Valid files become `script_*` actions.
 
-**Warning:** adding, editing, and deleting scripts (`POST /scripts` and
-`POST /scripts/delete`) requires the master token (admin), not just an approved
-device. `GET /scripts` only requires normal auth. Scripts still run as your
-macOS user with no sandbox, so keep the master token private; approved phones can
-still use normal whitelisted buttons. Revoke phones you no longer trust.
+Scripts reload when the panel reloads, and on `/actions` and `/action`. You can
+also use **Refresh scripts**, or save and delete from the phone.
+
+Deleted scripts can no longer be called. No server restart is needed.
+
+Symlinks, non-files, and invalid or unreadable names are ignored. A
+`config.json` file is not treated as a script.
+
+`~/.macside` sits outside the app, so updates never overwrite it.
+
+### Creating and editing from the phone
+
+The phone can create, edit, and delete scripts. Delete uses a two-tap
+**Delete → Confirm?** check.
+
+Each script can have an optional label, group, icon, and note. You can also set a
+timeout from 1 to 300 seconds (default 60) and turn confirmation on or off.
+
+### Filename rules
+
+- The name stem is 1–64 characters.
+
+- It starts with a letter or number.
+
+- It uses only letters, numbers, spaces, `.`, `_`, and `-`.
+
+- It ends in `.sh` or `.py`.
+
+- No `/`, `\\`, `..`, or hidden names and paths.
+
+### Size and safety limits
+
+- The body is at most 16 KB of UTF-8, and the HTTP request at most 128 KB.
+
+- Saves are atomic, and symlinks are refused.
+
+- Files are written with `0600` and the folder with `0700`.
+
+- Scripts run as a fixed `/bin/zsh file.sh` or `/usr/bin/python3 file.py`.
+
+- A `.sh` file does not need to be executable.
+
+- There is no shell interpolation, and **no phone input is passed to scripts**.
+
+### Script metadata
+
+An optional `config.json` per filename can set `label`, `group`, `icon`, `note`,
+`timeout`, and `confirm`.
+
+Defaults are a generated label, `Scripts`, `⚡️`, a note, 60 seconds, and
+`false`. The file is written with `0600`.
+
+Name collisions are disambiguated, and scripts cannot override built-ins.
+
+> [!WARNING]
+> Adding, editing, and deleting scripts (`POST /scripts` and
+> `POST /scripts/delete`) requires the master token (admin), not just an approved
+> device.
+>
+> `GET /scripts` only needs normal auth.
+>
+> Scripts run as your macOS user with **no sandbox**, so keep the master token
+> private. Approved phones can still use normal whitelisted buttons. Revoke
+> phones you no longer trust.
 
 ## Run in Terminal
 
-The `>_` button at the top right of the panel opens **Run in Terminal**. It is
-hidden unless Terminal access is enabled on the Mac.
+The `>_` button at the top right of the panel opens **Run in Terminal**. It stays
+hidden until Terminal access is enabled on the Mac.
 
-- **Saved scripts** from Settings → Scripts appear as a list. Any approved
-  phone can tap **Run** to open a visible terminal on the Mac and run that saved
-  script as your macOS user; managing the list needs the master token.
-- **Open blank Terminal** opens a blank terminal window/tab.
-- **Typed commands** require the master token (the QR/admin token), not an
-  ordinary approved device. The command is encrypted in transit with
-  RSA-OAEP-SHA256, confirmed on the phone, then run in a **new Rex tab** with
-  `--keep-open`. If Rex is not
-  installed or not connected, MacSide falls back to Ghostty → kitty → iTerm →
-  Terminal.app. The command stays in the box after it runs, so **Save command as
-  script** (master token) can turn it into a reusable saved script — give it a
-  name and it appears under Saved scripts for any approved phone. The **Run**
-  button sits on the right, beside **Open blank Terminal**.
+### What the panel offers
 
-**Off by default.** Easiest path: on the phone open **Settings → Terminal
-access → Enable Run in Terminal** (master token required), read the warning, and
-confirm. The `>_` button appears immediately — no restart. Use the same button
-again to turn it off.
+- **Saved scripts** from Settings → Scripts appear as a list.
 
-You can also enable it from the Mac with any one of:
+  Any approved phone can tap **Run** to open a visible terminal on the Mac and
+  run that saved script as your macOS user. Managing the list needs the master
+  token.
+
+- **Open blank Terminal** opens a blank terminal window or tab.
+
+- **Typed commands** need the master token (the QR/admin token), not just an
+  ordinary approved device.
+
+  The command is encrypted in transit with RSA-OAEP-SHA256 and confirmed on the
+  phone. It then runs in a **new Rex tab** with `--keep-open`.
+
+  If Rex is not installed or not connected, MacSide falls back in this order:
+  Ghostty → kitty → iTerm → Terminal.app.
+
+  The command stays in the box after it runs. **Save command as script** (master
+  token) can turn it into a reusable saved script: give it a name and it appears
+  under Saved scripts for any approved phone.
+
+  The **Run** button sits on the right, beside **Open blank Terminal**.
+
+### Turning it on
+
+It is **off by default**.
+
+The easiest path is on the phone: open **Settings → Terminal access → Enable Run
+in Terminal**, enter the master token, read the warning, and confirm.
+
+The `>_` button appears immediately, with no restart. Use the same button again
+to turn it off.
+
+You can also enable it from the Mac with any one of these:
 
 ```bash
 python3 core/server.py --allow-terminal
@@ -69,17 +142,23 @@ touch "$HOME/Library/Application Support/MacSide/state/allow_terminal"
 touch .state/allow_terminal
 ```
 
-Those Mac-side methods need a restart; the startup output prints
-`Terminal: ENABLED` when active.
+These Mac-side methods need a restart. The startup output prints
+`Terminal: ENABLED` when it is active.
 
-**Warning:** typed commands are a remote shell. They defeat MacSide's
-whitelist-only guarantee for whoever holds the master token, and run as your
-Mac user with no sandbox. Command text is never written to MacSide's logs, but
-it runs with your privileges. Keep the master token private; use only on a
-trusted LAN. With the Rex fallback, macOS may ask once to allow controlling
-Terminal.
+> [!WARNING]
+> Typed commands are a remote shell. They break MacSide's whitelist-only
+> guarantee for whoever holds the master token, and they run as your Mac user
+> with no sandbox.
+>
+> Command text is never written to MacSide's logs, but it runs with your
+> privileges. Keep the master token private, and use this only on a trusted LAN.
+>
+> With the Rex fallback, macOS may ask once for permission to control Terminal.
 
 ## Edit `ACTIONS`
+
+For buttons that should ship with MacSide, add an entry to `ACTIONS` in
+`core/server.py`.
 
 ```python
 "notes": {
@@ -90,19 +169,58 @@ Terminal.
 },
 ```
 
-`cmd` fixed argv, `shell=False`, no pipes/redirects/expansion/shell string.
-Required non-empty `label`, `group`, non-empty string `cmd`. Optional `icon`,
-`note`, `confirm`, `confirm_text`, `confirm_ok`, positive `timeout` default 20,
-`done`, `show_output`, `input`. `input.target` `stdin`/`arg`; phone text ≤4000,
-non-empty; one argv item; never shell; `secret` needs encrypted value. `{home}`,
-`{app}`, `{ts}` placeholders. Tab order first appearance; button order block
-unless layout. Source comments include app/URL/Shortcut/AppleScript/script/text
-examples. Success output ≤4000; error ≤1500. Validate:
+### Required fields
+
+- `label` — non-empty.
+
+- `group` — non-empty.
+
+- `cmd` — a non-empty string list. It is fixed argv, run with `shell=False`.
+
+  No pipes, redirects, expansion, or shell strings.
+
+### Optional fields
+
+- `icon`, `note`
+
+- `confirm`, `confirm_text`, `confirm_ok`
+
+- `timeout` — a positive number, default 20
+
+- `done`, `show_output`
+
+- `input` — with `input.target` set to `stdin` or `arg`
+
+### Input rules
+
+Phone text is at most 4000 characters, must be non-empty, and is passed as one
+argv item. It never goes through a shell.
+
+A `secret` input needs an encrypted value.
+
+These placeholders are available: `{home}`, `{app}`, `{ts}`.
+
+### Ordering
+
+Tabs follow first appearance. Buttons follow their block order unless a layout
+overrides it.
+
+The source comments include app, URL, Shortcut, AppleScript, script, and text
+examples.
+
+Success output is capped at 4000 characters, and error output at 1500.
+
+### Validate your change
 
 ```bash
 python3 -m py_compile core/server.py
 PYTHONPATH=core python3 -c "import server; print(server.validate_actions(server.ACTIONS))"
 ```
 
-`ACTIONS` edits need server restart; `panel.html`, `panel.css`, and `panel.js`
-only need a reload; scripts/apps/layout don't.
+### What needs a restart
+
+- `ACTIONS` edits need a server restart.
+
+- `panel.html`, `panel.css`, and `panel.js` only need a reload.
+
+- Scripts, apps, and layout need nothing at all.

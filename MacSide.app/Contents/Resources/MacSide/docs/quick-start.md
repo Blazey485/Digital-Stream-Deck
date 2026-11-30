@@ -2,98 +2,205 @@
 
 [← README](../README.md) · [All docs](README.md)
 
-## Requirements
+This page takes you from a fresh download to a working phone panel. It should
+take about five minutes.
 
-- macOS 11+, Python 3.9+ (`/usr/bin/python3` is fine), `/usr/bin/openssl`,
-  `/bin/zsh`. The app finds Python and can install it with Homebrew if needed.
-- Phone on the same trusted LAN, modern browser.
-- `MacSide.app` is a normal menu bar app with an optional full window. It
-  starts/stops the bundled server, shows the QR and setup URL, manages devices,
-  reveals/copies the token, checks for updates, and installs optional helpers.
-  No Rex or QR utility is needed for the normal setup.
-- Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`. Use the
-  app's **Helpers** tab, `./Brewfile`, or `install-helpers.command`. The manual
-  `scripts/launch.sh` path still installs them automatically when Homebrew is
-  present.
+## What you need
 
-```bash
-cd MacSide
-zsh scripts/launch.sh   # auto-installs Python/helpers, then starts the server
-# or: python3 core/server.py
-```
+- A Mac running **macOS 11 or newer**.
+
+- **Python 3.9 or newer.** The built-in `/usr/bin/python3` is fine. The app
+  looks for Python and can install it with Homebrew if it is missing.
+
+- `/usr/bin/openssl` and `/bin/zsh`, which ship with macOS.
+
+- A phone on the **same trusted Wi-Fi or LAN**, with a modern browser.
+
+- **MacSide.app** is a normal menu bar app. It has an optional full window.
+  From it you can start and stop the bundled server, show the QR code and setup
+  URL, manage devices, reveal or copy the token, check for updates, and install
+  the optional helpers.
+
+- You do **not** need Rex or a QR utility for the normal setup.
+
+### Optional helpers
+
+These add extra features, and none are required to start:
+
+- `blueutil` — Bluetooth control.
+
+- `switchaudio-osx` — audio output switching.
+
+- `qrencode` — QR image files from a terminal launch.
+
+Install them from the app's **Helpers** tab, with `./Brewfile`, or by running
+`install-helpers.command`.
+
+The manual `scripts/launch.sh` path also installs them on its own, as long as
+Homebrew is present.
 
 ## Download (macOS)
 
 > [!IMPORTANT]
-> **Recommended:** download [**MacSide.dmg**](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, then open **MacSide**. The DMG contains only the app (plus the Applications shortcut) — no extra folders to manage.
+> **Recommended:** download
+> [**MacSide.dmg**](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg),
+> open it, drag **MacSide.app** into **Applications**, then open **MacSide**.
+>
+> The DMG holds only the app, plus the Applications shortcut. There are no extra
+> folders to manage.
 
-**One-line Terminal install (single app):**
+**One-line install from Terminal:**
 
 ```bash
 curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
 ```
 
-After the DMG opens, drag **MacSide.app** to **Applications** and launch it from there. `curl -fsSL` verifies HTTPS certificates and avoids browser quarantine flags.
+When the DMG opens, drag **MacSide.app** into **Applications** and launch it from
+there. `curl -fsSL` checks HTTPS certificates and avoids the browser quarantine
+flag.
 
-**Scriptable ZIP (optional):** if you want the full source/runtime layout in a folder, use [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip). It contains `MacSide.app` with the complete runtime bundled at `MacSide.app/Contents/Resources/MacSide/`, plus docs and command wrappers at the top level. No Git history, no `.state/`.
+**Scriptable ZIP (optional):** if you would rather have the full source and
+runtime layout in a folder, use
+[MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip).
 
-Releases are published as unsigned community builds (no Apple Developer account required). Downloading with `curl` avoids browser quarantine. If macOS blocks the app after a browser download, run `xattr -dr com.apple.quarantine /Applications/MacSide.app` once, or right-click MacSide.app → Open → Open. Automatic in-app updates still verify signed/notarized releases when `MACSIDE_TEAM_ID` is configured.
+It contains `MacSide.app` with the complete runtime inside
+`MacSide.app/Contents/Resources/MacSide/`, plus docs and command wrappers at the
+top level. It has no Git history and no `.state/`.
 
-## Start
+### About unsigned builds
 
-### Mac app control center
+Releases are published as unsigned community builds, so no Apple Developer
+account is needed. Downloading with `curl` avoids the browser quarantine flag.
+
+If macOS still blocks the app after a browser download, do one of these:
+
+- Run `xattr -dr com.apple.quarantine /Applications/MacSide.app` once.
+
+- Right-click **MacSide.app** → **Open** → **Open**.
+
+Automatic in-app updates still verify signed and notarized releases when
+`MACSIDE_TEAM_ID` is set.
+
+## Start the server
+
+### The Mac app control center
 
 **`MacSide.app` is a normal menu bar app.** Double-click it, run
-`open MacSide.app`, or use the one-line download above. There is no window or
-Dock tile until you ask for one. Click the MacSide icon in the menu bar for
-**Start/Stop**, a pending-device count with **Approve**, safe-network
-**Forget/status** controls, the masked setup URL, and **Open MacSide**. The QR
-code, **Reveal**, **Copy URL**, **Copy token**, **Mark current network safe**,
-and auto-start live in the full control center, which has seven tabs (token
-controls live in **Server**):
+`open MacSide.app`, or use the one-line download above.
 
-- **Server** — choose a port (default `47829`), press **Start**, and the bundled
-  Python server starts. The QR code appears here; **Copy URL** or **Open** are
-  also available. The visible server log redacts tokens, and the displayed
-  setup URL hides the token until you press **Reveal**. **Copy URL** and
-  **Copy token** ask for confirmation first. Press **Stop** when you are done.
-- **Devices** — see trusted and pending devices, approve a pending phone, and
-  remove/revoke access. Changes apply to the running server.
-- **Token** controls live in the Server tab: **Reveal** shows the master token,
-  **Copy token** copies it, and **Copy URL** copies the full phone link; both
-  copy actions ask for confirmation.
-- **Updates** — check GitHub for a newer release, install it, or turn on
-  automatic checks when the app opens. Token and device approvals are preserved.
-- **Helpers** — install the optional Homebrew addons from the bundled `Brewfile`
-  or uninstall them. Results appear in an in-app notice; `install-helpers.command`
-  is available separately.
-- **Permissions** — request or re-check Screen Recording, Accessibility,
-  Automation, Bluetooth, and Location Services; reset prompts; and open Privacy
-  & Security.
-- **Themes** — pick a preset card that recolors the whole Mac app window, and a
-  separate starting card for phones that have never chosen one. The active card
-  has an accent frame and check mark. Phones that already picked a color keep
-  their saved choice.
-- **Wi-Fi** — mark the networks you trust, including **Mark current network
-  safe**, and turn on auto-start. MacSide checks the connected network every 10
-  seconds and starts the server on a marked one. A manual **Stop** keeps it
-  stopped until you leave and rejoin that network.
+There is no window and no Dock tile until you ask for one.
 
-The menu bar popover can forget a saved safe network and show its status, but
-**Mark current network safe** and the auto-start switch are in the Wi-Fi tab.
-Only mark networks you trust: auto-start makes the phone panel reachable on that
+Click the MacSide icon in the menu bar for:
+
+- **Start** and **Stop**.
+
+- A pending-device count with **Approve**.
+
+- Safe-network **Forget** and status controls.
+
+- The masked setup URL.
+
+- **Open MacSide**.
+
+The QR code, **Reveal**, **Copy URL**, **Copy token**,
+**Mark current network safe**, and auto-start live in the full control center.
+
+It has seven tabs. Token controls live in the **Server** tab.
+
+#### Server tab
+
+Choose a port (the default is `47829`) and press **Start**. The bundled Python
+server starts.
+
+The QR code appears here. **Copy URL** and **Open** are also available.
+
+The visible server log redacts tokens. The setup URL hides the token until you
+press **Reveal**.
+
+**Copy URL** and **Copy token** ask for confirmation first. Press **Stop** when
+you are done.
+
+This tab also holds the token controls: **Reveal** shows the master token,
+**Copy token** copies it, and **Copy URL** copies the full phone link.
+
+#### Devices tab
+
+See trusted and pending devices, approve a pending phone, and remove or revoke
+access.
+
+Changes apply to the running server right away.
+
+#### Updates tab
+
+Check GitHub for a newer release and install it, or turn on automatic checks
+when the app opens.
+
+Token and device approvals are preserved across updates.
+
+#### Helpers tab
+
+Install the optional Homebrew addons from the bundled `Brewfile`, or uninstall
+them.
+
+Results appear in an in-app notice. `install-helpers.command` is also available
+on its own.
+
+#### Permissions tab
+
+Request or re-check Screen Recording, Accessibility, Automation, Bluetooth, and
+Location Services.
+
+You can also reset prompts and open **Privacy & Security** from here.
+
+#### Themes tab
+
+Pick a preset card to recolor the whole Mac app window.
+
+There is also a separate starting card for phones that have never chosen a
+theme. The active card has an accent frame and a check mark.
+
+Phones that already picked a color keep their saved choice.
+
+#### Wi-Fi tab
+
+Mark the networks you trust, including **Mark current network safe**, and turn
+on auto-start.
+
+MacSide checks the connected network every 10 seconds and starts the server on a
+marked one.
+
+A manual **Stop** keeps the server stopped until you leave that network and join
+it again.
+
+The menu bar popover can forget a saved safe network and show its status. The
+**Mark current network safe** button and the auto-start switch are in the Wi-Fi
+tab.
+
+Only mark networks you trust. Auto-start makes the phone panel reachable on that
 LAN.
 
-Closing the control center window does not quit MacSide — it stays in the menu
-bar. Use **Quit MacSide** in the Mac app menu or **⌘Q** to quit and stop the
-server.
+### Closing the window
+
+Closing the control center window does not quit MacSide. It stays in the menu
+bar.
+
+Use **Quit MacSide** in the Mac app menu, or **⌘Q**, to quit. Quitting also stops
+the server.
+
+### Where state lives
 
 The app keeps state in `~/Library/Application Support/MacSide/state`, outside
-the app bundle. On first launch it imports only a legacy `.state/` folder from
-inside its own bundled runtime
-(`MacSide.app/Contents/Resources/MacSide/.state`), so older paired phones can
-stay paired; it never reads tokens from parent folders. Do not change the port
-while the server is running; a new IP/port needs a new URL and QR.
+the app bundle.
+
+On first launch it imports only a legacy `.state/` folder from inside its own
+bundled runtime, at
+`MacSide.app/Contents/Resources/MacSide/.state`. That keeps older paired phones
+paired.
+
+It never reads tokens from parent folders.
+
+Do not change the port while the server is running. A new IP or port needs a new
+URL and a new QR code.
 
 No Rex, separate terminal, or QR utility is needed for normal Mac-side setup.
 Rex is only used by the optional **Run in Terminal** actions on the phone.
@@ -108,36 +215,71 @@ zsh scripts/launch.sh --port 47830   # update check, permissions, then server
 # or: python3 core/server.py --port 47830
 ```
 
-`scripts/launch.sh` `cd`s to the app dir, runs `scripts/update.sh`, starts
-`scripts/request-permissions.sh` in the background, then `exec`s
-`core/server.py`. `core/panel.html`, `core/panel.css`, and `core/panel.js` are
-read on every request. Only one process can bind the chosen port; stop the other
-server or use a different port. A terminal launch prints the same URL/QR info
-that the app shows in its window.
+Here is what `scripts/launch.sh` does:
 
-## Connect phone
+1. Changes into the app directory.
 
-1. Phone joins same trusted Wi-Fi/LAN.
-2. In the MacSide app **Server** tab, scan the QR code in the window or copy the
-   setup URL: `http://<MAC-LAN-IP>:47829/#t=<TOKEN>`. The token lives in the URL
-   fragment; the app masks it until you press **Reveal**.
-3. No external QR utility is required. The app generates the QR natively; a
-   terminal launch also writes `.state/panel-qr.png` when `qrencode` is present.
-   Only `#t=<TOKEN>` works now; the old `?t=<TOKEN>` link is no longer accepted.
-   Keep token/QR private.
-4. First time: enter device name and **Request access**, then select the pending
-   row in the app's **Devices** tab and press **Approve**.
+2. Runs `scripts/update.sh`.
+
+3. Starts `scripts/request-permissions.sh` in the background.
+
+4. Runs `exec core/server.py`.
+
+`core/panel.html`, `core/panel.css`, and `core/panel.js` are read fresh on every
+request.
+
+Only one process can use the chosen port. Stop the other server or pick a
+different port.
+
+A terminal launch prints the same URL and QR information that the app shows in
+its window.
+
+## Connect your phone
+
+1. Join the same trusted Wi-Fi or LAN on the phone.
+
+2. In the MacSide app's **Server** tab, scan the QR code or copy the setup URL:
+
+   ```
+   http://<MAC-LAN-IP>:47829/#t=<TOKEN>
+   ```
+
+   The token lives in the URL fragment. The app masks it until you press
+   **Reveal**.
+
+3. No external QR utility is needed. The app makes the QR code itself.
+
+   A terminal launch also writes `.state/panel-qr.png` when `qrencode` is
+   installed.
+
+   Only `#t=<TOKEN>` works now. The old `?t=<TOKEN>` link is no longer accepted.
+   Keep the token and QR code private.
+
+4. The first time you connect, enter a device name and press **Request access**.
+
+   Then select the pending row in the app's **Devices** tab and press
+   **Approve**.
 
 ### Home-screen shortcut
 
-Open the URL in Safari on iPhone and tap **Share → Add to Home Screen** (on
-Android Chrome, **⋮ → Install app / Add to Home screen**). Name it **MacSide**.
-It opens full-screen like a normal app. The token is saved in that browser, so
-the shortcut reconnects without rescanning the QR; if it lands on the lock
-screen, reveal/copy the master token in the app's **Server** tab and paste it
-once. Browsers only allow the optional offline service worker on HTTPS/localhost,
-so on a plain-HTTP LAN address the shortcut still works without an offline cache.
+Open the URL in Safari on iPhone and tap **Share → Add to Home Screen**.
 
-The app shows URL, token, bind status, QR, and firewall notes; terminal launches
-print the same details. Never commit `.state/` or the app state folder;
-never share token/QR/devices.
+On Android Chrome, use **⋮ → Install app / Add to Home screen**.
+
+Name it **MacSide**. It then opens full-screen like a normal app.
+
+The token is saved in that browser, so the shortcut reconnects without rescanning
+the QR code.
+
+If it lands on the lock screen, reveal or copy the master token from the app's
+**Server** tab and paste it once.
+
+Browsers only allow the optional offline service worker on HTTPS or localhost.
+On a plain-HTTP LAN address the shortcut still works, just without an offline
+cache.
+
+The app shows the URL, token, bind status, QR code, and firewall notes. Terminal
+launches print the same details.
+
+Never commit `.state/` or the app state folder. Never share the token, QR code,
+or device list.

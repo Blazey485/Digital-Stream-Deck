@@ -2,21 +2,83 @@
 
 [← README](../README.md) · [All docs](README.md)
 
-Grant to MacSide.app (or the terminal app running a manual server); macOS
-permissions are per app. `scripts/request-permissions.sh` triggers prompts but
-cannot grant them.
-Denied → System Settings → Privacy & Security; restart when needed. No package
-can replace permission. Allow local network/firewall.
+macOS gives permissions per app. Grant them to **MacSide.app**, or to the
+terminal app if you run the server by hand.
 
-Screen Recording for screenshots; Accessibility/Automation for System Events
-for Lock/Unlock/brightness/Spaces/Sleep/Restart/Shut down/Empty trash/Eject/
-Privacy/media; Automation target app; Finder trash/eject; Unlock locked Mac;
-dark/light/Shortcuts target; `blueutil`+Bluetooth; `switchaudio-osx`; optional
-`qrencode`. **Location Services** for MacSide.app is needed to read the current
-Wi-Fi network name: without it macOS redacts the SSID and **Mark current network
-safe** reports that Wi-Fi is not connected. Grant it in System Settings →
-Privacy & Security → Location Services (the Permissions tab has a button).
-Phone: same LAN, correct IP, server, firewall, no AP isolation/VPN;
-`curl http://<MAC-LAN-IP>:47829/health`. `401` rescan/re-pair; `403`; `429`;
-`404`; blank screenshot; ~45s Wi-Fi; port `lsof -nP -iTCP:47829 -sTCP:LISTEN`;
-QR `.state/panel-qr.png`; offline restart; text-only clipboard.
+`scripts/request-permissions.sh` triggers the prompts, but it cannot grant
+anything for you.
+
+If you denied a permission, open **System Settings → Privacy & Security** and
+change it there. Restart the app when needed.
+
+No package or script can replace a permission. Also allow the server through the
+firewall and local-network settings.
+
+## What each permission is for
+
+- **Screen Recording** — screenshots.
+
+- **Accessibility** and **Automation** — System Events, used for Lock, Unlock,
+  brightness, Spaces, Sleep, Restart, Shut down, Empty trash, Eject, Privacy
+  mode, and media keys.
+
+- **Automation** — also needs its target app allowed. Finder needs separate
+  access for trash and eject. Unlock needs access while the Mac is locked.
+  Dark/light mode and Shortcuts need their own target allowed.
+
+- **Bluetooth** — used with `blueutil`.
+
+- **Audio output switching** — uses `switchaudio-osx`.
+
+- **QR image files** — optional, uses `qrencode`.
+
+- **Location Services** — reads the current Wi-Fi network name.
+
+  Without it, macOS hides the SSID. **Mark current network safe** then reports
+  that Wi-Fi is not connected.
+
+  Grant it in **System Settings → Privacy & Security → Location Services**. The
+  app's **Permissions** tab has a button that takes you there.
+
+## When the phone cannot connect
+
+Check these in order:
+
+- Phone and Mac are on the same LAN.
+
+- The URL uses the Mac's current IP address.
+
+- The server is running.
+
+- The firewall allows the server.
+
+- The network has no AP isolation and no VPN in the way.
+
+You can test the server from the phone's browser or another device:
+
+```bash
+curl http://<MAC-LAN-IP>:47829/health
+```
+
+## Error codes and odd behavior
+
+- **`401`** — rescan the QR code or pair again.
+
+- **`403`** — the device is pending or not allowed. Check **Devices** in the app.
+
+- **`429`** — too many attempts. Wait a minute and try again.
+
+- **`404`** — check the URL and the port.
+
+- **Blank screenshot** — Screen Recording is probably missing.
+
+- **Wi-Fi drops for about 45 seconds** — expected while the network restarts.
+
+- **Port already in use** — find the other process with
+  `lsof -nP -iTCP:47829 -sTCP:LISTEN`.
+
+- **QR image file** — a terminal launch writes `.state/panel-qr.png`.
+
+- **Server not reachable after restart** — start it again and rescan.
+
+- **Clipboard shows text only** — images and rich formats are not supported.
