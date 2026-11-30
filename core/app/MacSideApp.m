@@ -12,8 +12,9 @@ static NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
 static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
 static NSArray<NSString *> *MacSideThemeOrder;
 static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
+static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
-@interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
+@interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) NSTabView *tabs;
@@ -131,6 +132,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
             @"line": @"#376849"
         }
     };
+    MacSideSwatchCache = [NSMutableDictionary dictionary];
 }
 
 - (void)applyPendingAppUpdate {
@@ -349,8 +351,17 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 
 - (void)openControlCenter {
     [self.popover close];
+    // Accessory apps cannot be activated, so a click can be swallowed just to
+    // focus the window. Make it a normal app while the control center is open.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)windowWillClose:(NSNotification *)notification {
+    (void)notification;
+    // Back to a menu bar agent once the optional window is gone.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 }
 
 - (void)quitApp {
@@ -1538,8 +1549,15 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     NSString *name = [self savedMacTheme];
     NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
     BOOL dark = [palette[@"dark"] boolValue];
-    NSAppearance *appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
-    self.window.appearance = appearance;
+    NSString *appearanceName = dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua;
+
+    // Reassigning an identical appearance makes AppKit redraw the whole view
+    // tree. All six presets are dark, so only change it when it really differs.
+    if (![self.window.appearance.name isEqualToString:appearanceName]) {
+        NSAppearance *appearance = [NSAppearance appearanceNamed:appearanceName];
+        self.window.appearance = appearance;
+        self.popoverRootView.appearance = appearance;
+    }
     self.window.backgroundColor = [self themeColor:@"bg" palette:palette];
 
     NSView *content = self.window.contentView;
@@ -1558,9 +1576,8 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
         [self applyThemeToView:self.topBar palette:palette];
     }
     if (self.popoverRootView) {
-        // The popover is not inside self.window, so it needs its own appearance
-        // and background. Otherwise light-mode system colors fight the palette.
-        self.popoverRootView.appearance = appearance;
+        // The popover is not inside self.window, so it needs its own palette
+        // background. Its appearance is set above only when it changes.
         self.popoverRootView.wantsLayer = YES;
         self.popoverRootView.layer.backgroundColor = [self themeCGColor:@"bg" palette:palette];
         [self applyThemeToView:self.popoverRootView palette:palette];
@@ -1580,6 +1597,11 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 // A small "window preview" so each card shows the whole palette, not just one
 // color. The selected card gets an accent frame and a check badge.
 - (NSImage *)swatchImageForTheme:(NSString *)name selected:(BOOL)selected {
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", name, selected ? @"on" : @"off"];
+    NSImage *cached = MacSideSwatchCache[cacheKey];
+    if (cached) {
+        return cached;
+    }
     NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
     NSColor *background = [self themeColor:@"bg" palette:palette];
     NSColor *surface = [self themeColor:@"surface" palette:palette];
@@ -1589,7 +1611,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
     NSColor *muted = [self themeColor:@"muted" palette:palette];
     NSColor *line = [self themeColor:@"line" palette:palette];
     NSSize size = NSMakeSize(96, 64);
-    return [NSImage imageWithSize:size flipped:YES drawingHandler:^BOOL(NSRect rect) {
+    NSImage *image = [NSImage imageWithSize:size flipped:YES drawingHandler:^BOOL(NSRect rect) {
         NSBezierPath *outer = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:8 yRadius:8];
         [background setFill];
         [outer fill];
@@ -1630,6 +1652,8 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
         }
         return YES;
     }];
+    MacSideSwatchCache[cacheKey] = image;
+    return image;
 }
 
 - (NSButton *)themeButtonForTheme:(NSString *)name action:(SEL)action {
@@ -1700,6 +1724,7 @@ static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
                                                        defer:NO];
     window.title = @"MacSide";
     window.minSize = NSMakeSize(780, 580);
+    window.delegate = self;
     self.window = window;
 
     NSView *content = window.contentView;
