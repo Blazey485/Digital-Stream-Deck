@@ -67,6 +67,9 @@ internet. macOS only; Windows is unsupported.
   </tr>
 </table>
 
+> [!NOTE]
+> **See how to install:** open the [install guide](INSTALL.md) for step-by-step setup.
+
 ## Contents
 
 - [Quick start](#quick-start)
