@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Wake the Mac and type a one-time password at the lock screen.
 #
 # The password arrives on stdin from the phone and is never written to disk.

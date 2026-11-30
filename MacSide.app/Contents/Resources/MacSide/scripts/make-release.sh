@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Build MacSide.zip with only the files needed to run the app, plus SHA256SUMS.
 #
 # Publishing gate: by default this script refuses to package an app that is not
@@ -55,7 +57,7 @@ STAGE="$TMP/MacSide"
 for name in server.py panel.html panel.css panel.js Logo.png manifest.webmanifest sw.js LICENSE; do
     /bin/cp "$APP_DIR/core/$name" "$STAGE/core/$name"
 done
-for name in README.md TLDR.md INSTALL.txt Brewfile install-helpers.command; do
+for name in README.md TLDR.md INSTALL.md INSTALL.txt Brewfile install-helpers.command; do
     /bin/cp -p "$APP_DIR/$name" "$STAGE/$name"
 done
 /bin/cp "$APP_DIR/start.command" "$APP_DIR/update.command" "$STAGE/"

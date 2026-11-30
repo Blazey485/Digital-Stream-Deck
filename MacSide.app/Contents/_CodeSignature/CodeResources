@@ -10,23 +10,27 @@
 		</data>
 		<key>Resources/MacSide/Brewfile</key>
 		<data>
-		RKilI7rja2az+RnXLq+VCYZb6yQ=
+		xEyjyPphjkfB+/EHK8xt5Wn6XEk=
+		</data>
+		<key>Resources/MacSide/INSTALL.md</key>
+		<data>
+		diq6E5STkZJfsY412X3z//XOO/s=
 		</data>
 		<key>Resources/MacSide/INSTALL.txt</key>
 		<data>
-		7CUCJXvuwSphyoNcE/+jORgxAv0=
+		HWyC4Uiw4pur0quo9Fu53if49Bk=
 		</data>
 		<key>Resources/MacSide/README.md</key>
 		<data>
-		1xVqfrGvKPMGKVG1DbEUoiedM3I=
+		qTJHroGs3xOMIToG8NlGITMpwOU=
 		</data>
 		<key>Resources/MacSide/TLDR.md</key>
 		<data>
-		diBNfazn5H4lMQk9IbvO2q4e85c=
+		78Ppkw0r27vAtEcfN5KXJsiQ51Y=
 		</data>
 		<key>Resources/MacSide/core/LICENSE</key>
 		<data>
-		bIAUVFNw2JUynMqa2zbblLvfL4o=
+		HcxoNvLVNkmRhP0Ja7aFkuKkkcs=
 		</data>
 		<key>Resources/MacSide/core/Logo.png</key>
 		<data>
@@ -34,11 +38,11 @@
 		</data>
 		<key>Resources/MacSide/core/app/MacSideApp.m</key>
 		<data>
-		y+hB/WY5NsPAMqsXA96nKvcDdFs=
+		5gMD4LXXEkTeUtRrNVC3sr8JXrU=
 		</data>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
 		<data>
-		kQ9+uq4fRDwAGfzT2vstA3xcgGI=
+		2LiIHVOy/Ax3vn1RLvDBAv2ifb8=
 		</data>
 		<key>Resources/MacSide/core/manifest.webmanifest</key>
 		<data>
@@ -46,163 +50,163 @@
 		</data>
 		<key>Resources/MacSide/core/panel.css</key>
 		<data>
-		xQSDqCpDQk0G2693olZFh73xIbM=
+		QrCnjRTyytAOnK2nJ0ZqYcxA8Ks=
 		</data>
 		<key>Resources/MacSide/core/panel.html</key>
 		<data>
-		prez4dsM+C0obnEKhmsGz1hrMX0=
+		s/y1GXDQSQz+n+nJTQBGt8hJ0+k=
 		</data>
 		<key>Resources/MacSide/core/panel.js</key>
 		<data>
-		8bf6u48Iamjxjr06TPpyT7CJ6Vs=
+		j62Rm3uQlLYqaAK6QeDWvdFtSBA=
 		</data>
 		<key>Resources/MacSide/core/server.py</key>
 		<data>
-		i/E7DRGKFdDYb0V6LaG1tObINJ8=
+		DjsImnZvuzygtFN0wm8MRp98wqw=
 		</data>
 		<key>Resources/MacSide/core/sw.js</key>
 		<data>
-		nsBg3segJeS9L45uHHDSpmCeFE0=
+		svG/pS4eJUNQLmFp4NEhDq/e4D0=
 		</data>
 		<key>Resources/MacSide/install-helpers.command</key>
 		<data>
-		JKvykVzt5WtAreN2mK1EFYctOIE=
+		VMEhbdnK4OGon5aa4P8NKZJaqSc=
 		</data>
 		<key>Resources/MacSide/scripts/app-server.sh</key>
 		<data>
-		qILdpR26CW+iMCyxITmUbeE1cd8=
+		CVl8wU40Fw6/e9H1XP1eFtwqamw=
 		</data>
 		<key>Resources/MacSide/scripts/app-swap.sh</key>
 		<data>
-		hEFYeGmsMQahEA3B8u3WKrUtmVI=
+		A0o6uTB4pmGhddAFTaH83Gk+aH4=
 		</data>
 		<key>Resources/MacSide/scripts/app-update.sh</key>
 		<data>
-		4bfJsE0iQ9sILW/+MFuHy4IQUR4=
+		lFJGphgpfuyqKnnU46Z7taXv7lI=
 		</data>
 		<key>Resources/MacSide/scripts/audio-output.sh</key>
 		<data>
-		yPtyEg5xtsCZxftVDYaneLAByDI=
+		6oaYuVYOVViYjJC0H68Z8vL2BaQ=
 		</data>
 		<key>Resources/MacSide/scripts/build-app.sh</key>
 		<data>
-		tzz4GUF5lHiTh6M60iW6walTopg=
+		ai7diNbOD/Q4xc364O328R+5kE4=
 		</data>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
 		<data>
-		d2+qOrWhduOHubRefwquX/Hz+jw=
+		n4Lgrw9q/WWr70glb9hbapvCtE8=
 		</data>
 		<key>Resources/MacSide/scripts/encrypt-auth.py</key>
 		<data>
-		3d9UC7PXqxK/u5WBwbvI65DtT2Y=
+		mmcdUECow3OC2ZC/2xV3ZP4Hi6A=
 		</data>
 		<key>Resources/MacSide/scripts/ensure-python.sh</key>
 		<data>
-		QCdgcvI7IGA0JmNoDngvMXanBYo=
+		DRxvjTCmb4Rs/tuB+zf2ziay/3Q=
 		</data>
 		<key>Resources/MacSide/scripts/force-note.sh</key>
 		<data>
-		qoQ/e5E7XGiY+HXYLxY8MRs16J0=
+		HjdZ/yYnMqIqug3TBMffo2UXXRo=
 		</data>
 		<key>Resources/MacSide/scripts/install-helpers.sh</key>
 		<data>
-		lOfaT3S6+6AK7YQ2YId6ErJQVoY=
+		qIlEJjerikuDE6Gd2kIdKQnIDQc=
 		</data>
 		<key>Resources/MacSide/scripts/lan-ip.sh</key>
 		<data>
-		2MaKGunxO+46xoqa8sPMmEnDS8s=
+		A/1md7rEv9+R4P0ACYqmNHBbnaY=
 		</data>
 		<key>Resources/MacSide/scripts/launch.sh</key>
 		<data>
-		L3HNcmW2EDlIeAuvVcsO/vFTkl8=
+		POZqkSQTG27ZjK6/hZBWXuFvfIU=
 		</data>
 		<key>Resources/MacSide/scripts/lock.sh</key>
 		<data>
-		ObG7gamzq4nFZCvRIdNPlr73YXo=
+		tpgwlaY569t5LYI8nJQRwQ90JAc=
 		</data>
 		<key>Resources/MacSide/scripts/make-dmg.sh</key>
 		<data>
-		8wMH05s7R/bcqUAo51ts3pq8bEI=
+		mQXgXK620Pfn+MfUyAbUzW/Au78=
 		</data>
 		<key>Resources/MacSide/scripts/make-icon.py</key>
 		<data>
-		iQ8eTgkG/PFRzrTlCMu1pioFHd0=
+		APMjdb0bNVnw6sfkRiHpQUVm/I4=
 		</data>
 		<key>Resources/MacSide/scripts/make-release.sh</key>
 		<data>
-		ZqXP+3ZnlncghUlDdz3qHTUfb4U=
+		FNMhZ3WZQWKukcYQ4iCj9qxw6ag=
 		</data>
 		<key>Resources/MacSide/scripts/media-control.sh</key>
 		<data>
-		PDTw2YR0KUvIqPYcsXkofRPYQsM=
+		CM0wuUTC4M2hyjs/ggFGRerSAno=
 		</data>
 		<key>Resources/MacSide/scripts/notify-mac.sh</key>
 		<data>
-		cqXP3mjY6o3NMtUOSB/OUoc91MA=
+		NVL/vaeto7801WWKgrZOy7Xmwvw=
 		</data>
 		<key>Resources/MacSide/scripts/open-terminal.sh</key>
 		<data>
-		48bfaKRKo1muApsDreOrNn5/e/I=
+		mpflyYhaSmXDwkTq5hG2QC1aNiM=
 		</data>
 		<key>Resources/MacSide/scripts/ping-mac.sh</key>
 		<data>
-		Lk993R08R4zI700+ERfk+HEV8GA=
+		YKhjnxCw2FfYNM2/JuUw9wdIFdw=
 		</data>
 		<key>Resources/MacSide/scripts/privacy-mode.sh</key>
 		<data>
-		+DUdr/cohytleG6YvD586Z8SUvQ=
+		nog88IyfuTRxV2DtsRYXu9kbdMU=
 		</data>
 		<key>Resources/MacSide/scripts/request-permissions.sh</key>
 		<data>
-		xNhNRf3aZ44pF/rmZF8cw3wHN4I=
+		krux624aDG2VcoOcFwVNO4mQB/Q=
 		</data>
 		<key>Resources/MacSide/scripts/screenshot.sh</key>
 		<data>
-		g3I6Cf461d3bgFAR6L3E2Q0h6Sg=
+		1P0TuXUEf403PdRut4PMrIiAkAk=
 		</data>
 		<key>Resources/MacSide/scripts/set-clipboard.sh</key>
 		<data>
-		5Aola3cZiLbVroUSE7NLWZ+s8Ps=
+		Nsb9Xnx6LC5meMMHDJklPRymUh4=
 		</data>
 		<key>Resources/MacSide/scripts/sign-and-notarize.sh</key>
 		<data>
-		eh6zORE94IJN3j3Zw3LhPlYRI+o=
+		+tPEnj4V8PvohgJ5AWIrzk0UJ9k=
 		</data>
 		<key>Resources/MacSide/scripts/space.sh</key>
 		<data>
-		BBpM80o4a6txncyZTEEOgvtUaCg=
+		Fl54Que54PSCZUc3/DUS1GejCZw=
 		</data>
 		<key>Resources/MacSide/scripts/toggle-bluetooth.sh</key>
 		<data>
-		0qnwmbWdCCRh5spqH/btcrlE8uw=
+		0c/1n/Qe1AWQJ6NbPkB/Dx1qlqk=
 		</data>
 		<key>Resources/MacSide/scripts/toggle-wifi.sh</key>
 		<data>
-		X3IrmGBDOEXdi/pAZ20zzeqBsCM=
+		pSCQFVwV5n4EnGmF+IwZunchLa4=
 		</data>
 		<key>Resources/MacSide/scripts/unlock.sh</key>
 		<data>
-		3SyVfDNAYh9Mg/JZTYTrAv8bkbw=
+		hgEUODcbI23uyl6qs/H314wn+Vg=
 		</data>
 		<key>Resources/MacSide/scripts/update.sh</key>
 		<data>
-		68xZo1I8CH3/qr4xF6SfPdALDTM=
+		S/JQ1PyijlgRAIh2moVSZi0vB80=
 		</data>
 		<key>Resources/MacSide/scripts/verify-release.sh</key>
 		<data>
-		JllZGV0ivqjT9Ep9R17brE8bR0Y=
+		wjjFoV+HkpJDOWcp7aiu5h4UqdI=
 		</data>
 		<key>Resources/MacSide/scripts/wifi-ssid.sh</key>
 		<data>
-		k7wyH+Qr/cp6wWuGWBKkYF3Yjng=
+		yJg2QT3Yym6Qb6tN9V76goB/kFA=
 		</data>
 		<key>Resources/MacSide/start.command</key>
 		<data>
-		uZW+vf56I0dalKKXXELyDUmz3y8=
+		JCxh1znOuhO/evqeIbURyC6EzIM=
 		</data>
 		<key>Resources/MacSide/update.command</key>
 		<data>
-		/z488htUSn3rNWFxj9Px2s02E4Q=
+		NPCBSbJdNPh5h1kS4wI6fLxkodo=
 		</data>
 		<key>Resources/MacSideLauncher.sh</key>
 		<data>
@@ -222,35 +226,42 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			7tsVdozTL0ayEuQjTFpIB6fHZgtvU3Lg9OCTyEB+RT0=
+			Yu7FGt8jl+RReMKqu+kjkwKwANuxwXYzo4ZE90k3AlM=
+			</data>
+		</dict>
+		<key>Resources/MacSide/INSTALL.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			nkcEzTs+JATBRl+36bdbUCm9MUoEUC8imB9wQn8XWsI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/INSTALL.txt</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			+TGu8076BHXBE/qL/v9r1SBAvcOtQ+0YB8zGA4qKtxg=
+			SxQ+oe0CWUHwTk+Q/AQ2Y2PCnqapQdN7ChXq/fTko1U=
 			</data>
 		</dict>
 		<key>Resources/MacSide/README.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			o4d2chAhxLxIeciF5v4ZntQ0rm+mCcGGbxKX0FEOr/0=
+			Vrfw/OHWWdJTaGaJZTxJijqisIfDTSkLJRTBzJ6uH/c=
 			</data>
 		</dict>
 		<key>Resources/MacSide/TLDR.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			uCztamGEo+r6QQdhT+l/ubf8zWIOWHkVZA6U0YnoQAE=
+			tIth9+5z04X0SwcYTuJqOnrwVV3v5AzVVwJntyi4+zU=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/LICENSE</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			oJ1xjcG7wJk/ZWXvmGrbtHpJeDfqOTkJYMs42dmGxrM=
+			EatCICAOr6MZXoVxvVFZxDheWIrnx+nTAjVlNU6P5nI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/Logo.png</key>
@@ -264,14 +275,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			Si2JMqGLmlB3RvG5XFe/HQ1Mb76T5hMXAp88Nd4Mmz0=
+			xq+A/qQBrJlZVhjL4Ak6URjg3cEg1v6kS6lvLh2XdLQ=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			ZWOfzIpETC8zDlJL+lLPJqUjWS1kh9T7ix88SrKM+DU=
+			pInNfXVWbnen6pBEcAqy0rNz1RVF2oPoJDGGX+K89Tc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/manifest.webmanifest</key>
@@ -285,280 +296,280 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			c4lrVR147HFVnUfAR7H7Iuf37clXxRZ+F+Vsm5xa2OE=
+			8+ymZ8KOHl1z9NreojWLUGNFkeXcBwEXkO0eSWLZHhA=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/panel.html</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			z0HQz/vRYzjNoPzoVq5kQ2Zb3L5brmg2TWXNMzcqXGM=
+			9EZqyJOYx4FkNcUxuxiTtcfxueRSENFSdNkGelWYQPE=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/panel.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			KqdgZPCEKSKLZmkj7eZQj/LYHDJ6vOLJRudkXzA8RI4=
+			1F3G+Vp17YwDBACd9JS4khBRToJNTzYu2h9dykLXEXI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/server.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			H8k8q5axokaDBRmvLqdAVmbuHcMtT4tUZD3L7DyHkzk=
+			LZxTQUOXj8AIQERZOJsixBJFdB7xq+GeZXaYe8CXauc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/sw.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			deGYrGMMjTPQu07yAyl/qQ7HQOVEfpfKRAmxmbf+ehM=
+			jv3TVrhriUhlQjj8rvTMNNOwx8lwNyC6LPDTPhz/l08=
 			</data>
 		</dict>
 		<key>Resources/MacSide/install-helpers.command</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			WCj8jveO0XcJhglSD4RbGXLIH+Ntd5vyS5I3dO6IpGw=
+			MLiYdndj2HNd1Yv8zZzeiBx68RFiJBL2V2ThE0VUGCA=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/app-server.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			wWrcGOAQ73Ijx1GJOOh+5vb9WZi1H3TMwgiRijdK4Rk=
+			jUCTqx7296aaysAAFjLMn/SB+JSMw4qGm2w0JGXksTI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/app-swap.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			QaBAlTFzL/eiFY5gTFWxxARS3leEEMFsouUL3q9hZhk=
+			2uNAiSXBlTDGvBUmqNMWc5F1h7de0xCIJSNnuTVbNig=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/app-update.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			ktuabxcPJ1BnnxYI7v1k3hLHfpDrWwhGnSdeMsZ2T2g=
+			Us1+1cQ34s6lV6z/WMzdK751k/fRqGLhZoyatHW6rJM=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/audio-output.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			0R5W5DpRGLGN2esWHA/9saE6iSogXLR7pIZD6QvdXdg=
+			4mEviklCqsgD8Jny0OOCla3GvE/4kC5w0d3elI+GC4k=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/build-app.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			tM4SmlCZKQp9aO8YRF68SFhdz4zI1LZYjm1/rdFoGks=
+			4ABa5ue6tLzNVnEl0cw35agm+W4kOT3iBDeohE4Bciw=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			xX55h9CuN7wLH3AaUh9JqpTQaVPYYCgpI7VmWeKi8Yg=
+			Oqdpg//qv24RtChwNdOLqvdliz9wETVyiqaU0ghgKeI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/encrypt-auth.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			lqeprXVSaUpBbDeZD74nAkkDsLoLHKMegyCWL/uyTkc=
+			l513xcOiGgH5TwiU8BuIINYU8NzP9oQ4r8qOrE/1/m0=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/ensure-python.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			i/jsPFF7MFKtH62z8S16XSar867/Qq9uH5Kl2B4i8KA=
+			kfr28mFlnpoipElgvUcPR2M6aKJD3tLmypuYptQgHxQ=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/force-note.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			LD+g5WbJhL1CJbp1lyQXgGx+83gSTnQpeSDIBWTtbrs=
+			wNVN+tqLbsaUREfp2cgBh9xhJhi6hRge/rk79O8efOc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/install-helpers.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			nlmvYnOPZY7EjSufMXE7O7lLSQ6h+hksklOzJZUFJOM=
+			VF4pTtX47yswRSnvhbDzUtcnSs0m96kA6tvZjLo7E9k=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/lan-ip.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			KmeJRxh/9Gjvw4+4g5pLb7ASUCrRoXQTeKafHvx6lW0=
+			9ZP74qloTFEIy+JHNToh3hms6XqeWqzTdScqPOTYuqg=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/launch.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			hus6M6le4xHwuSRS40ramoEWUre1lcNOSt0OrIDfWPw=
+			6iR/F+RZ/I8qSM4UoILiQDaqPGQttLZw8XsjggeYfZQ=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/lock.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			3Lgx04ocMeH/O/5FWBlA1pjiS98RivZrog9rlygW3Fc=
+			qhsPdctJepPDHnTParJOntYGEe/BCqu6ZKlBfYzEm3M=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/make-dmg.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			kE2debdEimRAdgHQz3JtHHieQ8vxFiTPCJlxewxuI4k=
+			XCG5ZYZo/MYVnZQNZi5bFx4QDqr2mUvAxVjirfwRGao=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/make-icon.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			eTM8end4jyXYEPujxShduo1u1r+bviZ3Rc7WCyPHy4I=
+			f8Erz3/AKp8VOYPNSUWkkqe8MqlzVup77iT+FtkNWc0=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/make-release.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			ystsSNpbIA5NoEEjq56OhSgNogSmi2O2EMqG9GoREsw=
+			ajY6KxwoM3qHyCeYmqALQ60usEqaZ/0VHrZizcYoehg=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/media-control.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			40ppm4JRFQcQUH7tO0t3nO4Pxk21Afq7bUuq4deGZwo=
+			LFrSRQQQktefoWL1LpweW5mqTY9bvE82kP4tQLXoyHI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/notify-mac.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			GLFlI3n+Alg5Iv7W2ZWAG2WI6OOmkwl6VJcjmkGNN2s=
+			yWCUbSgutsSOTFNvvFJmt3NCNSRHxkWW3Ot12Kn+zwY=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/open-terminal.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			VT7urODxz4cA/7q8zQ5MCvn+vX+cVb6ponO5HcPsYjM=
+			UjXKwnA1giGsKKRGNtuko9R7lUTNg6cnJrYvrjJoqSc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/ping-mac.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			H5W1hb+axzjk1atf8nWYvJQqyZdT2d4ZS/q75Ghhu8o=
+			QR295/W5VarJ7W0dWpYIaHdW9vwVceXDSwrvTkZ3VjI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/privacy-mode.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			GfPw8Qn0gWYd8JPRrD9VoeF4oJZuEv0jnrcgz7E7+DE=
+			tzRIsNmsUM1dXcyITtoXkCoEMBFn/QFuqpxiWEPOrnc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/request-permissions.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			Qyal0K5TXsOp1uoATOi1oLQjvYdvhJ5XjC+kkCkEAT8=
+			P6BUtsykBzMRNi/nMe3nGDUNelj1GqC4drTF15AnZsg=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/screenshot.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			HD+IFR+PuCxv4jwufz/l6SQgNEDi0qhjiVugw6NNXYo=
+			P4YTPqUK/6gN1MhcLfuZ6xCZ/McG08zr355SWRIZhXI=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/set-clipboard.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			THH1tAqfjj2qB36wmWgyPvwiq9gvg2Xkif1XaeqeX+U=
+			uGk3RMfNYUcaA5obCgM1b40kzgDQ10iypC2aOlMlgNg=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/sign-and-notarize.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			2fJoJmR03AGjNg1uxqCqEuqyIAAMSdtN+F7oc6bSBOU=
+			ZuKeYlJ+ZqZt2T5mNzRDxLZizgk5hMvCRNh3NdrHJKA=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/space.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			520N8Gsh+f/mRmdXSinzxP4SxsskzOtHJw4l65AMvtk=
+			poRgd16OTsSkEAWg0Mt4/pYRQt3AhsKv9qDkSpZK3fg=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/toggle-bluetooth.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			zBi4s2xXTU7mqVDzPS8Jo1N0PhfEYPvd9TnJY3RJurk=
+			qQoUCd2HhcvH56Jdxw8d1pSyiRgdOOKa7iuVLj3GJvA=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/toggle-wifi.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			/yX3MvP0e6Pm3I9SBTTGtjoacFTLRLtMlB9e/eb/434=
+			MLx9l/8goWGppXtPUst7Yl6Yo0z3XZyE3jH5s1KPfcM=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/unlock.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			1Z08y7ieTBrDBeXv8WbKhotBvL62sN77nYYHxwXLiOE=
+			P3gwteB4PzxYmuw7ed8vWD3v41UGdJ85lbY9RpBI5qA=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/update.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			DzwW6GAXaBNMCDI8LpxpxObva0tl3gZrCHoOaUorTLY=
+			j6G1aMtdFi5YoxE8HfOtTmB8x6ao2TOiE+mGgVy+6iE=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/verify-release.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			qzGTSkawLQZKQ7ZqJMldmAy8/JRP0QjmaB6NuMP7ii4=
+			HUmRzYtZ9I73ERyi2FTcM1sIO88B+DBZcCh9krJrj1U=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/wifi-ssid.sh</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			dJYHQk5149rHwmE7yrmOv5/wZR5dHukuvOVDD2yrCPs=
+			uwKINE47tq0jML893T/4wvCQ9p//HThAVIgwKzd+kyE=
 			</data>
 		</dict>
 		<key>Resources/MacSide/start.command</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			Op3UJTwuLMaBUw9OE41ANMII9AfQQTQKsJgTQzOCHAw=
+			7OhGUA+/526kIZvWZeSWosZRxLByjT+UNKP38jGf6+s=
 			</data>
 		</dict>
 		<key>Resources/MacSide/update.command</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			KijHMCo+YLyFWrb4sDmVsqob2DfAlgnVFvYsS5TKWDQ=
+			XvJqliVEyJ951oQneog+QWr8ORpgFWglvRTpK6l8cOQ=
 			</data>
 		</dict>
 		<key>Resources/MacSideLauncher.sh</key>

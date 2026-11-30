@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Lock the Mac immediately. Prefer the native screen-saver/lock entry point
 # instead of depending on AppleScript keystroke timing.
 set -u

@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Run the Brewfile automatically from the starter scripts.
 # Homebrew is optional: when it is missing, skip cleanly and keep starting.
 set -u

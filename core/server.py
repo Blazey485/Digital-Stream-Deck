@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 """
 MacSide - a tiny, whitelist-only control panel for your Mac.
 

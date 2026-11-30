@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Developer ID sign + notarize MacSide.app, then rebuild the release ZIP and
 # its SHA256SUMS manifest.
 #

@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Replace a running MacSide.app with a staged update on next launch.
 # The staged bundle is re-verified (signature, Team ID, notarization) here so
 # a tampered marker or staging path can never be swapped into place.

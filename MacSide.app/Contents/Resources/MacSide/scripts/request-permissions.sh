@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Trigger the macOS permission prompts that MacSide buttons need.
 #
 # macOS does not let a script grant permissions. It can only cause the system

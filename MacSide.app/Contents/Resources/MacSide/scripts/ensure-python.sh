@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Sourced by the starter scripts. Make sure a usable Python 3 is available.
 # Uses only the shell so it can run before Python exists.
 

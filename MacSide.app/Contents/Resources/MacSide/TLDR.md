@@ -7,6 +7,7 @@
 <p>
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Full-docs-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
+  <a href="INSTALL.md"><img src="https://img.shields.io/badge/Install-guide-0ea5e9?style=for-the-badge&amp;logo=download" alt="Install guide" /></a>
 </p>
 
 </div>
@@ -51,8 +52,8 @@ For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/rele
 <summary>Open when you want Bluetooth / audio-output / terminal QR helpers</summary>
 
 Optional helpers add Bluetooth switching, audio-output switching, and terminal
-QR codes. In `MacSide.app`, open the **Helpers** tab to see the commands, check
-what is installed, or press **Install helpers**. You can also run:
+QR codes. In `MacSide.app`, open the **Helpers** tab to **Install addons** or
+**Uninstall addons**. You can also run:
 
 ```bash
 ./Brewfile
@@ -74,16 +75,18 @@ tile until you open the control center. Approve any macOS permission popups. If
 Python 3.9+ is missing, the app finds/installs it with Homebrew.
 
 1. Click the MacSide icon in the menu bar and press **Start**. The port is
-   `47829` by default; to change it, open **control center → Server**.
-2. The setup URL and QR code appear in the menu bar popover. Scan that QR with
-   the phone, or press **Copy URL**/**Open**.
+   `47829` by default; to change it, open **Open MacSide → Server**.
+2. The masked setup URL appears in the popover, along with pending-device and
+   safe-network status. Open **Open MacSide** and use the **Server** tab to scan
+   the QR, or use **Copy URL**/**Open** there.
 3. Press **Stop** in the popover when you are done. No Ctrl+C and no Rex tab.
 
-Choose **Open control center** in the popover for the full window with Devices,
-Updates, Helpers, Themes, and Wi-Fi. Closing that window leaves MacSide in the
-menu bar; **Quit MacSide** in the popover or **⌘Q** quits and stops the server.
+Choose **Open MacSide** in the popover for the full window with Server, Devices,
+Updates, Helpers, Permissions, Themes, and Wi-Fi. Closing that window leaves
+MacSide in the menu bar; **Quit MacSide** in the Mac app menu or **⌘Q** quits and
+stops the server.
 
-The same window has:
+The full window has:
 
 - **Devices** — approve pending phones; select a device and press **Remove
   device** to revoke access.
@@ -91,16 +94,20 @@ The same window has:
   automatic checks at launch. Token and device approvals are preserved. Updates
   verify the code signature and notarization with the expected Team ID
   (`MACSIDE_TEAM_ID`) and refuse tampered ZIPs.
-- **Helpers** — show/copy the Brew commands, check status, or install helpers.
-- **Server** — setup URL and server log hide the token until **Reveal**;
-  **Copy URL** and **Copy token** ask for confirmation first.
+- **Helpers** — install optional Homebrew addons from the bundled `Brewfile` or
+  uninstall them.
+- **Permissions** — request or re-check Screen Recording, Accessibility,
+  Automation, Bluetooth, and Location Services; reset prompts; and open Privacy
+  & Security.
+- **Server** — QR code, setup URL, and server log hide the token until
+  **Reveal**; **Copy URL** and **Copy token** ask for confirmation first.
 - **Themes** — pick a color card for the whole Mac app window, and a separate
   starting card for new phones. The selected card is highlighted; a phone that
   already chose a color keeps it.
-- **Wi-Fi** — mark networks as safe and enable auto-start. The server starts when
-  this Mac joins a safe network; pressing Stop keeps it stopped until you leave
-  and rejoin. The same controls are in the menu bar popover. Only mark networks
-  you trust.
+- **Wi-Fi** — mark networks as safe, including **Mark current network safe**, and
+  enable auto-start. The server starts when this Mac joins a safe network;
+  pressing Stop keeps it stopped until you leave and rejoin. The popover can
+  forget a safe network and show status. Only mark networks you trust.
 
 Private state lives in `~/Library/Application Support/MacSide/state`, outside
 the app bundle. On first launch the app imports only a legacy `.state/` from
@@ -252,3 +259,8 @@ the same tab.
 - If startup reports an RSA key error, MacSide could not generate its ephemeral
   key and refuses to run rather than fall back to cleartext.
 - If you need the full explanations, go back to [README.md](README.md).
+
+---
+
+© 2026 Blazey485 · Created by @Blazey485 · AI-assisted development · Discord: blaz3y__<br>
+MIT License · No cloud, no tracking, no phone app · Runs only on your trusted LAN.

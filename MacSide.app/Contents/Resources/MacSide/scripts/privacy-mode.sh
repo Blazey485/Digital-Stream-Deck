@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Mute audio, switch Bluetooth off, then lock the screen.
 # Wi-Fi is deliberately left on so the phone panel stays reachable after unlocking.
 set -u

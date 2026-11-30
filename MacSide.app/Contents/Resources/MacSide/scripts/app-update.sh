@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Native-app update helper. Checks GitHub for a newer MacSide release and can
 # install it by replacing only the bundled runtime files, preserving state.
 set -u

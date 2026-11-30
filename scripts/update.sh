@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Update MacSide from GitHub. Works for git checkouts and release ZIP installs.
 # Safe by design: skips local edits, offline machines and broken downloads.
 set -u

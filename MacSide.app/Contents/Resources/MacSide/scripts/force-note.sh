@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Show a phone note as a modal dialog. Dialogs are not notifications, so they
 # still appear when Do Not Disturb/Focus is on. The message arrives as one argv
 # item and is passed to AppleScript as argv, never as script source.

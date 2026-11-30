@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Toggle Mac Wi-Fi power.
 #
 # Turning Wi-Fi off can disconnect the phone panel if Wi-Fi is the only

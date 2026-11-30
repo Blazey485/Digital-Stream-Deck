@@ -50,7 +50,7 @@ flowchart LR
     C --> D["✅ Whitelisted macOS actions<br/>admin gate for dangerous ones"]
 ```
 
-See [TLDR.md](TLDR.md) for the short version, or [INSTALL.txt](INSTALL.txt) for a plain-text handout.
+See [TLDR.md](TLDR.md) for the short version, [INSTALL.md](INSTALL.md) for the pretty install guide, or [INSTALL.txt](INSTALL.txt) for plain text.
 
 ## Contents
 
@@ -88,10 +88,10 @@ See [TLDR.md](TLDR.md) for the short version, or [INSTALL.txt](INSTALL.txt) for 
 - macOS 11+, Python 3.9+ (`/usr/bin/python3` is fine), `/usr/bin/openssl`,
   `/bin/zsh`. The app finds Python and can install it with Homebrew if needed.
 - Phone on the same trusted LAN, modern browser.
-- `MacSide.app` is a normal app with a window. It starts/stops the bundled
-  server, shows the QR and setup URL, manages devices, reveals/copies the token,
-  checks for updates, and installs optional helpers. No Rex or QR utility is
-  needed for the normal setup.
+- `MacSide.app` is a normal menu bar app with an optional full window. It
+  starts/stops the bundled server, shows the QR and setup URL, manages devices,
+  reveals/copies the token, checks for updates, and installs optional helpers.
+  No Rex or QR utility is needed for the normal setup.
 - Optional Homebrew helpers: `blueutil`, `switchaudio-osx`, `qrencode`. Use the
   app's **Helpers** tab, `./Brewfile`, or `install-helpers.command`. The manual
   `scripts/launch.sh` path still installs them automatically when Homebrew is
@@ -126,17 +126,18 @@ Releases are published as unsigned community builds (no Apple Developer account 
 
 **`MacSide.app` is a normal menu bar app.** Double-click it, run
 `open MacSide.app`, or use the one-line download above. There is no window or
-Dock tile until you ask for one: click the MacSide icon in the menu bar to get
-**Start/Stop**, the setup URL, the QR code, safe Wi-Fi controls, and
-**Open control center** or **Quit**. The full control center opens from that
-popover and has six tabs (token controls live in **Server**):
+Dock tile until you ask for one. Click the MacSide icon in the menu bar for
+**Start/Stop**, a pending-device count with **Approve**, safe-network
+**Forget/status** controls, the masked setup URL, and **Open MacSide**. The QR
+code, **Reveal**, **Copy URL**, **Copy token**, **Mark current network safe**,
+and auto-start live in the full control center, which has seven tabs (token
+controls live in **Server**):
 
 - **Server** — choose a port (default `47829`), press **Start**, and the bundled
-  Python server starts. The setup URL and QR code appear in the window; use
-  **Copy URL** or **Open** if you prefer. The visible server log redacts tokens,
-  and the displayed setup URL hides the token until you press **Reveal**.
-  **Copy URL** and **Copy token** ask for confirmation first. Press **Stop**
-  when you are done.
+  Python server starts. The QR code appears here; **Copy URL** or **Open** are
+  also available. The visible server log redacts tokens, and the displayed
+  setup URL hides the token until you press **Reveal**. **Copy URL** and
+  **Copy token** ask for confirmation first. Press **Stop** when you are done.
 - **Devices** — see trusted and pending devices, approve a pending phone, and
   remove/revoke access. Changes apply to the running server.
 - **Token** controls live in the Server tab: **Reveal** shows the master token,
@@ -144,22 +145,28 @@ popover and has six tabs (token controls live in **Server**):
   copy actions ask for confirmation.
 - **Updates** — check GitHub for a newer release, install it, or turn on
   automatic checks when the app opens. Token and device approvals are preserved.
-- **Helpers** — show the Brew install commands, check helper status, install
-  from `Brewfile`, or copy `brew install blueutil switchaudio-osx qrencode`.
+- **Helpers** — install the optional Homebrew addons from the bundled `Brewfile`
+  or uninstall them. Results appear in an in-app notice; `install-helpers.command`
+  is available separately.
+- **Permissions** — request or re-check Screen Recording, Accessibility,
+  Automation, Bluetooth, and Location Services; reset prompts; and open Privacy
+  & Security.
 - **Themes** — pick a preset card that recolors the whole Mac app window, and a
   separate starting card for phones that have never chosen one. The active card
   has an accent frame and check mark. Phones that already picked a color keep
   their saved choice.
-- **Wi-Fi** — mark the networks you trust and turn on auto-start. MacSide checks
-  the connected network every 10 seconds and starts the server on a marked one.
-  A manual **Stop** keeps it stopped until you leave and rejoin that network.
+- **Wi-Fi** — mark the networks you trust, including **Mark current network
+  safe**, and turn on auto-start. MacSide checks the connected network every 10
+  seconds and starts the server on a marked one. A manual **Stop** keeps it
+  stopped until you leave and rejoin that network.
 
-The same safe-network list and auto-start switch are in the menu bar popover, so
-you can mark the current network without opening the full window. Only mark
-networks you trust: auto-start makes the phone panel reachable on that LAN.
+The menu bar popover can forget a saved safe network and show its status, but
+**Mark current network safe** and the auto-start switch are in the Wi-Fi tab.
+Only mark networks you trust: auto-start makes the phone panel reachable on that
+LAN.
 
 Closing the control center window does not quit MacSide — it stays in the menu
-bar. Use **Quit MacSide** in the menu bar popover or **⌘Q** to quit and stop the
+bar. Use **Quit MacSide** in the Mac app menu or **⌘Q** to quit and stop the
 server.
 
 The app keeps state in `~/Library/Application Support/MacSide/state`, outside
@@ -384,11 +391,11 @@ refuses symlink; `0600`, folder `0700`. Fixed `/bin/zsh file.sh` or
 label, `Scripts`, `⚡️`, note, 60, false; `0600`). Collisions disambiguated;
 cannot override built-ins.
 
-**Warning:** adding, editing, and deleting scripts (`GET/POST /scripts` and
+**Warning:** adding, editing, and deleting scripts (`POST /scripts` and
 `POST /scripts/delete`) requires the master token (admin), not just an approved
-device. Scripts still run as your macOS user with no sandbox, so keep the master
-token private; approved phones can still use normal whitelisted buttons.
-Revoke phones you no longer trust.
+device. `GET /scripts` only requires normal auth. Scripts still run as your
+macOS user with no sandbox, so keep the master token private; approved phones can
+still use normal whitelisted buttons. Revoke phones you no longer trust.
 
 ### Run in Terminal
 
@@ -534,8 +541,9 @@ the app update area.
 ## HTTP API
 
 Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/panel.css`,
-`/panel.js`, `/favicon.ico`, `/health`, `/crypto`, `/pair/status`,
-`POST /pair/request`. Others auth; **admin** master. Phone requests use
+`/panel.js`, `/logo.png`, `/Logo.png`, `/manifest.webmanifest`, `/sw.js`,
+`/favicon.ico`, `/health`, `/crypto`, `/pair/status`, `POST /pair/request`.
+Others auth; **admin** master. Phone requests use
 RSA-OAEP-SHA256 encrypted auth (`X-MacSide-Auth`, plus `X-MacSide-Enc` on
 encrypted secrets); plain Bearer from a CLI needs `X-MacSide-CLI: 1` or loopback.
 `POST` JSON object; chunked 411; Content-Length ≤128 KB (≤2 MB for
@@ -565,14 +573,17 @@ server.
 | `GET` | `/installed-apps` | installed apps |
 | `GET/POST` | `/custom-apps` | list / add verified app |
 | `POST` | `/custom-apps/delete` | remove `custom_*` |
-| `GET/POST` | `/scripts` | **admin** list / save script + metadata |
+| `GET/POST` | `/scripts` | list with normal auth; save requires **admin** |
 | `POST` | `/scripts/delete` | **admin** remove script + metadata |
+| `POST` | `/terminal` | `{mode:"blank"\|"saved",name?}` or `{mode:"command",text,enc}`; command mode is **admin** and requires terminal access |
+| `POST` | `/terminal/enable` | **admin** `{enabled:true\|false}` |
+| `POST` | `/terminal/save` | **admin** save last encrypted command as a script |
 | `POST` | `/layout` | `order`, `hidden`, `pinned` |
 | `POST` | `/reset` | **admin** back up, then clear custom content and reset layout |
 | `GET` | `/devices` | **admin** pending+approved |
 | `POST` | `/pair/approve`, `/pair/deny`, `/pair/revoke` | **admin** `{secret}` (+`name?`) |
-| `GET` | `/screenshot/image` | staged PNG |
-| `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | screenshot choices |
+| `GET` | `/screenshot/image` | **admin** staged PNG |
+| `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
 
 `/pair/status` unknown/pending/approved; `/pair/request` `{secret,name}`;
 admin endpoints `POST`; running a scene and screenshot copy/save/delete,
@@ -682,7 +693,7 @@ MacSide/
 │   └── Contents/Resources/MacSide/  # full bundled runtime
 │       ├── core/         # server + phone panel + app source
 │       ├── scripts/      # runtime helpers
-│       └── README.md, TLDR.md, INSTALL.txt, Brewfile
+│       └── README.md, TLDR.md, INSTALL.md, INSTALL.txt, Brewfile
 ├── scripts/              # runtime helpers + launch/update/build scripts
 ├── start.command         # optional double-click starter
 ├── update.command        # manual updater
@@ -690,6 +701,7 @@ MacSide/
 ├── install-helpers.command # Finder double-click wrapper for Brewfile
 ├── README.md             # full guide, shown on GitHub
 ├── TLDR.md               # short quickstart
+├── INSTALL.md            # pretty install guide
 ├── INSTALL.txt           # plain-language release instructions
 └── core/                 # runtime files, in one folder
     ├── server.py         # server + ACTIONS + auth
@@ -726,5 +738,5 @@ MIT. See [LICENSE](core/LICENSE).
 
 ---
 
-© 2026 MacSide · Created by @Blazey485 · Discord: blaz3y__
+© 2026 Blazey485 · Created by @Blazey485 · AI-assisted development · Discord: blaz3y__
 MIT License · No cloud, no tracking, no phone app · Runs only on your trusted LAN.

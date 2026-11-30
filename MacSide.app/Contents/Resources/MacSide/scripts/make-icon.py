@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 """Pad the MacSide logo to a square PNG for macOS icon generation.
 
 Uses only the Python standard library so the app build needs no third-party

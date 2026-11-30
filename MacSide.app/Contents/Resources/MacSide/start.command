@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Double-click this file to start MacSide.
 # It prefers the Rex launcher app; if that is missing, it falls back to Terminal.
 cd "$(dirname "$0")" || exit 1

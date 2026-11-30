@@ -1,4 +1,6 @@
 #!/usr/bin/env ruby
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # MacSide optional helpers - run this file to install them.
 #
 #   ./Brewfile                          install or update all helpers

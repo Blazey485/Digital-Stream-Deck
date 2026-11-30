@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Print the connected Wi-Fi network name, or nothing when Wi-Fi is off.
 # Used by MacSide.app to recognize marked "safe" networks.
 set -u

@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Build a drag-to-Applications DMG containing MacSide.app.
 #
 # The app bundle itself is already self-contained; this script only packages it

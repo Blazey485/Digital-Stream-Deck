@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Bring the preferred terminal window forward.
 # Preference order: Rex, kitty, Ghostty, iTerm, then macOS Terminal.
 set -u

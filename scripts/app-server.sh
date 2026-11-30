@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Run the bundled MacSide server. The native app sets MACSIDE_STATE_DIR so
 # tokens and device approvals live outside the app bundle and survive updates.
 set -u

@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Send one fixed media command to the music app that is running on the Mac.
 # Commands are chosen by the whitelist in server.py, never by the phone.
 set -u

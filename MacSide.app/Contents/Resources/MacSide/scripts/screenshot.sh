@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Capture to a private staging file. The panel offers copy/save/share/delete
 # after the capture, so nothing is written to the Desktop without a choice.
 set -eu

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 """Encrypt one short string with the server's RSA public key (OAEP-SHA256).
 
 Input (stdin, JSON): {"n": "<hex modulus>", "e": "<hex exponent>", "text": "..."}

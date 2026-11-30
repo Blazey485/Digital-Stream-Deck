@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Play a short sound and show a notification so you can find the Mac.
 # Fixed sound only; no input from the phone and no shell command from the phone.
 set -eu

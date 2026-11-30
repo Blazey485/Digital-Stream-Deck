@@ -1,3 +1,5 @@
+// Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+// SPDX-License-Identifier: MIT
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>

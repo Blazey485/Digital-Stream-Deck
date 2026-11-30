@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Read, list, or switch the Mac's audio output without opening System Settings.
 # Usage: audio-output.sh current | current-name | next | list | set <exact-name>
 set -eu

@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Show a short notification on the Mac. The phone text arrives as one argv
 # item and is passed to AppleScript as argv, never as script source.
 set -eu
