@@ -2000,12 +2000,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)sendToPhone:(id)sender {
     (void)sender;
+    [NSApp activateIgnoringOtherApps:YES];
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.canChooseFiles = YES;
     panel.canChooseDirectories = YES;
     panel.allowsMultipleSelection = NO;
     panel.prompt = @"Send to phone";
     panel.message = @"Choose a file or folder to send to your phone. Folders are zipped before sending. 10 MB limit.";
+    panel.level = NSFloatingWindowLevel;
     __weak typeof(self) weakSelf = self;
     [panel beginWithCompletionHandler:^(NSModalResponse result) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -2163,7 +2165,30 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
 
-    NSString *urlString = [NSString stringWithFormat:@"http://127.0.0.1:%@/transfer", port];
+    NSString *lanIP = [self lanIP];
+    NSMutableArray<NSString *> *hosts = [NSMutableArray arrayWithObject:@"127.0.0.1"];
+    if (lanIP.length && ![lanIP isEqualToString:@"127.0.0.1"] && [lanIP rangeOfString:@"."].location != NSNotFound) {
+        [hosts addObject:lanIP];
+    }
+
+    [self announceStatus:[NSString stringWithFormat:@"Sending %@ to phone...", name]];
+    [self uploadTransferBody:body name:name hosts:hosts hostIndex:0 port:port token:token];
+}
+
+- (void)uploadTransferBody:(NSData *)body
+                      name:(NSString *)name
+                     hosts:(NSArray<NSString *> *)hosts
+                 hostIndex:(NSUInteger)hostIndex
+                      port:(NSString *)port
+                     token:(NSString *)token {
+    if (hostIndex >= hosts.count) {
+        [self showAlert:@"Send to phone failed" message:@"Could not connect to the local MacSide server."];
+        [self announceStatus:@"Send to phone failed"];
+        return;
+    }
+
+    NSString *host = hosts[hostIndex];
+    NSString *urlString = [NSString stringWithFormat:@"http://%@:%@/transfer", host, port];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
     request.HTTPMethod = @"POST";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
@@ -2172,7 +2197,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     request.HTTPBody = body;
     request.timeoutInterval = 30;
 
-    [self announceStatus:[NSString stringWithFormat:@"Sending %@ to phone...", name]];
     __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
         completionHandler:^(NSData *respData, NSURLResponse *response, NSError *error) {
@@ -2182,6 +2206,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                     return;
                 }
                 if (error) {
+                    BOOL canRetry = hostIndex + 1 < hosts.count;
+                    if (canRetry) {
+                        [strongSelf uploadTransferBody:body name:name hosts:hosts hostIndex:hostIndex + 1 port:port token:token];
+                        return;
+                    }
                     [strongSelf showAlert:@"Send to phone failed" message:error.localizedDescription ?: @"Network error."];
                     [strongSelf announceStatus:@"Send to phone failed"];
                     return;
@@ -2197,7 +2226,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                     [strongSelf showInAppNoticeTitle:@"Ready for phone" message:msg];
                     return;
                 }
-                NSString *serverMsg = [json isKindOfClass:[NSDictionary class]] ? json[@"error"] : nil;
+                NSString *serverMsg = [json isKindOfClass:[NSDictionary class]] ? json[@"message"] ?: json[@"error"] : nil;
                 if (![serverMsg isKindOfClass:[NSString class]] || !serverMsg.length) {
                     serverMsg = [NSString stringWithFormat:@"Server returned HTTP %ld.", (long)http.statusCode];
                 }
