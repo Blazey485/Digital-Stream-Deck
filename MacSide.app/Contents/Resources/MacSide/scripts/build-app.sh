@@ -54,6 +54,8 @@ resample_icon 1024 icon_512x512@2x
 /usr/bin/plutil -replace LSMinimumSystemVersion -string 11.0 "$PLIST"
 /usr/bin/plutil -replace NSHighResolutionCapable -bool YES "$PLIST"
 /usr/bin/plutil -replace CFBundleIconFile -string MacSide.icns "$PLIST"
+/usr/bin/plutil -replace NSAppleEventsUsageDescription -string "MacSide controls System Events for Lock, Brightness, Sleep, and shortcuts." "$PLIST"
+/usr/bin/plutil -replace NSScreenCaptureUsageDescription -string "MacSide captures the screen only when you press the Screenshot button." "$PLIST"
 
 # Copy only source/runtime files. State, git metadata, old archives, and the
 # app bundle itself never go inside the app.

@@ -13,6 +13,8 @@ static NSString *const MacSideMacThemeDefaultsKey = @"MacSideTheme";
 static NSString *const MacSidePhoneThemeDefaultsKey = @"MacSidePhoneTheme";
 static NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
 static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
+static NSString *const MacSideAutomationGrantedKey = @"MacSideAutomationGranted";
+static NSString *const MacSideLocationGrantedKey = @"MacSideLocationGranted";
 static NSArray<NSString *> *MacSideThemeOrder;
 static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
 static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
@@ -117,8 +119,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, copy) NSString *permissionWaitKind;
 @property (nonatomic) NSInteger permissionWaitCount;
 @property (nonatomic, strong) NSTimer *permissionStatusTimer;
-@property (nonatomic) NSInteger lastScreenGranted;
-@property (nonatomic) NSInteger lastAccessibilityGranted;
+@property (nonatomic, strong) NSDictionary<NSString *, NSNumber *> *lastPermissionStates;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
 
@@ -242,10 +243,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self applyAppIcon];
     [self buildWindow];
     [self buildStatusBar];
-    self.lastScreenGranted = -1;
-    self.lastAccessibilityGranted = -1;
+    self.lastPermissionStates = @{};
     [self refreshPermissionCheckmarks];
     [self startPermissionStatusPolling];
+    [self checkAutomationPermissionOnce];
     [self applyMacTheme];
     [self refreshConnectionInfo];
     [self reloadDevices];
@@ -403,6 +404,20 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self showNextPermissionPrompt];
 }
 
+- (NSString *)permissionKindForTag:(NSInteger)tag {
+    NSArray<NSString *> *kinds = @[@"screenRecording", @"accessibility", @"automation", @"bluetooth", @"location"];
+    return (tag >= 0 && tag < (NSInteger)kinds.count) ? kinds[(NSUInteger)tag] : nil;
+}
+
+- (NSString *)permissionBaseTitleForKind:(NSString *)kind {
+    if ([kind isEqualToString:@"screenRecording"]) return @"Screen Recording";
+    if ([kind isEqualToString:@"accessibility"]) return @"Accessibility";
+    if ([kind isEqualToString:@"automation"]) return @"Automation";
+    if ([kind isEqualToString:@"bluetooth"]) return @"Bluetooth";
+    if ([kind isEqualToString:@"location"]) return @"Location Services";
+    return @"Permission";
+}
+
 - (NSString *)permissionTitleForKind:(NSString *)kind {
     if ([kind isEqualToString:@"screenRecording"]) return @"Screen Recording";
     if ([kind isEqualToString:@"accessibility"]) return @"Accessibility";
@@ -540,6 +555,17 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
 }
 
+- (void)checkAutomationPermissionOnce {
+    [self runCommandAsync:@"/usr/bin/osascript" arguments:@[@"-e", @"tell application \"System Events\" to get name of first application process"]
+               completion:^(NSString *output, NSInteger status) {
+        (void)output;
+        [[NSUserDefaults standardUserDefaults] setBool:(status == 0) forKey:MacSideAutomationGrantedKey];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self refreshPermissionCheckmarks];
+        });
+    }];
+}
+
 - (void)startPermissionStatusPolling {
     [self.permissionStatusTimer invalidate];
     __weak typeof(self) weakSelf = self;
@@ -551,10 +577,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         if (!strongSelf || !strongSelf.window.isVisible) {
             return;
         }
-        NSString *selected = strongSelf.tabs.selectedTabViewItem.identifier;
-        if ([selected isKindOfClass:[NSString class]] && [selected isEqualToString:@"Permissions"]) {
-            [strongSelf refreshPermissionCheckmarks];
-        }
+        [strongSelf refreshPermissionCheckmarks];
     }];
 }
 
@@ -566,7 +589,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
     } else if ([kind isEqualToString:@"automation"]) {
         [self runCommandAsync:@"/usr/bin/osascript" arguments:@[@"-e", @"tell application \"System Events\" to get name of first application process"]
-                   completion:^(NSString *output, NSInteger status) { (void)output; (void)status; }];
+                   completion:^(NSString *output, NSInteger status) {
+            (void)output;
+            [[NSUserDefaults standardUserDefaults] setBool:(status == 0) forKey:MacSideAutomationGrantedKey];
+        }];
+    } else if ([kind isEqualToString:@"location"]) {
+        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:MacSideLocationGrantedKey];
     }
 }
 
@@ -578,13 +606,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return AXIsProcessTrustedWithOptions(NULL);
     }
     if ([kind isEqualToString:@"automation"]) {
-        NSTask *task = [[NSTask alloc] init];
-        task.launchPath = @"/usr/bin/osascript";
-        task.arguments = @[@"-e", @"tell application \"System Events\" to get name of first application process"];
-        task.standardOutput = [NSPipe pipe];
-        task.standardError = [NSPipe pipe];
-        @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
-        return task.terminationStatus == 0;
+        return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideAutomationGrantedKey];
     }
     if ([kind isEqualToString:@"bluetooth"]) {
         for (NSString *path in @[@"/opt/homebrew/bin/blueutil", @"/usr/local/bin/blueutil"]) {
@@ -599,6 +621,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             }
         }
         return NO;
+    }
+    if ([kind isEqualToString:@"location"]) {
+        return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
     }
     return NO;
 }
@@ -1817,41 +1842,32 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)refreshPermissionCheckmarks {
-    NSButton *screenRecording = nil;
-    NSButton *accessibility = nil;
+    NSMutableDictionary<NSString *, NSNumber *> *states = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *changes = [NSMutableArray array];
+
     for (NSView *child in self.permissionButtons.arrangedSubviews) {
         if (![child isKindOfClass:[NSButton class]]) {
             continue;
         }
         NSButton *button = (NSButton *)child;
-        NSString *title = button.title ?: @"";
-        if ([title hasPrefix:@"Screen Recording"]) {
-            screenRecording = button;
-        } else if ([title hasPrefix:@"Accessibility"]) {
-            accessibility = button;
+        NSString *kind = [self permissionKindForTag:button.tag];
+        if (!kind.length) {
+            continue;
+        }
+        BOOL granted = [self permissionGrantedForKind:kind];
+        states[kind] = @(granted);
+        button.title = [NSString stringWithFormat:@"%@ %@",
+            [self permissionBaseTitleForKind:kind], granted ? @"✅" : @"❌"];
+        NSNumber *previous = self.lastPermissionStates[kind];
+        if (!previous || previous.boolValue != granted) {
+            [changes addObject:[NSString stringWithFormat:@"%@: %@\n",
+                [self permissionBaseTitleForKind:kind], granted ? @"granted ✅" : @"not granted ❌"]];
         }
     }
 
-    BOOL screenGranted = [self permissionGrantedForKind:@"screenRecording"];
-    BOOL accessibilityGranted = [self permissionGrantedForKind:@"accessibility"];
-    if (screenRecording) {
-        screenRecording.title = [NSString stringWithFormat:@"%@ %@", @"Screen Recording", screenGranted ? @"✅" : @"❌"];
-    }
-    if (accessibility) {
-        accessibility.title = [NSString stringWithFormat:@"%@ %@", @"Accessibility", accessibilityGranted ? @"✅" : @"❌"];
-    }
-
-    NSInteger screenState = screenGranted ? 1 : 0;
-    NSInteger accessibilityState = accessibilityGranted ? 1 : 0;
-    BOOL screenChanged = self.lastScreenGranted != screenState;
-    BOOL accessibilityChanged = self.lastAccessibilityGranted != accessibilityState;
-    self.lastScreenGranted = screenState;
-    self.lastAccessibilityGranted = accessibilityState;
-    if (screenChanged || accessibilityChanged) {
-        [self appendPermissionLog:[NSString stringWithFormat:
-            @"Screen Recording: %@\nAccessibility: %@\n",
-            screenGranted ? @"granted ✅" : @"not granted ❌",
-            accessibilityGranted ? @"granted ✅" : @"not granted ❌"]];
+    self.lastPermissionStates = states;
+    if (changes.count) {
+        [self appendPermissionLog:[changes componentsJoinedByString:@""]];
     }
 }
 
@@ -2479,6 +2495,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [buttons addObject:[self button:@"Bluetooth" action:@selector(requestBluetoothPermission)]];
     [buttons addObject:[self button:@"Location Services" action:@selector(openLocationSettings)]];
     [buttons addObject:[self button:@"Open Privacy & Security" action:@selector(openPrivacySettings)]];
+    NSArray<NSString *> *permissionKinds = @[@"screenRecording", @"accessibility", @"automation", @"bluetooth", @"location"];
+    for (NSUInteger i = 0; i < permissionKinds.count && i + 2 < buttons.count; i++) {
+        buttons[i + 2].tag = (NSInteger)i;
+    }
 
     self.permissionButtons = [NSStackView stackViewWithViews:buttons];
     self.permissionButtons.translatesAutoresizingMaskIntoConstraints = NO;
