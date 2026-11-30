@@ -91,7 +91,7 @@ DEFAULT_PHONE_THEME = "standard"
 PANEL_THEME_MARKER = (
     b'<meta name="macside-default-theme" content="standard" />'
 )
-DEFAULT_PINNED = ["lock", "wifi_toggle", "bluetooth_toggle", "sleep"]
+DEFAULT_PINNED = ["lock", "wifi_toggle", "sleep"]
 DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
 PAIR_LIMIT = 5
@@ -644,14 +644,6 @@ ACTIONS = {
         "confirm_ok": "Change Wi-Fi",
         "timeout": 20,
         "done": "Changed Wi-Fi power.",
-    },
-    "bluetooth_toggle": {
-        "label": "Bluetooth toggle",
-        "group": "System",
-        "icon": "\U0001f537",
-        "cmd": ["/bin/zsh", "{app}/scripts/toggle-bluetooth.sh"],
-        "timeout": 20,
-        "done": "Changed Bluetooth power.",
     },
     "appearance_toggle": {
         "label": "Dark / light mode",

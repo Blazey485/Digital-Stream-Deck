@@ -3316,19 +3316,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // it is guaranteed to sit on top of that window instead of behind it.
     // Run a nested run loop (instead of blocking the main thread) so the sheet's
     // completion handler can fire and the app does not freeze.
-    if (self.window.isVisible && [NSApp modalWindow] == nil) {
-        __block NSModalResponse response = NSAlertSecondButtonReturn;
-        __block BOOL done = NO;
-        [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
-            response = result;
-            done = YES;
-        }];
-        while (!done) {
-            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
-                                     beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
-        }
-        return response;
+    // runModal runs its own modal event loop, so it never blocks the main
+    // thread the way a hand-rolled sheet wait loop did (which froze the app and
+    // prevented other alerts like Reset from working). The alert panel sits at
+    // NSModalPanelWindowLevel (above the normal window), and the popover is
+    // closed first so it cannot cover the alert.
+    if (self.window) {
+        [self.window makeKeyAndOrderFront:nil];
     }
+    [NSApp activateIgnoringOtherApps:YES];
+    return [alert runModal];
     return [alert runModal];
 }
 
