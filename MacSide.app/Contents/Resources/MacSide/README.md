@@ -1,18 +1,56 @@
 # MacSide
 
+<div align="center">
+
+<img src="core/Logo.png" alt="MacSide logo" width="170" />
+
+<h3>Control your Mac from your phone — locally.</h3>
+
+<p>
+  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
+  <a href="https://github.com/Blazey485/MacSide/releases/latest"><img src="https://img.shields.io/badge/Release-latest-blue?style=for-the-badge&amp;logo=github" alt="Latest release" /></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Start-here-7c3aed?style=for-the-badge&amp;logo=rocket" alt="Quick start" /></a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/macOS-11%2B-blue?style=flat-square" alt="macOS 11+" />
+  <img src="https://img.shields.io/badge/runtime-stdlib%20only-green?style=flat-square" alt="stdlib only" />
+  <img src="https://img.shields.io/badge/network-Trusted%20LAN-orange?style=flat-square" alt="Trusted LAN" />
+  <img src="https://img.shields.io/badge/cloud-none-lightgrey?style=flat-square" alt="No cloud" />
+</p>
+
+</div>
+
 A local, whitelist-only control panel for **macOS**, driven from a phone browser.
 
 MacSide runs a small HTTP server on the Mac. The phone opens a page of large
 buttons served from `core/panel.html`, `panel.css`, and `panel.js`. Each button
 runs one predefined action. The panel does **not** expose arbitrary shell
-commands, argv, or arbitrary file access. **No
-phone app, no cloud, no third-party Python packages.** Trusted LAN only; do not
-expose the port to the internet. macOS only; Windows is unsupported.
+commands, argv, or arbitrary file access. **No phone app, no cloud, no
+third-party Python packages.** Trusted LAN only; do not expose the port to the
+internet. macOS only; Windows is unsupported.
 
-Tip: enable your browser's **Desktop mode** for more room and a horizontal
-layout; the portrait phone layout can feel crowded.
+> [!TIP]
+> Enable your browser's **Desktop mode** for more room and a horizontal layout;
+> the portrait phone layout can feel crowded.
 
-See [TLDR.md](TLDR.md) for a shorter quickstart.
+<table>
+  <tr>
+    <td align="center">🧩<br /><b>Whitelist-only</b><br />Predefined buttons, not a remote shell</td>
+    <td align="center">📱<br /><b>Phone browser</b><br />No app store or cloud account</td>
+    <td align="center">🖥️<br /><b>Native control center</b><br />Menu-bar app manages the server</td>
+    <td align="center">🔐<br /><b>Encrypted admin auth</b><br />RSA-OAEP-SHA256, fail-closed</td>
+  </tr>
+</table>
+
+```mermaid
+flowchart LR
+    A["📱 Phone browser<br/>same trusted LAN"] -->|"QR + #t=token"| B["🖥️ MacSide.app<br/>menu-bar control center"]
+    B --> C["⚙️ Bundled Python server<br/>localhost / LAN"]
+    C --> D["✅ Whitelisted macOS actions<br/>admin gate for dangerous ones"]
+```
+
+See [TLDR.md](TLDR.md) for the short version, or [INSTALL.txt](INSTALL.txt) for a plain-text handout.
 
 ## Contents
 
@@ -67,7 +105,8 @@ zsh scripts/launch.sh   # auto-installs Python/helpers, then starts the server
 
 ### Download (macOS)
 
-**Recommended:** download [**MacSide.dmg**](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, then open **MacSide**. The DMG contains only the app (plus the Applications shortcut) — no extra folders to manage.
+> [!IMPORTANT]
+> **Recommended:** download [**MacSide.dmg**](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, then open **MacSide**. The DMG contains only the app (plus the Applications shortcut) — no extra folders to manage.
 
 **One-line Terminal install (single app):**
 
@@ -176,6 +215,8 @@ so on a plain-HTTP LAN address the shortcut still works without an offline cache
 The app shows URL, token, bind status, QR, and firewall notes; terminal launches
 print the same details. Never commit `.state/` or the app state folder;
 never share token/QR/devices.
+
+---
 
 ## Using the panel
 
@@ -312,6 +353,8 @@ New phones get a full-screen Home Screen shortcut through
 `core/manifest.webmanifest` plus the Apple mobile web-app meta tags; `core/sw.js`
 adds an offline shell where the browser allows service workers (HTTPS/localhost).
 
+---
+
 ## Add your own buttons
 
 ### Installed apps
@@ -419,6 +462,8 @@ PYTHONPATH=core python3 -c "import server; print(server.validate_actions(server.
 `ACTIONS` edits need server restart; `panel.html`, `panel.css`, and `panel.js`
 only need a reload; scripts/apps/layout don't.
 
+---
+
 ## Security
 
 **Trusted LAN only; no HTTPS; don't port-forward.** Fixed argv, no shell from
@@ -484,6 +529,8 @@ app updates. Automatic backups live in `~/.macside/backup.json` and
 sensitive; delete it. Scripts live in `~/.macside/scripts`, not in `.state` or
 the app update area.
 
+---
+
 ## HTTP API
 
 Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/panel.css`,
@@ -535,6 +582,8 @@ approved devices, and scenes cannot chain them. For CLI/older integrations,
 plain `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` must include
 `X-MacSide-CLI: 1` or come from loopback; `?t=<token>` setup links are rejected.
 
+---
+
 ## Permissions
 
 Grant to MacSide.app (or the terminal app running a manual server); macOS
@@ -555,6 +604,8 @@ Phone: same LAN, correct IP, server, firewall, no AP isolation/VPN;
 `curl http://<MAC-LAN-IP>:47829/health`. `401` rescan/re-pair; `403`; `429`;
 `404`; blank screenshot; ~45s Wi-Fi; port `lsof -nP -iTCP:47829 -sTCP:LISTEN`;
 QR `.state/panel-qr.png`; offline restart; text-only clipboard.
+
+---
 
 ## Updates and releases
 
@@ -584,6 +635,8 @@ com.apple.quarantine /Applications/MacSide.app` or right-click → Open.
 For signed/notarized distribution, provide Apple credentials and run
 `scripts/sign-and-notarize.sh`; in-app auto-updates enforce signature/Team ID
 verification when `MACSIDE_TEAM_ID` is configured.
+
+---
 
 ## Commands
 
@@ -619,6 +672,8 @@ Helpers in `scripts/`: `app-server.sh`, `app-swap.sh`, `app-update.sh`,
 includes these helpers; `build-app.sh`, `make-icon.py`, `make-release.sh`, and
 `sign-and-notarize.sh` are repo-only build tools.
 
+---
+
 ## Project files
 
 ```
@@ -653,6 +708,8 @@ terminal use generates `.state/` at the top level. Your own scripts stay in
 `.github/workflows/release.yml` and `.gitignore`. Runtime helpers use macOS
 tools only; no third-party Python.
 
+---
+
 ## Limitations
 
 macOS only; no Windows; no remote desktop/second-display; no HTTPS; trusted
@@ -660,6 +717,8 @@ LAN; no sandbox; no arbitrary shell/file access through panel; trusted scripts
 run as user; phone needs network; macOS apps/permissions/helpers required;
 Sleep/Restart/Shut down reachability; Wi-Fi drop; user-added commands are trust
 boundary.
+
+---
 
 ## License
 
