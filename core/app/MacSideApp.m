@@ -186,6 +186,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, copy) NSString *wifiLastError;
 @property (nonatomic, strong) NSTimer *wifiTimer;
 @property (nonatomic) BOOL wifiRefreshInFlight;
+@property (nonatomic, strong) NSTask *keepAwakeTask;
+@property (nonatomic, strong) NSTextField *keepAwakeStatus;
 @property (nonatomic) BOOL responsiveLayoutPending;
 @property (nonatomic) BOOL hasResponsiveLayoutNarrow;
 @property (nonatomic) BOOL lastResponsiveLayoutNarrow;
@@ -344,6 +346,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     (void)notification;
+    [self stopKeepAwake];
     [self.wifiTimer invalidate];
     self.wifiTimer = nil;
     [self cancelPendingAuth];
@@ -1927,6 +1930,53 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (BOOL)validPort:(NSString *)port {
     NSInteger value = [port integerValue];
     return value >= 1 && value <= 65535 && [port rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+- (void)keepAwakeForMinutes:(NSInteger)minutes {
+    [self stopKeepAwake];
+    NSInteger seconds = minutes * 60;
+    NSTask *task = [[NSTask alloc] init];
+    [task setLaunchPath:@"/usr/bin/caffeinate"];
+    [task setArguments:@[@"-i", @"-d", @"-t", [NSString stringWithFormat:@"%ld", (long)seconds]]];
+    @try {
+        [task launch];
+    } @catch (NSException *exception) {
+        [self.keepAwakeStatus setStringValue:@"Could not start keep-awake."];
+        return;
+    }
+    self.keepAwakeTask = task;
+    [self.keepAwakeStatus setStringValue:[NSString stringWithFormat:@"Keeping awake for %ld min.", (long)minutes]];
+    // Auto-clear status when the process exits.
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{
+        [task waitUntilExit];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) {
+                return;
+            }
+            if (strongSelf.keepAwakeTask == task) {
+                strongSelf.keepAwakeTask = nil;
+                [strongSelf.keepAwakeStatus setStringValue:@"Not keeping awake."];
+            }
+        });
+    });
+}
+
+- (void)keepAwake10m { [self keepAwakeForMinutes:10]; }
+- (void)keepAwake20m { [self keepAwakeForMinutes:20]; }
+- (void)keepAwake30m { [self keepAwakeForMinutes:30]; }
+- (void)keepAwake1h  { [self keepAwakeForMinutes:60]; }
+- (void)keepAwake2h  { [self keepAwakeForMinutes:120]; }
+
+- (void)stopKeepAwake {
+    if (self.keepAwakeTask && self.keepAwakeTask.isRunning) {
+        [self.keepAwakeTask terminate];
+    }
+    self.keepAwakeTask = nil;
+    if (self.keepAwakeStatus) {
+        [self.keepAwakeStatus setStringValue:@"Not keeping awake."];
+    }
 }
 
 - (void)freePort:(NSString *)port {
@@ -4429,9 +4479,25 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *note = [self label:@"If you press Stop, the server stays stopped until you leave and rejoin that network." size:11 bold:NO];
     note.textColor = [NSColor secondaryLabelColor];
 
+    // Keep-awake controls: prevent idle/display sleep for a chosen duration.
+    NSTextField *keepAwakeLabel = [self label:@"Keep Mac awake" size:12 bold:YES];
+    NSButton *ka10 = [self button:@"10m" action:@selector(keepAwake10m)];
+    NSButton *ka20 = [self button:@"20m" action:@selector(keepAwake20m)];
+    NSButton *ka30 = [self button:@"30m" action:@selector(keepAwake30m)];
+    NSButton *ka1h = [self button:@"1h" action:@selector(keepAwake1h)];
+    NSButton *ka2h = [self button:@"2h" action:@selector(keepAwake2h)];
+    NSButton *kaStop = [self button:@"Stop" action:@selector(stopKeepAwake)];
+    NSStackView *keepAwakeButtons = [NSStackView stackViewWithViews:@[ka10, ka20, ka30, ka1h, ka2h, kaStop]];
+    keepAwakeButtons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    keepAwakeButtons.spacing = 6;
+    [self markWrappableRow:keepAwakeButtons];
+    self.keepAwakeStatus = [self label:@"Not keeping awake." size:11 bold:NO];
+    self.keepAwakeStatus.textColor = [NSColor secondaryLabelColor];
+
     NSStackView *stack = [NSStackView stackViewWithViews:@[
         intro, self.currentSSIDLabel, self.safeNetworksPopup, buttons,
-        self.autoStartSafeWiFiButton, self.locationDisclaimerLabel, self.safeWiFiStatus, note
+        self.autoStartSafeWiFiButton, self.locationDisclaimerLabel, self.safeWiFiStatus, note,
+        keepAwakeLabel, keepAwakeButtons, self.keepAwakeStatus
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
