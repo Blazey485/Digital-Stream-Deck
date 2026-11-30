@@ -107,6 +107,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextField *latestVersionLabel;
 @property (nonatomic, strong) NSTextView *updateLogView;
 @property (nonatomic, strong) NSTextView *permissionLogView;
+@property (nonatomic, strong) NSStackView *permissionButtons;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
 
@@ -354,17 +355,63 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         }
         [strongSelf appendPermissionLog:[NSString stringWithFormat:@"%@\n", output ?: @""]];
         [strongSelf appendPermissionLog:[NSString stringWithFormat:@"Permission check finished (%ld).\n", (long)status]];
+        [strongSelf refreshPermissionCheckmarks];
     }];
 }
 
 - (void)requestScreenRecordingPermission {
+    // Do not repeatedly trigger Screen Recording while already granted. macOS
+    // does not let an app grant itself permission; after a prompt or Settings
+    // visit, `refreshPermissionCheckmarks` verifies the result.
+    if ([self permissionGrantedForKind:@"screenRecording"]) {
+        [self refreshPermissionCheckmarks];
+        return;
+    }
     NSString *script = @"set -u; shot=$(/usr/bin/mktemp /tmp/macside-perm.XXXXXX.png 2>/dev/null || true); if [ -n \"$shot\" ]; then /usr/sbin/screencapture -x -R0,0,1,1 \"$shot\" >/dev/null 2>&1 || true; /bin/rm -f \"$shot\"; fi; echo 'Screen Recording prompt requested. Approve it or enable MacSide in Privacy & Security.'";
     __weak typeof(self) weakSelf = self;
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", script] completion:^(NSString *output, NSInteger status) {
-        (void)status;
+        (void)output; (void)status;
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        [strongSelf openPrivacySettings];
+        [strongSelf openScreenCaptureSettings];
+        [strongSelf refreshPermissionCheckmarks];
     }];
+}
+
+- (BOOL)permissionGrantedForKind:(NSString *)kind {
+    if ([kind isEqualToString:@"screenRecording"]) {
+        NSString *path = [[NSTemporaryDirectory() stringByAppendingPathComponent:@"macside-permission-check.png"] stringByStandardizingPath];
+        [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+        NSArray<NSString *> *arguments = @[@"/usr/sbin/screencapture", @"-x", @"-R0,0,1,1", path];
+        NSTask *task = [[NSTask alloc] init];
+        task.launchPath = arguments[0];
+        task.arguments = [arguments subarrayWithRange:NSMakeRange(1, arguments.count - 1)];
+        task.standardOutput = [NSPipe pipe];
+        task.standardError = [NSPipe pipe];
+        @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
+        BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:path];
+        NSData *data = exists ? [NSData dataWithContentsOfFile:path] : nil;
+        [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+        return exists && data.length > 0 && task.terminationStatus == 0;
+    }
+    if ([kind isEqualToString:@"accessibility"]) {
+        // `osascript` UI elements check is not a pure non-prompting check;
+        // use it only for status refresh, never as a repeated request.
+        NSArray<NSString *> *arguments = @[@"/usr/bin/osascript", @"-e", @"tell application \"System Events\" to return UI elements enabled"];
+        NSTask *task = [[NSTask alloc] init];
+        task.launchPath = arguments[0];
+        task.arguments = [arguments subarrayWithRange:NSMakeRange(1, arguments.count - 1)];
+        NSPipe *pipe = [NSPipe pipe];
+        task.standardOutput = pipe;
+        task.standardError = [NSPipe pipe];
+        @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
+        NSString *output = [[NSString alloc] initWithData:[[pipe fileHandleForReading] readDataToEndOfFile] encoding:NSUTF8StringEncoding] ?: @"";
+        return task.terminationStatus == 0 && [output.lowercaseString rangeOfString:@"true"].location != NSNotFound;
+    }
+    return NO;
+}
+
+- (void)openScreenCaptureSettings {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]];
 }
 
 - (void)requestAccessibilityPermission {
@@ -374,6 +421,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         (void)output; (void)status;
         __strong typeof(weakSelf) strongSelf = weakSelf;
         [strongSelf openPrivacySettings];
+        [strongSelf refreshPermissionCheckmarks];
     }];
 }
 
@@ -384,6 +432,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         (void)output; (void)status;
         __strong typeof(weakSelf) strongSelf = weakSelf;
         [strongSelf openPrivacySettings];
+        [strongSelf refreshPermissionCheckmarks];
     }];
 }
 
@@ -1591,6 +1640,35 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self appendTextView:self.permissionLogView string:string];
 }
 
+- (void)refreshPermissionCheckmarks {
+    NSButton *screenRecording = nil;
+    NSButton *accessibility = nil;
+    for (NSView *child in self.permissionButtons.arrangedSubviews) {
+        if (![child isKindOfClass:[NSButton class]]) {
+            continue;
+        }
+        NSButton *button = (NSButton *)child;
+        NSString *title = button.title ?: @"";
+        if ([title hasPrefix:@"Screen Recording"]) {
+            screenRecording = button;
+        } else if ([title hasPrefix:@"Accessibility"]) {
+            accessibility = button;
+        }
+    }
+
+    BOOL screenGranted = [self permissionGrantedForKind:@"screenRecording"];
+    BOOL accessibilityGranted = [self permissionGrantedForKind:@"accessibility"];
+    if (screenRecording) {
+        screenRecording.title = [NSString stringWithFormat:@"%@ %@", @"Screen Recording", screenGranted ? @"✅" : @"❌"];
+    }
+    if (accessibility) {
+        accessibility.title = [NSString stringWithFormat:@"%@ %@", @"Accessibility", accessibilityGranted ? @"✅" : @"❌"];
+    }
+    [self appendPermissionLog:[NSString stringWithFormat:@"Screen Recording: %@\nAccessibility: %@\n",
+        screenGranted ? @"granted ✅" : @"not granted ❌",
+        accessibilityGranted ? @"granted ✅" : @"not granted ❌"]];
+}
+
 - (void)setUpdateLog:(NSString *)string {
     [self setTextView:self.updateLogView string:string];
 }
@@ -2218,11 +2296,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [buttons addObject:[self button:@"Location Services" action:@selector(openLocationSettings)]];
     [buttons addObject:[self button:@"Open Privacy & Security" action:@selector(openPrivacySettings)]];
 
-    NSStackView *permissionButtons = [NSStackView stackViewWithViews:buttons];
-    permissionButtons.translatesAutoresizingMaskIntoConstraints = NO;
-    permissionButtons.orientation = NSUserInterfaceLayoutOrientationVertical;
-    permissionButtons.alignment = NSLayoutAttributeLeading;
-    permissionButtons.spacing = 8;
+    self.permissionButtons = [NSStackView stackViewWithViews:buttons];
+    self.permissionButtons.translatesAutoresizingMaskIntoConstraints = NO;
+    self.permissionButtons.orientation = NSUserInterfaceLayoutOrientationVertical;
+    self.permissionButtons.alignment = NSLayoutAttributeLeading;
+    self.permissionButtons.spacing = 8;
 
     NSTextField *logLabel = [self label:@"Permission output" size:12 bold:YES];
     self.permissionLogView = [self textView:@"Choose one permission at a time, or request all. Approve macOS prompts.\n" editable:NO];
@@ -2230,7 +2308,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSScrollView *logScroll = [self scrollForTextView:self.permissionLogView];
     [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, permissionButtons, logLabel, logScroll]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, self.permissionButtons, logLabel, logScroll]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
@@ -2241,7 +2319,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16],
-        [permissionButtons.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor]
+        [self.permissionButtons.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor]
     ]];
     return view;
 }
