@@ -1506,6 +1506,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     alert.messageText = title;
     alert.informativeText = message;
     [alert addButtonWithTitle:@"OK"];
+
+    // The control center itself is kept above overlays; put modal errors above
+    // it too, including when an app sheet is already open.
+    NSWindow *alertWindow = alert.window;
+    alertWindow.level = NSStatusWindowLevel + 6;
+    alertWindow.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace;
+    [NSApp activateIgnoringOtherApps:YES];
+    [alertWindow makeKeyAndOrderFront:nil];
+    [alertWindow orderFrontRegardless];
     [alert runModal];
 }
 

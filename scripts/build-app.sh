@@ -68,6 +68,21 @@ done
 /usr/bin/find "$RESOURCES" -name '.DS_Store' -type f -exec /bin/rm -f {} + 2>/dev/null || true
 [ -d "$RESOURCES/.state" ] && /bin/rm -rf "$RESOURCES/.state" || true
 
+# Rebuild in place can leave stale quarantine/LaunchServices state on macOS.
+# Remove it and seal the bundle with an ad-hoc signature so Spotlight and
+# `open` do not reject a freshly rebuilt app as "Cannot be opened."
+if command -v /usr/bin/xattr >/dev/null 2>&1; then
+    /usr/bin/xattr -cr "$APP" || true
+fi
+if command -v /usr/bin/codesign >/dev/null 2>&1; then
+    /usr/bin/codesign --force --deep --sign - --timestamp=none "$APP"
+    /usr/bin/codesign --verify --deep --strict "$APP"
+fi
+LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+if [ -x "$LSREG" ]; then
+    "$LSREG" -f "$APP" >/dev/null 2>&1 || true
+fi
+
 echo "Built $OUT"
 /usr/bin/file "$OUT" | /usr/bin/sed 's/^/  /'
 echo "Bundled runtime at $RESOURCES"
