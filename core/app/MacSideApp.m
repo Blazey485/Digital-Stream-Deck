@@ -1736,32 +1736,32 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *command = [NSString stringWithFormat:
         @"%@ if ! command -v brew >/dev/null 2>&1; then "
         @"echo 'Homebrew is not installed.'; "
-        @"exit 1; fi; brew bundle check --file %@ >/tmp/macside-brew-check.out 2>&1; "
-        @"cat /tmp/macside-brew-check.out; rm -f /tmp/macside-brew-check.out",
-        [self helperCommandPrefix],
-        [self shellQuote:brewfile]];
+        @"exit 1; fi; brew bundle check --file %@ 2>&1",
+        [self helperCommandPrefix], [self shellQuote:brewfile]];
     [self setHelperStatus:@"Checking…"];
     [self setBrewLog:@"Checking optional helpers...\n"];
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
                    BOOL ready = status == 0;
                    [self setHelperStatus:ready ? @"Already downloaded ✅" : @"Checking (missing helpers) ❌"];
-                   NSString *head = ready ? @"Already downloaded.\n" : @"Some optional helpers are missing.\n";
-                   [self setBrewLog:[head stringByAppendingString:output ?: @""]];
+                   NSString *head = ready ? @"Already downloaded.\n\n" : @"Some optional helpers are missing.\n\n";
+                   NSString *text = [self trim:output];
+                   [self setBrewLog:[head stringByAppendingString:text.length ? [text stringByAppendingString:@"\n"] : @""]];
                }];
 }
 
 - (void)installHelpers {
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/install-helpers.sh"];
-    NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@ >/tmp/macside-install-helpers.out 2>&1; cat /tmp/macside-install-helpers.out; rm -f /tmp/macside-install-helpers.out",
+    NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@ 2>&1",
         [self helperCommandPrefix], [self shellQuote:script]];
     [self setHelperStatus:@"Installing…"];
     [self setBrewLog:@"Installing optional helpers from Brewfile...\n"];
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
                    [self setHelperStatus:status == 0 ? @"Already downloaded ✅" : @"Checking (missing helpers) ❌"];
-                   NSString *head = status == 0 ? @"Helper install finished.\n" : @"Helper install reported a problem.\n";
-                   [self setBrewLog:[head stringByAppendingString:output ?: @""]];
+                   NSString *head = status == 0 ? @"Helper install finished.\n\n" : @"Helper install reported a problem.\n\n";
+                   NSString *text = [self trim:output];
+                   [self setBrewLog:[head stringByAppendingString:text.length ? [text stringByAppendingString:@"\n"] : @""]];
                }];
 }
 
@@ -2469,7 +2469,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         brewfile];
     self.brewCommandsView = [self textView:commands editable:NO];
     NSScrollView *commandScroll = [self scrollForTextView:self.brewCommandsView];
-    [commandScroll.heightAnchor constraintEqualToConstant:120].active = YES;
+    [commandScroll.heightAnchor constraintEqualToConstant:76].active = YES;
 
     NSButton *check = [self button:@"Check helpers" action:@selector(checkHelpers)];
     NSButton *install = [self button:@"Install helpers" action:@selector(installHelpers)];
@@ -2481,18 +2481,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *logLabel = [self label:@"Helper output" size:12 bold:YES];
     self.brewLogView = [self textView:@"" editable:NO];
     NSScrollView *logScroll = [self scrollForTextView:self.brewLogView];
-    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:220].active = YES;
+    [logScroll.heightAnchor constraintEqualToConstant:120].active = YES;
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[intro, self.helperStatusLabel, commandLabel, commandScroll, buttons, logLabel, logScroll]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.spacing = 12;
+    stack.spacing = 8;
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:12],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
-        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16]
+        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12]
     ]];
     return view;
 }

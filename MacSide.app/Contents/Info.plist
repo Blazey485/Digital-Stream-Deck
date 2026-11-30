@@ -24,7 +24,11 @@
 	<string>11.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>MacSide controls System Events for Lock, Brightness, Sleep, and shortcuts.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>MacSide captures the screen only when you press the Screenshot button.</string>
 </dict>
 </plist>
