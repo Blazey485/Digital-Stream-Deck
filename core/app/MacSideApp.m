@@ -86,7 +86,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 @end
 
-@interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSTableViewDataSource, NSTableViewDelegate, NSControlTextEditingDelegate, NSTextFieldDelegate>
+@interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSTableViewDataSource, NSTableViewDelegate, NSControlTextEditingDelegate, NSTextFieldDelegate, NSPopoverDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) NSTabView *tabs;
@@ -190,6 +190,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) BOOL lastResponsiveLayoutNarrow;
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSPopover *popover;
+@property (nonatomic) id globalEventMonitor;
 @property (nonatomic, strong) NSView *popoverRootView;
 @property (nonatomic, strong) NSTextField *popoverStatus;
 @property (nonatomic, strong) NSTextField *popoverURLField;
@@ -955,7 +956,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.popover = [[NSPopover alloc] init];
     self.popover.contentViewController = controller;
     self.popover.behavior = NSPopoverBehaviorTransient;
+    self.popover.delegate = self;
     self.popover.contentSize = [controller.view fittingSize];
+}
+
+- (void)popoverDidClose:(NSNotification *)notification {
+    (void)notification;
+    if (self.globalEventMonitor) {
+        [NSEvent removeMonitor:self.globalEventMonitor];
+        self.globalEventMonitor = nil;
+    }
 }
 
 - (void)togglePopover:(id)sender {
@@ -970,6 +980,21 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self updateStatusItemBadge];
     NSButton *button = self.statusItem.button;
     [self.popover showRelativeToRect:button.bounds ofView:button preferredEdge:NSRectEdgeMinY];
+
+    // Close the popover when the user clicks anywhere outside of it.
+    if (!self.globalEventMonitor) {
+        __weak typeof(self) weakSelf = self;
+        self.globalEventMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:
+            (NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown)
+            handler:^(NSEvent *event) {
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf || !strongSelf.popover.isShown) {
+                    return;
+                }
+                (void)event;
+                [strongSelf.popover close];
+            }];
+    }
 }
 
 - (void)openControlCenter {
