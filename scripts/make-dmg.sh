@@ -3,8 +3,8 @@
 #
 # The app bundle itself is already self-contained; this script only packages it
 # in the familiar "drop into Applications" installer layout. By default it
-# refuses to package an unsigned/unnotarized app. Local development can opt out
-# explicitly with MACSIDE_ALLOW_UNSIGNED=1.
+# verifies signature/notarization; set MACSIDE_ALLOW_UNSIGNED=1 to build an
+# unsigned/community DMG (no Apple Developer account needed).
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"

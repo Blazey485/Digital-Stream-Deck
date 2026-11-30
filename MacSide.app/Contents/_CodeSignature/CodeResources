@@ -14,15 +14,15 @@
 		</data>
 		<key>Resources/MacSide/INSTALL.txt</key>
 		<data>
-		u7DIcmEMZ0NBw/jx9Bgu5DHpz4U=
+		7CUCJXvuwSphyoNcE/+jORgxAv0=
 		</data>
 		<key>Resources/MacSide/README.md</key>
 		<data>
-		BSuWfifnZCW5QnM+qu5gYw0Mxvg=
+		viWD6/C2qDEwGV79pwIiSAERkUY=
 		</data>
 		<key>Resources/MacSide/TLDR.md</key>
 		<data>
-		5OS0ML1+AIOrdAgpQ++lmSKY6rE=
+		Ljod6qcJEktz/JH/9/uhe75yYgI=
 		</data>
 		<key>Resources/MacSide/core/LICENSE</key>
 		<data>
@@ -122,7 +122,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/make-dmg.sh</key>
 		<data>
-		3TOt8ApvIG8zZAmKFj39FzNRob4=
+		8wMH05s7R/bcqUAo51ts3pq8bEI=
 		</data>
 		<key>Resources/MacSide/scripts/make-icon.py</key>
 		<data>
@@ -130,7 +130,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/make-release.sh</key>
 		<data>
-		A/03ab3zY1gWrZ/wn88GLchPPho=
+		ZqXP+3ZnlncghUlDdz3qHTUfb4U=
 		</data>
 		<key>Resources/MacSide/scripts/media-control.sh</key>
 		<data>
@@ -229,21 +229,21 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			uD0psrF/069H3WuIhzx5kHtGGkRTd9QCaYpOY6gYl8o=
+			+TGu8076BHXBE/qL/v9r1SBAvcOtQ+0YB8zGA4qKtxg=
 			</data>
 		</dict>
 		<key>Resources/MacSide/README.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			7fk2JdavrKacFqWn2tXtwXpTdBXwDmhzVKZxLZhX5iA=
+			gRfzv/mkNnVDts0tzyFe5X4mm3+lpXt3fy6xezbULYQ=
 			</data>
 		</dict>
 		<key>Resources/MacSide/TLDR.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			IpAD57PZNuEjZEWPXv/VeqTaSKkhiarXuM5R75rsQ7Q=
+			kz1TMYtIljnT79AbMO73OGRXwXlt3dY88Ny3l19rwQ0=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/LICENSE</key>
@@ -418,7 +418,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			3GFdAVZ8i2rMlKLzkMfvxxTtXFACWVcjsujZRnibpLE=
+			kE2debdEimRAdgHQz3JtHHieQ8vxFiTPCJlxewxuI4k=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/make-icon.py</key>
@@ -432,7 +432,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			+sjDTPlRmztz9MG2wCN5kT9mrWw3+C99H/fc6a6mUFM=
+			ystsSNpbIA5NoEEjq56OhSgNogSmi2O2EMqG9GoREsw=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/media-control.sh</key>

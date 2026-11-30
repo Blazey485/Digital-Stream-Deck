@@ -3,10 +3,9 @@
 #
 # Publishing gate: by default this script refuses to package an app that is not
 # signed with the expected Team ID and notarized (checked with codesign/spctl).
-# MACSIDE_TEAM_ID (or APPLE_TEAM_ID) supplies the expected Team ID. For local
-# development only, MACSIDE_ALLOW_UNSIGNED=1 skips the gate; never use it for a
-# release that will be published. The workflow signs/notarizes first, then
-# calls this script with the real Team ID.
+# MACSIDE_TEAM_ID (or APPLE_TEAM_ID) supplies the expected Team ID. Set
+# MACSIDE_ALLOW_UNSIGNED=1 to skip the gate for unsigned/community releases
+# (no Apple Developer account needed); users may need a one-time Gatekeeper bypass.
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,8 +31,8 @@ if [ "$SKIP_APP_BUILD" != "1" ] \
     /bin/zsh "$APP_DIR/scripts/build-app.sh"
 fi
 
-# Never publish an unsigned or unnotarized artifact. Local development can
-# opt out explicitly; see the header comment.
+# Optional signature gate. Unsigned releases are allowed when explicitly
+# requested (MACSIDE_ALLOW_UNSIGNED=1).
 if [ "$ALLOW_UNSIGNED" != "1" ]; then
     if [ -z "$TEAM_ID" ]; then
         echo "make-release: set MACSIDE_TEAM_ID (or APPLE_TEAM_ID), or use MACSIDE_ALLOW_UNSIGNED=1 for local builds." >&2

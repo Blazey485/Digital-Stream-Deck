@@ -1,7 +1,8 @@
 name: Release
 
-# Published releases always sign/notarize. Local development can still build
-# an unsigned ZIP with: MACSIDE_ALLOW_UNSIGNED=1 /bin/zsh scripts/make-release.sh
+# Unsigned community release: no Apple Developer account required.
+# Users can download via curl and open the app (Gatekeeper may show a one-time
+# warning for browser downloads; curl downloads avoid quarantine flags).
 
 on:
   push:
@@ -19,66 +20,56 @@ jobs:
       - name: Build universal app
         run: /bin/zsh scripts/build-app.sh
 
-      # Secrets are scoped to the two steps that need them. A tagged release
-      # fails here if any Apple credential is missing; no unsigned ZIP is ever
-      # published. These env blocks are not inherited by later steps.
-      - name: Verify signing secrets (required for published releases)
+      - name: Build release artifacts
         env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACSIDE_ALLOW_UNSIGNED: "1"
+          MACSIDE_SKIP_APP_BUILD: "1"
         run: |
-          missing=0
-          [ -n "$MACOS_CERTIFICATE" ] || missing=1
-          [ -n "$MACOS_CERTIFICATE_PASSWORD" ] || missing=1
-          [ -n "$APPLE_ID" ] || missing=1
-          [ -n "$APPLE_APP_PASSWORD" ] || missing=1
-          [ -n "$APPLE_TEAM_ID" ] || missing=1
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::Signing/notarization secrets are missing; refusing to publish an unsigned release." >&2
-            exit 1
-          fi
-
-      - name: Sign and notarize (required)
-        env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: /bin/zsh scripts/sign-and-notarize.sh
+          /bin/zsh scripts/make-release.sh MacSide.zip
+          /bin/zsh scripts/make-dmg.sh MacSide.dmg
+          # Include DMG in checksum manifest
+          /usr/bin/shasum -a 256 MacSide.dmg >> SHA256SUMS
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ ! -s MacSide.zip ] || [ ! -s MacSide.dmg ] || [ ! -s SHA256SUMS ]; then
-            echo "::error::Signed release artifacts are missing; refusing to publish." >&2
+            echo "::error::Release artifacts are missing; refusing to publish." >&2
             exit 1
           fi
           BASE="https://github.com/Blazey485/MacSide/releases/download/$GITHUB_REF_NAME"
-          ZIP_URL="$BASE/MacSide.zip"
           DMG_URL="$BASE/MacSide.dmg"
+          ZIP_URL="$BASE/MacSide.zip"
           MANIFEST_URL="$BASE/SHA256SUMS"
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
           ## Install (recommended)
 
           Download **MacSide.dmg**, open it, drag **MacSide.app** to **Applications**, then open it.
 
-          ## Terminal download
+          ### One-line download (curl)
+
+          \`\`\`bash
+          curl -fsSL "$DMG_URL" -o MacSide.dmg && open MacSide.dmg
+          \`\`\`
+
+          \`curl\` downloads avoid macOS browser quarantine. If macOS says the app is damaged/can't be opened after a browser download, run:
+
+          \`\`\`bash
+          xattr -dr com.apple.quarantine /Applications/MacSide.app
+          \`\`\`
+
+          Then open MacSide again (or right-click the app → Open → Open once).
+
+          ## Verify checksums
 
           \`\`\`bash
           curl -fsSL "$DMG_URL" -o MacSide.dmg
           curl -fsSL "$MANIFEST_URL" -o SHA256SUMS
           shasum -a 256 -c SHA256SUMS
-          open MacSide.dmg
           \`\`\`
 
           The ZIP release is also attached for scriptable installs.
-
-          \`curl\` uses TLS certificate verification by default, so this download is not marked with macOS's quarantine flag. Browser downloads can still be quarantined; see the README for the one-time override.
           EOF
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" MacSide.zip MacSide.dmg SHA256SUMS --clobber

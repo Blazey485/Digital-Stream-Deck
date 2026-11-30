@@ -79,7 +79,7 @@ After the DMG opens, drag **MacSide.app** to **Applications** and launch it from
 
 **Scriptable ZIP (optional):** if you want the full source/runtime layout in a folder, use [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip). It contains `MacSide.app` with the complete runtime bundled at `MacSide.app/Contents/Resources/MacSide/`, plus docs and command wrappers at the top level. No Git history, no `.state/`.
 
-Official releases are Developer ID signed and notarized, so macOS should open `MacSide.app` normally — there is no need to remove quarantine flags or use a control-click override. If Gatekeeper refuses the app, download the official release again instead of bypassing macOS. Unsigned local builds are not supported by automatic updates (see [Updates and releases](#updates-and-releases)).
+Releases are published as unsigned community builds (no Apple Developer account required). Downloading with `curl` avoids browser quarantine. If macOS blocks the app after a browser download, run `xattr -dr com.apple.quarantine /Applications/MacSide.app` once, or right-click MacSide.app → Open → Open. Automatic in-app updates still verify signed/notarized releases when `MACSIDE_TEAM_ID` is configured.
 
 ### Start
 
@@ -575,18 +575,15 @@ replaced. Overrides: `MACSIDE_UPDATE_API`, `MACSIDE_RELEASE_URL`,
 Tagged releases publish **MacSide.dmg** (recommended, single drag-to-Applications
 app), **MacSide.zip** (scriptable full layout), and **SHA256SUMS**. The DMG
 contains only `MacSide.app` and an Applications shortcut. `.github/workflows/release.yml`
-builds on `v*` tags via `scripts/make-release.sh` and `scripts/make-dmg.sh`; both
-are signed and notarized. Release builds fail rather than ship unsigned artifacts.
-`scripts/sign-and-notarize.sh` uses `MACOS_CERTIFICATE`,
-`MACOS_CERTIFICATE_PASSWORD`, and `APPLE_TEAM_ID`, plus notarization credentials
-(`MACSIDE_NOTARY_KEYCHAIN_PROFILE`, or `APPLE_API_KEY` with `APPLE_API_KEY_ID`/
-`APPLE_API_ISSUER`, or `APPLE_ID` with `APPLE_APP_PASSWORD`); these secrets are
-never committed. Update verification expects the same Team ID in
-`MACSIDE_TEAM_ID` (`make-release.sh` accepts either `MACSIDE_TEAM_ID` or
-`APPLE_TEAM_ID` for its release gate). For local development only,
-`MACSIDE_ALLOW_UNSIGNED=1` skips that build-time gate; never publish artifacts
-made that way. Unsigned local builds are not supported by automatic updates,
-which still require a signed/notarized app and `MACSIDE_TEAM_ID`.
+builds on `v*` tags via `scripts/make-release.sh` and `scripts/make-dmg.sh` with
+`MACSIDE_ALLOW_UNSIGNED=1`, so releases can be published without an Apple
+Developer account. Verify downloads with `SHA256SUMS`. `curl` downloads avoid
+browser quarantine; browser-downloaded apps may need a one-time `xattr -dr
+com.apple.quarantine /Applications/MacSide.app` or right-click → Open.
+
+For signed/notarized distribution, provide Apple credentials and run
+`scripts/sign-and-notarize.sh`; in-app auto-updates enforce signature/Team ID
+verification when `MACSIDE_TEAM_ID` is configured.
 
 ## Commands
 

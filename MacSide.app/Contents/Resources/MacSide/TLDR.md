@@ -16,7 +16,7 @@ or separate terminal is required.
 curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
 ```
 
-For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip) is also published. Official releases are signed and notarized; if Gatekeeper refuses the app, re-download the official release. Unsigned local builds (`MACSIDE_ALLOW_UNSIGNED=1`) must not be published and cannot use automatic updates.
+For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip) is also published. Releases are unsigned community builds (no Apple Developer account). Use `curl` to avoid browser quarantine; if needed, run `xattr -dr com.apple.quarantine /Applications/MacSide.app` or right-click → Open once.
 
 ## 2. Optional helpers
 

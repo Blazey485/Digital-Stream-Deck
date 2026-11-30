@@ -11,10 +11,11 @@ MACSIDE - EASY START (macOS)
 
    curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 
-   Official releases are signed and notarized, so MacSide.app opens normally.
-   Do not remove quarantine flags or use a control-click override: if macOS
-   refuses the app, download the signed release again. Unsigned local builds
-   are not supported by automatic updates.
+   Releases are unsigned community builds (no Apple Developer account).
+   curl downloads avoid browser quarantine. If macOS blocks the app after a
+   browser download, run:
+   xattr -dr com.apple.quarantine /Applications/MacSide.app
+   or right-click MacSide.app -> Open -> Open once.
 
 2. Open MacSide.app (from Applications if you used the DMG).
    It lives in the menu bar, with no separate terminal or Dock tile. Leave it
@@ -76,11 +77,10 @@ Shut down, Empty trash, Screenshot, or Read clipboard now require the master
 token (admin). Approved phones can still run normal whitelisted buttons, and
 scenes cannot chain admin-only actions.
 
-Official releases are signed and notarized. Updates verify the signature and
-notarization against the expected Team ID (MACSIDE_TEAM_ID), reject unsafe ZIP
-entries, and stop on any failed check. For local development only,
-MACSIDE_ALLOW_UNSIGNED=1 skips the make-release.sh signing gate; never publish
-such a build, and note that unsigned local builds cannot use automatic updates.
+Releases are unsigned community builds (no Apple Developer account). The
+release workflow publishes DMG/ZIP/SHA256SUMS directly. In-app auto-updates
+verify signature/notarization only when MACSIDE_TEAM_ID is configured; manual
+downloads should be verified with SHA256SUMS.
 
 NO REX NEEDED
 MacSide.app starts and stops the server itself. Rex is only used by the
