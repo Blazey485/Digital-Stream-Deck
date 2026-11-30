@@ -336,6 +336,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                                                          keyEquivalent:@""];
     requestPermissions.target = self;
     [permissionsMenu addItem:requestPermissions];
+    NSMenuItem *resetPermissions = [[NSMenuItem alloc] initWithTitle:@"Reset prompts & start over"
+                                                              action:@selector(resetPermissionPrompts)
+                                                       keyEquivalent:@""];
+    resetPermissions.target = self;
+    [permissionsMenu addItem:resetPermissions];
     NSMenuItem *openPrivacy = [[NSMenuItem alloc] initWithTitle:@"Open Privacy & Security settings"
                                                          action:@selector(openPrivacySettings)
                                                   keyEquivalent:@""];
@@ -353,6 +358,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     [NSApp setMainMenu:mainMenu];
     [NSApp setWindowsMenu:windowMenu];
+}
+
+- (void)resetPermissionPrompts {
+    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"local.macside.app";
+    for (NSString *service in @[@"ScreenCapture", @"Accessibility"]) {
+        [self runCommand:@"/usr/bin/tccutil" arguments:@[@"reset", service, bundleId]];
+    }
+    [self setPermissionLog:[NSString stringWithFormat:
+        @"Reset macOS prompts for %@. Starting the permission sequence again.\n", bundleId]];
+    [self requestAllPermissions];
 }
 
 - (void)requestAllPermissions {
@@ -2457,6 +2472,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *intro = [self label:@"Approve only what you want MacSide to use. macOS requires you to click Allow; apps cannot grant permissions to themselves." size:13 bold:NO];
     NSMutableArray<NSButton *> *buttons = [NSMutableArray array];
     [buttons addObject:[self button:@"Request all permissions" action:@selector(requestAllPermissions)]];
+    [buttons addObject:[self button:@"Reset prompts & start over" action:@selector(resetPermissionPrompts)]];
     [buttons addObject:[self button:@"Screen Recording" action:@selector(requestScreenRecordingPermission)]];
     [buttons addObject:[self button:@"Accessibility" action:@selector(requestAccessibilityPermission)]];
     [buttons addObject:[self button:@"Automation" action:@selector(requestAutomationPermission)]];
