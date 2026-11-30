@@ -4,6 +4,7 @@
 #import <CoreGraphics/CGWindow.h>
 #import <unistd.h>
 #import <QuartzCore/QuartzCore.h>
+#import <dlfcn.h>
 
 // Native MacSide control panel. The Python server and all project files live
 // inside this app bundle under Resources/MacSide. User state lives in
@@ -15,6 +16,8 @@ static NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
 static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
 static NSString *const MacSideAutomationGrantedKey = @"MacSideAutomationGranted";
 static NSString *const MacSideLocationGrantedKey = @"MacSideLocationGranted";
+// Required by app-update.sh/verify-release.sh; without it, installs fail closed.
+static NSString *const MacSideTeamIDKey = @"MacSideTeamID";
 // Rows tagged with this identifier switch to a vertical layout at narrow widths.
 static NSString *const MacSideWrappableRowIdentifier = @"MacSideWrappableRow";
 static NSArray<NSString *> *MacSideThemeOrder;
@@ -41,11 +44,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
 }
 
-- (void)setEnabled:(BOOL)enabled {
-    [super setEnabled:enabled];
-    [self resetCursorRects];
-}
-
 // Button labels should always be white on the dark control backgrounds,
 // regardless of accent tinting or the current appearance.
 - (void)setTitle:(NSString *)title {
@@ -60,7 +58,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)refreshWhiteTitle {
     NSString *title = [super title] ?: @"";
-    NSFont *font = [super font] ?: [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    NSFont *font = [super font] ?: [NSFont preferredFontForTextStyle:NSFontTextStyleBody options:@{}];
     NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:title attributes:@{
         NSForegroundColorAttributeName: [NSColor whiteColor],
         NSFontAttributeName: font
@@ -86,34 +84,56 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 @end
 
-@interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
+@interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSTableViewDataSource, NSTableViewDelegate, NSControlTextEditingDelegate, NSTextFieldDelegate>
 
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) NSTabView *tabs;
 @property (nonatomic) BOOL layoutIsNarrow;
 @property (nonatomic) BOOL clampingWindowFrame;
+@property (nonatomic) BOOL didInitialClamp;
 
 @property (nonatomic, strong) NSTextField *headerStatus;
 @property (nonatomic, strong) NSTextField *portField;
 @property (nonatomic, strong) NSButton *startButton;
 @property (nonatomic, strong) NSButton *stopButton;
+@property (nonatomic) BOOL serverStarting;
 
 @property (nonatomic, strong) NSTextField *serverStatus;
+@property (nonatomic, strong) NSTextField *serverStatusDetail;
 @property (nonatomic, strong) NSTextField *setupURLField;
 @property (nonatomic, strong) NSTextField *tokenField;
 @property (nonatomic, strong) NSButton *revealButton;
 @property (nonatomic, strong) NSImageView *qrView;
 @property (nonatomic, strong) NSTextView *logView;
+@property (nonatomic) BOOL logFollowTail;
+@property (nonatomic, strong) NSButton *logFollowButton;
 
 @property (nonatomic, strong) NSTableView *deviceTable;
 @property (nonatomic, strong) NSButton *approveDeviceButton;
 @property (nonatomic, strong) NSButton *removeDeviceButton;
 @property (nonatomic, strong) NSTextField *deviceStatus;
+@property (nonatomic, strong) NSTextField *deviceEmptyLabel;
 @property (nonatomic, strong) NSArray *devices;
 @property (nonatomic, strong) NSDictionary *selectedDevice;
 
+// Public key material fetched once per server instance, plus the single
+// in-flight authentication operation (encrypt + POST) so it can be cancelled.
+@property (nonatomic, strong) NSDictionary *cryptoInfo;
+@property (nonatomic, strong) NSMutableArray *cryptoCompletions;
+@property (nonatomic, strong) NSURLSessionDataTask *cryptoTask;
+@property (nonatomic, strong) NSTask *authEncryptTask;
+@property (nonatomic, strong) NSURLSessionDataTask *authRequestTask;
+@property (nonatomic, copy) void (^authCancel)(void);
+@property (nonatomic) NSInteger authGeneration;
+
 @property (nonatomic, strong) NSTextField *currentVersionLabel;
 @property (nonatomic, strong) NSTextField *latestVersionLabel;
+@property (nonatomic, strong) NSTextField *lastCheckedLabel;
+@property (nonatomic, strong) NSTextField *teamIDField;
+@property (nonatomic, strong) NSTextField *verificationStatusLabel;
+@property (nonatomic, strong) NSTextField *releaseNotesLabel;
+@property (nonatomic, copy) NSString *releaseNotesURL;
+@property (nonatomic, strong) NSButton *checkUpdateButton;
 @property (nonatomic, strong) NSTextView *updateLogView;
 @property (nonatomic, strong) NSTextView *permissionLogView;
 @property (nonatomic, strong) NSStackView *permissionButtons;
@@ -124,8 +144,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) NSInteger permissionWaitCount;
 @property (nonatomic, strong) NSTimer *permissionStatusTimer;
 @property (nonatomic, strong) NSDictionary<NSString *, NSNumber *> *lastPermissionStates;
+@property (nonatomic, strong) NSNumber *cachedBluetoothGranted;
+@property (nonatomic) NSTimeInterval cachedBluetoothAt;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
+@property (nonatomic, strong) NSButton *installAddonsButton;
+@property (nonatomic, strong) NSButton *uninstallAddonsButton;
 
 @property (nonatomic, strong) NSTextView *guideTextView;
 @property (nonatomic, strong) NSView *guideView;
@@ -136,6 +160,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextField *noticeMessage;
 
 @property (nonatomic, strong) NSStackView *topBar;
+@property (nonatomic, strong) NSStackView *bottomBar;
 @property (nonatomic, strong) NSArray<NSButton *> *macThemeButtons;
 @property (nonatomic, strong) NSArray<NSButton *> *phoneThemeButtons;
 @property (nonatomic, strong) NSTextField *themeStatus;
@@ -144,6 +169,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextField *popoverSSIDLabel;
 @property (nonatomic, strong) NSPopUpButton *safeNetworksPopup;
 @property (nonatomic, strong) NSPopUpButton *popoverSafeNetworksPopup;
+@property (nonatomic, strong) NSButton *forgetSafeNetworkButton;
+@property (nonatomic, strong) NSButton *popoverForgetSafeNetworkButton;
 @property (nonatomic, strong) NSButton *autoStartSafeWiFiButton;
 @property (nonatomic, strong) NSButton *popoverAutoStartSafeWiFiButton;
 @property (nonatomic, strong) NSTextField *safeWiFiStatus;
@@ -152,6 +179,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, copy) NSString *currentSSID;
 @property (nonatomic, copy) NSString *lastConnectionURL;
 @property (nonatomic, copy) NSString *manualStopSSID;
+@property (nonatomic, copy) NSString *wifiLastError;
 @property (nonatomic, strong) NSTimer *wifiTimer;
 @property (nonatomic) BOOL wifiRefreshInFlight;
 
@@ -161,6 +189,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSView *popoverRootView;
 @property (nonatomic, strong) NSTextField *popoverStatus;
 @property (nonatomic, strong) NSTextField *popoverURLField;
+@property (nonatomic, strong) NSTextField *popoverPendingLabel;
 
 @property (nonatomic, strong) NSButton *popoverStartButton;
 @property (nonatomic, strong) NSButton *popoverStopButton;
@@ -172,6 +201,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, assign) BOOL autoInstallAfterCheck;
 @property (nonatomic, copy) NSString *currentHost;
 @property (nonatomic, copy) NSString *currentPort;
+@property (nonatomic, copy) NSString *cachedLANIP;
+@property (nonatomic) NSTimeInterval cachedLANIPAt;
+@property (nonatomic, copy) NSString *cachedToken;
 
 @end
 
@@ -182,7 +214,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     MacSideThemeOrder = @[
-        @"standard", @"oled", @"contrast", @"ocean", @"sunset", @"forest"
+        @"standard", @"oled", @"contrast", @"ocean", @"sunset", @"forest", @"light"
     ];
     MacSideThemes = @{
         @"standard": @{
@@ -220,6 +252,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             @"bg": @"#08150f", @"surface": @"#0d1f16", @"control": @"#163523",
             @"accent": @"#8ee58f", @"text": @"#eaffea", @"muted": @"#9fcaab",
             @"line": @"#376849"
+        },
+        // A light palette that follows the system appearance instead of
+        // forcing Aqua on a dark Mac (and vice versa).
+        @"light": @{
+            @"label": @"Light", @"dark": @NO,
+            @"bg": @"#f2f4f7", @"surface": @"#ffffff", @"control": @"#e6ebf2",
+            @"accent": @"#0a7d5a", @"text": @"#14202c", @"muted": @"#5b6b7c",
+            @"line": @"#b9c6d4"
         }
     };
     MacSideSwatchCache = [NSMutableDictionary dictionary];
@@ -240,7 +280,19 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (![[NSFileManager defaultManager] fileExistsAtPath:swap]) {
         return;
     }
-    [self runCommand:@"/bin/zsh" arguments:@[swap, [[NSBundle mainBundle] bundlePath], newBundle, [self statePath]]];
+    NSString *output = nil;
+    NSInteger status = [self runCommand:@"/bin/zsh"
+                               arguments:@[swap, [[NSBundle mainBundle] bundlePath], newBundle, [self statePath]]
+                             environment:[self appEnvironment]
+                                  output:&output];
+    if (status != 0) {
+        NSString *line = [self lastOutputLine:output];
+        NSString *message = line.length
+            ? [NSString stringWithFormat:@"Could not finish the pending app update: %@", line]
+            : @"Could not finish the pending app update. The current app is still running.";
+        [self showAlert:@"Update swap failed" message:message];
+        return;
+    }
     exit(0);
 }
 
@@ -252,7 +304,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self applyAppIcon];
     [self buildWindow];
     [self buildStatusBar];
+    self.logFollowTail = YES;
     self.lastPermissionStates = @{};
+    [[NSDistributedNotificationCenter defaultCenter] addObserver:self
+                                                        selector:@selector(openControlCenter)
+                                                            name:@"MacSideOpenControlCenter"
+                                                          object:nil];
     [self refreshPermissionCheckmarks];
     [self startPermissionStatusPolling];
     [self checkAutomationPermissionOnce];
@@ -274,6 +331,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.manualStopSSID = self.currentSSID;
     [self.wifiTimer invalidate];
     self.wifiTimer = nil;
+    [self cancelPendingAuth];
     [self stopServer];
     return NSTerminateNow;
 }
@@ -282,7 +340,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     (void)notification;
     [self.wifiTimer invalidate];
     self.wifiTimer = nil;
+    [self cancelPendingAuth];
     [self stopServer];
+}
+
+// A second launch (Finder, Spotlight, `open -n`) should bring back the control
+// center when the optional window had been closed.
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flags {
+    (void)sender;
+    if (!flags || !self.window.isVisible) {
+        [self openControlCenter];
+    }
+    return YES;
 }
 
 // MacSide is a menu bar app: closing the optional window must not quit it.
@@ -339,25 +408,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     editItem.submenu = editMenu;
     [mainMenu addItem:editItem];
 
-    NSMenuItem *permissionsItem = [[NSMenuItem alloc] initWithTitle:@"Permissions" action:nil keyEquivalent:@""];
-    NSMenu *permissionsMenu = [[NSMenu alloc] initWithTitle:@"Permissions"];
-    NSMenuItem *requestPermissions = [[NSMenuItem alloc] initWithTitle:@"Request all permissions"
-                                                                action:@selector(requestAllPermissions)
-                                                         keyEquivalent:@""];
-    requestPermissions.target = self;
-    [permissionsMenu addItem:requestPermissions];
-    NSMenuItem *resetPermissions = [[NSMenuItem alloc] initWithTitle:@"Reset prompts & start over"
-                                                              action:@selector(resetPermissionPrompts)
-                                                       keyEquivalent:@""];
-    resetPermissions.target = self;
-    [permissionsMenu addItem:resetPermissions];
-    NSMenuItem *openPrivacy = [[NSMenuItem alloc] initWithTitle:@"Open Privacy & Security settings"
-                                                         action:@selector(openPrivacySettings)
-                                                  keyEquivalent:@""];
-    openPrivacy.target = self;
-    [permissionsMenu addItem:openPrivacy];
-    permissionsItem.submenu = permissionsMenu;
-    [mainMenu addItem:permissionsItem];
+    // Permission controls live in the Permissions tab only; duplicating them
+    // in the main menu made the two paths drift apart.
 
     NSMenuItem *windowItem = [[NSMenuItem alloc] initWithTitle:@"Window" action:nil keyEquivalent:@""];
     NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
@@ -372,6 +424,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)resetPermissionPrompts {
     NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"local.macside.app";
+    if (![self confirm:@"Reset permission prompts?"
+               message:@"This clears macOS Screen Recording and Accessibility consent for MacSide, then starts the permission sequence again. You will need to approve the prompts again."
+                    ok:@"Reset prompts"]) {
+        return;
+    }
     for (NSString *service in @[@"ScreenCapture", @"Accessibility"]) {
         [self runCommand:@"/usr/bin/tccutil" arguments:@[@"reset", service, bundleId]];
     }
@@ -575,6 +632,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }];
 }
 
+- (BOOL)permissionsTabIsVisible {
+    NSString *identifier = [[self.tabs selectedTabViewItem].identifier description] ?: @"";
+    return self.window.isVisible && [identifier isEqualToString:@"Permissions"];
+}
+
 - (void)startPermissionStatusPolling {
     [self.permissionStatusTimer invalidate];
     __weak typeof(self) weakSelf = self;
@@ -583,11 +645,51 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                                                                     block:^(NSTimer *timer) {
         (void)timer;
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || !strongSelf.window.isVisible) {
+        // Only poll with the Permissions tab on screen, and do the slow
+        // Bluetooth check off the main thread.
+        if (!strongSelf || ![strongSelf permissionsTabIsVisible]) {
             return;
         }
-        [strongSelf refreshPermissionCheckmarks];
+        [strongSelf refreshPermissionCheckmarksAsync];
     }];
+}
+
+- (void)refreshPermissionCheckmarksAsync {
+    NSTimeInterval age = [NSDate timeIntervalSinceReferenceDate] - self.cachedBluetoothAt;
+    if (self.cachedBluetoothAt <= 0 || age > 5.0) {
+        __weak typeof(self) weakSelf = self;
+        [self runCommandAsync:@"/usr/bin/blueutil" arguments:@[@"--power"]
+                   completion:^(NSString *output, NSInteger status) {
+            (void)output;
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) {
+                return;
+            }
+            strongSelf.cachedBluetoothGranted = @(status == 0);
+            strongSelf.cachedBluetoothAt = [NSDate timeIntervalSinceReferenceDate];
+            [strongSelf refreshPermissionCheckmarks];
+        }];
+        return;
+    }
+    [self refreshPermissionCheckmarks];
+}
+
+// CLLocationManager is weak-linked: SystemConfiguration cannot report the
+// real authorization, and clicking Continue in our UI does not grant it.
+- (BOOL)realLocationAuthorized {
+    static BOOL loaded = NO;
+    if (!loaded) {
+        dlopen("/System/Library/Frameworks/CoreLocation.framework/CoreLocation", RTLD_LAZY);
+        loaded = YES;
+    }
+    Class manager = NSClassFromString(@"CLLocationManager");
+    if (!manager || ![manager respondsToSelector:@selector(authorizationStatus)]) {
+        return NO;
+    }
+    NSInteger status = (NSInteger)[manager performSelector:@selector(authorizationStatus)];
+    BOOL granted = (status == 3 || status == 4); // Authorized / WhenInUse
+    [[NSUserDefaults standardUserDefaults] setBool:granted forKey:MacSideLocationGrantedKey];
+    return granted;
 }
 
 - (void)triggerPermissionForKind:(NSString *)kind {
@@ -603,7 +705,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             [[NSUserDefaults standardUserDefaults] setBool:(status == 0) forKey:MacSideAutomationGrantedKey];
         }];
     } else if ([kind isEqualToString:@"location"]) {
-        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:MacSideLocationGrantedKey];
+        // Opening Settings is the only way to grant it; never claim success.
+        [self openLocationSettings];
+        [self realLocationAuthorized];
     }
 }
 
@@ -618,21 +722,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideAutomationGrantedKey];
     }
     if ([kind isEqualToString:@"bluetooth"]) {
-        for (NSString *path in @[@"/opt/homebrew/bin/blueutil", @"/usr/local/bin/blueutil"]) {
-            if ([[NSFileManager defaultManager] isExecutableFileAtPath:path]) {
-                NSTask *task = [[NSTask alloc] init];
-                task.launchPath = path;
-                task.arguments = @[@"--power"];
-                task.standardOutput = [NSPipe pipe];
-                task.standardError = [NSPipe pipe];
-                @try { [task launch]; [task waitUntilExit]; } @catch (NSException *exception) { return NO; }
-                return task.terminationStatus == 0;
-            }
-        }
-        return NO;
+        return self.cachedBluetoothGranted.boolValue;
     }
     if ([kind isEqualToString:@"location"]) {
-        return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
+        return [self realLocationAuthorized];
     }
     return NO;
 }
@@ -677,12 +770,37 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (void)installQuitShortcut {
     self.eventMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
         handler:^NSEvent *(NSEvent *event) {
+            // Let sheets/alerts own the keyboard while a modal dialog is up.
+            if ([NSApp modalWindow]) {
+                return event;
+            }
             BOOL command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
             NSString *key = [event charactersIgnoringModifiers];
+            if (command && key.length == 1 &&
+                [key rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"1234567"]].location != NSNotFound) {
+                NSInteger index = [key integerValue] - 1;
+                if (index >= 0 && index < (NSInteger)self.tabs.tabViewItems.count) {
+                    [self.tabs selectTabViewItem:self.tabs.tabViewItems[(NSUInteger)index]];
+                }
+                return nil;
+            }
             if (command && [key isEqualToString:@"q"]) {
                 dispatch_async(dispatch_get_main_queue(), ^{
+                    if (self.serverTask && ![self confirm:@"Quit MacSide?"
+                                                   message:@"The MacSide server is running and will be stopped. Quit anyway?"
+                                                        ok:@"Quit"]) {
+                        return;
+                    }
                     [NSApp terminate:nil];
                 });
+                return nil;
+            }
+            if (event.keyCode == 53 && !self.guideView.hidden) { // Escape closes the guide.
+                [self dismissGuide];
+                return nil;
+            }
+            if (event.keyCode == 53 && !self.noticeView.hidden) {
+                [self dismissInAppNotice];
                 return nil;
             }
             return event;
@@ -714,6 +832,55 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return fallback;
 }
 
+// A small badge on the menu-bar icon makes running/pending state visible
+// without opening the popover.
+- (NSImage *)statusItemBadgeImageFromImage:(NSImage *)base {
+    NSInteger pending = [self pendingDeviceCount];
+    BOOL running = self.serverTask != nil && !self.serverStarting;
+    if (!pending && !running) {
+        return base;
+    }
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(22, 22) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        [base drawInRect:NSMakeRect(1, 1, 20, 20)];
+        NSColor *color = pending > 0 ? [NSColor systemOrangeColor] : [NSColor systemGreenColor];
+        NSRect dot = NSMakeRect(13, 12, 8, 8);
+        [color setFill];
+        [[NSBezierPath bezierPathWithOvalInRect:dot] fill];
+        [[NSColor whiteColor] setStroke];
+        NSBezierPath *ring = [NSBezierPath bezierPathWithOvalInRect:dot];
+        ring.lineWidth = 1;
+        [ring stroke];
+        if (pending > 0) {
+            NSString *count = [NSString stringWithFormat:@"%ld", (long)MIN(pending, 9L)];
+            NSDictionary *attributes = @{
+                NSFontAttributeName: [NSFont boldSystemFontOfSize:6],
+                NSForegroundColorAttributeName: [NSColor whiteColor]
+            };
+            [count drawInRect:dot withAttributes:attributes];
+        }
+        return YES;
+    }];
+    [image setTemplate:NO];
+    return image;
+}
+
+- (void)updateStatusItemBadge {
+    NSStatusBarButton *button = self.statusItem.button;
+    if (!button) {
+        return;
+    }
+    NSImage *base = [self statusItemImage];
+    button.image = [self statusItemBadgeImageFromImage:base];
+    NSInteger pending = [self pendingDeviceCount];
+    NSString *hint = self.serverStarting ? @"MacSide — starting"
+        : (self.serverTask ? @"MacSide — running" : @"MacSide — stopped");
+    if (pending > 0) {
+        hint = [hint stringByAppendingFormat:@" · %ld pending", (long)pending];
+    }
+    button.toolTip = hint;
+    [button setAccessibilityValue:hint];
+}
+
 - (void)buildStatusBar {
     self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
     NSStatusBarButton *button = self.statusItem.button;
@@ -731,7 +898,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.popover = [[NSPopover alloc] init];
     self.popover.contentViewController = controller;
     self.popover.behavior = NSPopoverBehaviorTransient;
-    self.popover.contentSize = NSMakeSize(320, 450);
+    self.popover.contentSize = NSMakeSize(320, 360);
 }
 
 - (void)togglePopover:(id)sender {
@@ -741,6 +908,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     [self refreshConnectionInfo];
+    [self reloadDevices];
+    [self refreshSafeNetworkUI];
+    [self updateStatusItemBadge];
     NSButton *button = self.statusItem.button;
     [self.popover showRelativeToRect:button.bounds ofView:button preferredEdge:NSRectEdgeMinY];
 }
@@ -751,11 +921,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // gets swallowed just to focus them. While the optional control center is
     // open, act like a normal app so every click reaches the control.
     //
-    // Utilities such as notification/island overlays can sit above normal
-    // windows and intercept both clicks and hover. Put the control center above
-    // them while it is open so every control stays reachable.
-    self.window.level = NSStatusWindowLevel + 5;
-    [self refreshPermissionCheckmarks];
+    // Keep the control center a normal window-level app; elevated windows
+    // covered system dialogs and sat above other apps' full-screen content.
+    self.window.level = NSNormalWindowLevel;
+    [self refreshTabContent];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self.window makeKeyAndOrderFront:nil];
     [self.window makeKeyWindow];
@@ -805,11 +974,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSView *view = [[NSView alloc] init];
     view.translatesAutoresizingMaskIntoConstraints = NO;
     [view.widthAnchor constraintEqualToConstant:320].active = YES;
-
     self.popoverRootView = view;
 
     NSTextField *title = [self label:@"MacSide" size:16 bold:YES];
-    self.popoverStatus = [self label:@"Stopped" size:11 bold:NO];
+    self.popoverStatus = [self label:@"Stopped" size:12 bold:NO];
+    [self.popoverStatus setAccessibilityLabel:@"Server status"];
+
     self.popoverStartButton = [self button:@"Start" action:@selector(startServer)];
     self.popoverStopButton = [self button:@"Stop" action:@selector(stopServer)];
     NSStackView *serverRow = [NSStackView stackViewWithViews:@[self.popoverStartButton, self.popoverStopButton]];
@@ -817,57 +987,54 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     serverRow.distribution = NSStackViewDistributionFillEqually;
     serverRow.spacing = 8;
 
-    NSTextField *wifiTitle = [self label:@"Safe Wi-Fi · auto-start" size:12 bold:YES];
+    // Compact dashboard: one pending count and one Approve action instead of
+    // the full device table. Wi-Fi keeps one popup + Forget, not the whole tab.
+    self.popoverPendingLabel = [self label:@"No pending devices" size:12 bold:NO];
+    NSButton *approve = [self button:@"Approve" action:@selector(approveFirstPendingDevice)];
+    NSStackView *pendingRow = [NSStackView stackViewWithViews:@[self.popoverPendingLabel, approve]];
+    pendingRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    pendingRow.alignment = NSLayoutAttributeCenterY;
+    pendingRow.spacing = 8;
+    [approve.widthAnchor constraintEqualToConstant:84].active = YES;
+
     self.popoverSSIDLabel = [self label:@"Wi-Fi: none" size:11 bold:NO];
     self.popoverSafeNetworksPopup = [[MacSidePopUpButton alloc] init];
     self.popoverSafeNetworksPopup.translatesAutoresizingMaskIntoConstraints = NO;
-    self.popoverSafeNetworksPopup.font = [NSFont systemFontOfSize:11];
+    self.popoverSafeNetworksPopup.font = [self fontForSize:11 bold:NO];
     [self.popoverSafeNetworksPopup addItemsWithTitles:@[@"No networks marked safe"]];
-    NSButton *markSafe = [self button:@"Mark current safe" action:@selector(markCurrentNetworkSafe)];
-    NSButton *forgetSafe = [self button:@"Forget" action:@selector(removeSelectedSafeNetwork)];
-    markSafe.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
-    forgetSafe.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
-    NSStackView *wifiButtons = [NSStackView stackViewWithViews:@[markSafe, forgetSafe]];
-    wifiButtons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    wifiButtons.distribution = NSStackViewDistributionFillEqually;
-    wifiButtons.spacing = 6;
-    self.popoverAutoStartSafeWiFiButton = [self button:@"Auto-start on safe Wi-Fi" action:@selector(toggleAutoStartSafeWiFi:)];
-    self.popoverAutoStartSafeWiFiButton.buttonType = NSButtonTypeSwitch;
-    self.popoverAutoStartSafeWiFiButton.font = [NSFont systemFontOfSize:11];
-    self.popoverSafeWiFiStatus = [self label:@"" size:10 bold:NO];
+    self.popoverForgetSafeNetworkButton = [self button:@"Forget" action:@selector(removeSelectedSafeNetwork:)];
+    // The sender's tag identifies which popup owns this Forget button.
+    self.popoverForgetSafeNetworkButton.tag = 1;
+    NSStackView *wifiRow = [NSStackView stackViewWithViews:@[
+        self.popoverSafeNetworksPopup, self.popoverForgetSafeNetworkButton
+    ]];
+    wifiRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    wifiRow.spacing = 6;
+    self.popoverSafeWiFiStatus = [self label:@"" size:11 bold:NO];
     self.popoverSafeWiFiStatus.textColor = [NSColor secondaryLabelColor];
     NSStackView *wifi = [NSStackView stackViewWithViews:@[
-        wifiTitle, self.popoverSSIDLabel, self.popoverSafeNetworksPopup,
-        wifiButtons, self.popoverAutoStartSafeWiFiButton, self.popoverSafeWiFiStatus
+        self.popoverSSIDLabel, wifiRow, self.popoverSafeWiFiStatus
     ]];
     wifi.translatesAutoresizingMaskIntoConstraints = NO;
     wifi.orientation = NSUserInterfaceLayoutOrientationVertical;
-    wifi.spacing = 6;
+    wifi.spacing = 4;
     wifi.wantsLayer = YES;
     wifi.layer.backgroundColor = NSColor.clearColor.CGColor;
     self.popoverWiFiBox = wifi;
 
+    // Always masked in the popover; Reveal lives in the Server tab.
     self.popoverURLField = [self field:@""];
-    self.popoverURLField.font = [NSFont systemFontOfSize:10];
     self.popoverURLField.cell.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    NSButton *copyURL = [self button:@"Copy URL" action:@selector(copySetupURL)];
-    NSButton *openURL = [self button:@"Open" action:@selector(openPanel)];
-    NSStackView *urlRow = [NSStackView stackViewWithViews:@[self.popoverURLField, copyURL, openURL]];
-    urlRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    urlRow.alignment = NSLayoutAttributeCenterY;
-    urlRow.spacing = 6;
+    [self.popoverURLField setAccessibilityLabel:@"Setup URL with hidden token"];
 
-    // Do not show a QR in the quick menu-bar popover; pairing stays an
-    // intentional step in the control center. Approved devices remain logged
-    // in and do not need to rescan every time the popover opens.
-    NSButton *openWindow = [self button:@"Open control center" action:@selector(openControlCenter)];
-    NSButton *quit = [self button:@"Quit MacSide" action:@selector(quitApp)];
-    NSStackView *actions = [NSStackView stackViewWithViews:@[openWindow, quit]];
+    NSButton *openWindow = [self button:@"Open MacSide" action:@selector(openControlCenter)];
+    NSStackView *actions = [NSStackView stackViewWithViews:@[openWindow]];
     actions.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     actions.distribution = NSStackViewDistributionFillEqually;
-    actions.spacing = 8;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[title, self.popoverStatus, serverRow, wifi, urlRow, actions]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[
+        title, self.popoverStatus, serverRow, pendingRow, wifi, self.popoverURLField, actions
+    ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.spacing = 10;
@@ -914,22 +1081,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                               error:nil];
     [self chmodPath:path mode:0700];
 
-    // First launch after upgrading from the folder-based starter: import the
-    // old token and device approvals instead of forcing every phone to pair
-    // again. Never overwrite state that already exists.
+    // Import only this app's own bundled starter state. Walking up into the
+    // bundle's parent directories could adopt an unrelated installation's
+    // master token; if there is no token here, just start clean.
     BOOL hasToken = [files fileExistsAtPath:[path stringByAppendingPathComponent:@"token"]];
     BOOL hasDevices = [files fileExistsAtPath:[path stringByAppendingPathComponent:@"devices.json"]];
     if (!hasToken && !hasDevices) {
-        NSString *bundleParent = [[[NSBundle mainBundle] bundlePath] stringByDeletingLastPathComponent];
-        NSArray *candidates = @[
-            [[self runtimePath] stringByAppendingPathComponent:@".state"],
-            [bundleParent stringByAppendingPathComponent:@".state"],
-            [[bundleParent stringByDeletingLastPathComponent] stringByAppendingPathComponent:@".state"]
-        ];
-        for (NSString *legacy in candidates) {
-            if (![files fileExistsAtPath:[legacy stringByAppendingPathComponent:@"token"]]) {
-                continue;
-            }
+        NSString *legacy = [[self runtimePath] stringByAppendingPathComponent:@".state"];
+        if ([files fileExistsAtPath:[legacy stringByAppendingPathComponent:@"token"]]) {
             for (NSString *name in @[@"token", @"devices.json", @"layout.json", @"allow_terminal"]) {
                 NSString *source = [legacy stringByAppendingPathComponent:name];
                 NSString *destination = [path stringByAppendingPathComponent:name];
@@ -938,7 +1097,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                     [self chmodPath:destination mode:0600];
                 }
             }
-            break;
         }
     }
     return path;
@@ -949,9 +1107,37 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [[NSFileManager defaultManager] setAttributes:attrs ofItemAtPath:path error:nil];
 }
 
+// The update scripts verify the Developer Team ID, signature and notarization
+// before installing. Read it from the process environment first, then from the
+// saved preference (which the Updates tab can edit).
+- (NSString *)configuredTeamID {
+    NSString *envID = [self trim:[[NSProcessInfo processInfo].environment objectForKey:@"MACSIDE_TEAM_ID"]];
+    if (envID.length) {
+        return envID;
+    }
+    NSString *saved = [self trim:[[NSUserDefaults standardUserDefaults] stringForKey:MacSideTeamIDKey]];
+    if (saved.length) {
+        return saved;
+    }
+    return [self trim:self.teamIDField.stringValue];
+}
+
+- (NSDictionary *)updateEnvironment {
+    NSMutableDictionary *env = [[self appEnvironment] mutableCopy];
+    NSString *teamID = [self configuredTeamID];
+    if (teamID.length) {
+        env[@"MACSIDE_TEAM_ID"] = teamID;
+    }
+    return env;
+}
+
 - (NSDictionary *)appEnvironment {
     NSMutableDictionary *env = [[[NSProcessInfo processInfo] environment] mutableCopy];
     env[@"MACSIDE_STATE_DIR"] = [self statePath];
+    // Fail closed: the bundled server must never print the raw token, setup
+    // URL, or ASCII QR into the log view. The app still builds its own QR
+    // from #t=<token>, and redacts the log as a second layer.
+    env[@"MACSIDE_QUIET"] = @"1";
     return env;
 }
 
@@ -966,7 +1152,36 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return [self runCommand:launchPath arguments:arguments environment:[self appEnvironment]];
 }
 
-- (NSString *)runCommand:(NSString *)launchPath arguments:(NSArray<NSString *> *)arguments environment:(NSDictionary *)environment {
+- (NSString *)lastOutputLine:(NSString *)output {
+    NSArray<NSString *> *lines = [output componentsSeparatedByCharactersInSet:
+        [NSCharacterSet newlineCharacterSet]];
+    for (NSString *line in [lines reverseObjectEnumerator]) {
+        NSString *clean = [self trim:line];
+        if (clean.length) {
+            return clean;
+        }
+    }
+    return @"";
+}
+
+- (NSString *)lastOutputLines:(NSString *)output count:(NSUInteger)count {
+    NSArray<NSString *> *lines = [output componentsSeparatedByCharactersInSet:
+        [NSCharacterSet newlineCharacterSet]];
+    NSMutableArray *usable = [NSMutableArray array];
+    for (NSString *line in lines) {
+        NSString *clean = [self trim:line];
+        if (clean.length) {
+            [usable addObject:clean];
+        }
+    }
+    NSUInteger from = usable.count > count ? usable.count - count : 0;
+    return [[usable subarrayWithRange:NSMakeRange(from, usable.count - from)] componentsJoinedByString:@"\n"];
+}
+
+- (NSInteger)runCommand:(NSString *)launchPath
+               arguments:(NSArray<NSString *> *)arguments
+             environment:(NSDictionary *)environment
+                  output:(NSString **)output {
     NSTask *task = [[NSTask alloc] init];
     [task setLaunchPath:launchPath];
     [task setArguments:arguments];
@@ -978,21 +1193,46 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     @try {
         [task launch];
     } @catch (NSException *exception) {
-        return @"";
+        if (output) {
+            *output = [exception reason] ?: @"Could not launch command.";
+        }
+        return 1;
     }
     NSData *data = [[pipe fileHandleForReading] readDataToEndOfFile];
     [task waitUntilExit];
-    return [self trim:[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @""];
+    NSString *text = [self trim:[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @""];
+    if (output) {
+        *output = text;
+    }
+    return task.terminationStatus;
+}
+
+- (NSString *)runCommand:(NSString *)launchPath arguments:(NSArray<NSString *> *)arguments environment:(NSDictionary *)environment {
+    NSString *output = nil;
+    NSInteger status = [self runCommand:launchPath arguments:arguments environment:environment output:&output];
+    if (status != 0) {
+        NSString *line = [self lastOutputLine:output];
+        [self appendTextView:self.logView string:[NSString stringWithFormat:
+            @"Command failed (%@): %@\n", [launchPath lastPathComponent], line.length ? line : @"unknown error"]];
+    }
+    return output ?: @"";
 }
 
 - (void)runCommandAsync:(NSString *)launchPath
               arguments:(NSArray<NSString *> *)arguments
              completion:(void (^)(NSString *output, NSInteger status))completion {
+    [self runCommandAsync:launchPath arguments:arguments environment:[self appEnvironment] completion:completion];
+}
+
+- (void)runCommandAsync:(NSString *)launchPath
+              arguments:(NSArray<NSString *> *)arguments
+            environment:(NSDictionary *)environment
+             completion:(void (^)(NSString *output, NSInteger status))completion {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSTask *task = [[NSTask alloc] init];
         [task setLaunchPath:launchPath];
         [task setArguments:arguments];
-        [task setEnvironment:[self appEnvironment]];
+        [task setEnvironment:environment];
         NSPipe *pipe = [NSPipe pipe];
         [task setStandardOutput:pipe];
         [task setStandardError:pipe];
@@ -1091,7 +1331,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             [popup selectItemWithTitle:self.currentSSID];
         }
     }
+    // Forget is only meaningful for the currently connected safe network.
+    BOOL canForget = self.currentSSID.length > 0 &&
+        [[self safeNetworks] containsObject:self.currentSSID];
+    self.forgetSafeNetworkButton.enabled = canForget;
+    self.popoverForgetSafeNetworkButton.enabled = canForget;
+
     NSString *summary = [self safeWiFiSummary];
+    if (self.wifiLastError.length) {
+        summary = [summary stringByAppendingFormat:@" %@", self.wifiLastError];
+    }
     self.safeWiFiStatus.stringValue = summary;
     self.popoverSafeWiFiStatus.stringValue = summary;
     self.currentSSIDLabel.stringValue = self.currentSSID.length
@@ -1132,8 +1381,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self maybeAutoStartServer];
 }
 
-- (void)removeSelectedSafeNetwork {
-    NSString *name = [self selectedSafeNetwork:self.safeNetworksPopup] ?: [self selectedSafeNetwork:self.popoverSafeNetworksPopup];
+- (void)removeSelectedSafeNetwork:(id)sender {
+    // Use the popup owned by the clicked control; falling back to the other
+    // popup could forget the wrong network from the menu-bar dashboard.
+    NSPopUpButton *popup = self.safeNetworksPopup;
+    if ([sender isKindOfClass:[NSPopUpButton class]]) {
+        popup = (NSPopUpButton *)sender;
+    } else if ([sender isKindOfClass:[NSControl class]] && [(NSControl *)sender tag] == 1) {
+        popup = self.popoverSafeNetworksPopup;
+    }
+    NSString *name = [self selectedSafeNetwork:popup];
     if (!name) {
         return;
     }
@@ -1169,8 +1426,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         }
         strongSelf.wifiRefreshInFlight = NO;
         if (status != 0) {
+            strongSelf.wifiLastError = [NSString stringWithFormat:@"Wi-Fi check failed: %@",
+                [strongSelf lastOutputLine:output] ?: @"unknown error"];
+            [strongSelf refreshSafeNetworkUI];
+            [strongSelf announceStatus:strongSelf.wifiLastError];
             return;
         }
+        strongSelf.wifiLastError = nil;
         NSString *firstLine = [[output componentsSeparatedByString:@"\n"] firstObject] ?: @"";
         [strongSelf handleWiFiSSID:[strongSelf trim:firstLine]];
     }];
@@ -1198,6 +1460,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if ([ssid isEqualToString:self.manualStopSSID]) {
         return;
     }
+    NSString *message = [NSString stringWithFormat:@"Auto-starting MacSide on %@.", ssid];
+    [self announceStatus:message];
+    if (self.window.isVisible) {
+        [self showInAppNoticeTitle:@"Auto-start" message:message];
+    }
     [self startServer];
 }
 
@@ -1212,32 +1479,63 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSString *)token {
     NSString *token = [self tokenFromFile];
     if (token) {
+        self.cachedToken = token;
         return token;
+    }
+    if (self.cachedToken.length) {
+        return self.cachedToken;
     }
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/app-server.sh"];
     if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
         return nil;
     }
     [self runCommand:@"/bin/zsh" arguments:@[script, @"--print-token"]];
-    return [self tokenFromFile];
+    self.cachedToken = [self tokenFromFile];
+    return self.cachedToken;
 }
 
 - (NSString *)lanIP {
+    NSTimeInterval age = [NSDate timeIntervalSinceReferenceDate] - self.cachedLANIPAt;
+    if (self.cachedLANIP.length && age < 30.0) {
+        return self.cachedLANIP;
+    }
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/lan-ip.sh"];
     NSString *output = [self runCommand:@"/bin/zsh" arguments:@[script]];
     for (NSString *line in [output componentsSeparatedByString:@"\n"]) {
         NSString *clean = [self trim:line];
         if ([clean rangeOfString:@"."].location != NSNotFound &&
             [clean rangeOfString:@"No LAN IP"].location == NSNotFound) {
+            self.cachedLANIP = clean;
+            self.cachedLANIPAt = [NSDate timeIntervalSinceReferenceDate];
             return clean;
         }
     }
-    return @"127.0.0.1";
+    self.cachedLANIP = @"127.0.0.1";
+    self.cachedLANIPAt = [NSDate timeIntervalSinceReferenceDate];
+    return self.cachedLANIP;
 }
 
 - (NSString *)currentPortValue {
     NSString *port = [self trim:self.portField.stringValue];
     return port.length ? port : @"47829";
+}
+
+// The visible URL fields never expose the token until Reveal is pressed. The
+// QR code and the Copy action still use the real URL.
+- (NSString *)maskedSetupURL:(NSString *)url {
+    NSRange marker = [url rangeOfString:@"#t="];
+    if (marker.location == NSNotFound || self.tokenVisible) {
+        return url;
+    }
+    NSRange fragment = NSMakeRange(NSMaxRange(marker), url.length - NSMaxRange(marker));
+    return [url stringByReplacingCharactersInRange:fragment withString:@"••••••••"];
+}
+
+- (void)updateSetupURLFields {
+    self.setupURLField.stringValue = [self maskedSetupURL:self.lastConnectionURL ?: @""];
+    self.popoverURLField.stringValue = [self maskedSetupURL:self.lastConnectionURL ?: @""];
+    [self.setupURLField setAccessibilityValue:self.tokenVisible
+        ? @"Setup URL with visible token" : @"Setup URL with hidden token"];
 }
 
 - (void)refreshConnectionInfo {
@@ -1253,19 +1551,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *url = [NSString stringWithFormat:@"http://%@:%@/#t=%@", host, port, token];
     BOOL connectionChanged = ![url isEqualToString:self.lastConnectionURL];
     if (connectionChanged) {
-        self.setupURLField.stringValue = url;
-        self.popoverURLField.stringValue = url;
-        self.qrView.image = [self qrImageForString:url];
         self.lastConnectionURL = url;
+        self.qrView.image = [self qrImageForString:url];
     }
+    [self updateSetupURLFields];
     [self updateTokenDisplay];
 
-    NSString *running = self.serverTask ? @"Running" : @"Stopped";
-    if ([host isEqualToString:@"127.0.0.1"]) {
-        [self updateServerStatus:[NSString stringWithFormat:@"%@ · token ready · no LAN IP found, phone cannot connect", running]];
-    } else {
-        [self updateServerStatus:[NSString stringWithFormat:@"%@ · token ready · LAN %@:%@", running, host, port]];
-    }
+    NSString *detail = [host isEqualToString:@"127.0.0.1"]
+        ? @"Token ready · no LAN IP found, phone cannot connect"
+        : [NSString stringWithFormat:@"Token ready · LAN %@:%@", host, port];
+    [self updateServerStatus:detail];
 }
 
 - (NSImage *)qrImageForString:(NSString *)value {
@@ -1280,10 +1575,20 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (!image) {
         return nil;
     }
-    CIImage *scaled = [image imageByApplyingTransform:CGAffineTransformMakeScale(8.0, 8.0)];
-    NSCIImageRep *rep = [NSCIImageRep imageRepWithCIImage:scaled];
-    NSImage *result = [[NSImage alloc] initWithSize:rep.size];
-    [result addRepresentation:rep];
+    // Draw at native module size and upscale with interpolation disabled so
+    // QR modules stay crisp instead of blurring into unreadable greys.
+    NSCIImageRep *rep = [NSCIImageRep imageRepWithCIImage:image];
+    NSImage *native = [[NSImage alloc] initWithSize:rep.size];
+    [native addRepresentation:rep];
+    NSSize size = NSMakeSize(160, 160);
+    NSImage *result = [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        NSGraphicsContext *context = [NSGraphicsContext currentContext];
+        NSImageInterpolation previous = context.imageInterpolation;
+        context.imageInterpolation = NSImageInterpolationNone;
+        [native drawInRect:rect];
+        context.imageInterpolation = previous;
+        return YES;
+    }];
     return result;
 }
 
@@ -1328,24 +1633,39 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
 
     // --new-token writes a fresh token; --print-token exits without starting a server.
-    [self runCommand:@"/bin/zsh" arguments:@[script, @"--new-token", @"--print-token"]];
-    NSString *newToken = [self tokenFromFile];
-    if (!newToken.length || [newToken isEqualToString:oldToken]) {
-        [self showAlert:@"Could not change token" message:@"The master token was not updated. Nothing was changed."];
-        if (wasRunning) {
-            [self performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
-        }
-        return;
-    }
+    // Run it off the main thread so the control center stays responsive.
+    self.cachedToken = nil;
+    __weak typeof(self) weakSelf = self;
+    [self runCommandAsync:@"/bin/zsh" arguments:@[script, @"--new-token", @"--print-token"]
+               completion:^(NSString *output, NSInteger status) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) {
+                return;
+            }
+            NSString *line = [strongSelf lastOutputLine:output];
+            NSString *newToken = [strongSelf tokenFromFile];
+            if (status != 0 || !newToken.length || [newToken isEqualToString:oldToken]) {
+                NSString *message = line.length
+                    ? [NSString stringWithFormat:@"The master token was not updated (%@). Nothing was changed.", line]
+                    : @"The master token was not updated. Nothing was changed.";
+                [strongSelf showAlert:@"Could not change token" message:message];
+                if (wasRunning) {
+                    [strongSelf performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
+                }
+                return;
+            }
 
-    // Force a fresh setup URL and QR image even when host and port are unchanged.
-    self.lastConnectionURL = @"";
-    self.tokenVisible = NO;
-    [self refreshConnectionInfo];
-    [self appendTextView:self.logView string:@"Master token and QR code changed. Paired phones must scan the new QR code.\n"];
-    if (wasRunning) {
-        [self performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
-    }
+            // Force a fresh setup URL and QR image even when host and port are unchanged.
+            strongSelf.lastConnectionURL = @"";
+            strongSelf.tokenVisible = NO;
+            strongSelf.cryptoInfo = nil;
+            [strongSelf refreshConnectionInfo];
+            [strongSelf appendTextView:strongSelf.logView string:@"Master token and QR code changed. Paired phones must scan the new QR code.\n"];
+            [strongSelf announceStatus:@"Master token changed"];
+            if (wasRunning) {
+                [strongSelf performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
+            }
+        }];
 }
 
 #pragma mark - Server control
@@ -1370,6 +1690,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     [self token];
+    self.cryptoInfo = nil;
 
     NSTask *task = [[NSTask alloc] init];
     [task setLaunchPath:@"/bin/zsh"];
@@ -1408,6 +1729,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             strongSelf.serverPipe.fileHandleForReading.readabilityHandler = nil;
             strongSelf.serverPipe = nil;
             strongSelf.serverTask = nil;
+            strongSelf.serverStarting = NO;
             [strongSelf appendTextView:strongSelf.logView string:@"\nMacSide server stopped.\n"];
             [strongSelf updateButtons];
             [strongSelf refreshConnectionInfo];
@@ -1435,11 +1757,63 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     self.serverTask = task;
     self.serverPipe = pipe;
+    self.serverStarting = YES;
     [self appendTextView:self.logView string:@"Starting MacSide server...\n"];
-    [self.headerStatus setStringValue:@"Starting..."];
+    [self updateServerStatus:@"Waiting for the server to answer /health..."];
     [self updateButtons];
-    [self performSelector:@selector(refreshConnectionInfo) withObject:nil afterDelay:1.0];
-    [self performSelector:@selector(reloadDevices) withObject:nil afterDelay:1.5];
+    [self probeServerHealthForTask:task port:port attempt:0];
+}
+
+// Do not claim "Running" just because the process launched. Only a successful
+// /health probe flips the state; until then both Start and Stop stay disabled.
+- (void)probeServerHealthForTask:(NSTask *)expected port:(NSString *)port attempt:(NSInteger)attempt {
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%@/health", port]];
+        NSURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:1.5];
+        __block NSInteger code = 0;
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        NSURLSessionDataTask *probe = [[NSURLSession sharedSession] dataTaskWithRequest:request
+            completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            (void)data;
+            (void)error;
+            code = [(NSHTTPURLResponse *)response statusCode];
+            dispatch_semaphore_signal(done);
+        }];
+        [probe resume];
+        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)));
+        if (code != 200) {
+            [probe cancel];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf.serverTask != expected || !strongSelf.serverStarting) {
+                return;
+            }
+            if (code == 200) {
+                strongSelf.serverStarting = NO;
+                [strongSelf updateServerStatus:[NSString stringWithFormat:@"Ready on port %@.", port]];
+                [strongSelf updateButtons];
+                [strongSelf refreshConnectionInfo];
+                [strongSelf reloadDevices];
+                [strongSelf announceStatus:@"MacSide server running"];
+                return;
+            }
+            if (attempt < 8 && expected.isRunning) {
+                __weak typeof(strongSelf) retrySelf = strongSelf;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    [retrySelf probeServerHealthForTask:expected port:port attempt:attempt + 1];
+                });
+                return;
+            }
+            strongSelf.serverStarting = NO;
+            [strongSelf updateServerStatus:@"Server did not become ready. Check the output below."];
+            [strongSelf updateButtons];
+            [strongSelf showAlert:@"Server did not start" message:[NSString stringWithFormat:
+                @"MacSide did not answer /health on port %@ in time. Check the server output.", port]];
+        });
+    });
 }
 
 - (void)stopServer {
@@ -1452,29 +1826,40 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTask *task = self.serverTask;
     self.serverTask = nil;
     self.serverPipe = nil;
+    self.serverStarting = NO;
+    self.cryptoInfo = nil;
     if (task.isRunning) {
         [task terminate];
     }
-    [self.headerStatus setStringValue:@"Stopped"];
+    [self updateServerStatus:@"Server stopped."];
     [self updateButtons];
     [self refreshConnectionInfo];
 }
 
 - (void)updateButtons {
-    BOOL running = self.serverTask != nil;
-    self.startButton.enabled = !running;
-    self.stopButton.enabled = running;
-    self.popoverStartButton.enabled = !running;
-    self.popoverStopButton.enabled = running;
+    BOOL present = self.serverTask != nil;
+    BOOL ready = present && !self.serverStarting;
+    self.startButton.enabled = !present;
+    self.stopButton.enabled = ready;
+    self.popoverStartButton.enabled = !present;
+    self.popoverStopButton.enabled = ready;
+    [self updateStatusItemBadge];
 }
 
 #pragma mark - Devices
 
 - (NSString *)maskedSecret:(NSString *)secret {
-    if (secret.length < 8) {
-        return secret ?: @"";
+    NSUInteger length = secret.length;
+    if (length == 0) {
+        return @"";
     }
-    return [NSString stringWithFormat:@"%@...%@", [secret substringToIndex:4], [secret substringFromIndex:secret.length - 4]];
+    if (length <= 4) {
+        return [@"" stringByPaddingToLength:length withString:@"•" startingAtIndex:0];
+    }
+    NSUInteger edge = length >= 8 ? 2 : 1;
+    return [NSString stringWithFormat:@"%@%@%@", [secret substringToIndex:edge],
+            [@"" stringByPaddingToLength:MIN(6UL, length - edge * 2) withString:@"•" startingAtIndex:0],
+            [secret substringFromIndex:length - edge]];
 }
 
 - (NSMutableDictionary *)readDevicesFile {
@@ -1507,7 +1892,27 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self chmodPath:path mode:0600];
 }
 
+- (NSInteger)pendingDeviceCount {
+    NSInteger count = 0;
+    for (NSDictionary *device in self.devices ?: @[]) {
+        if ([device[@"status"] isEqualToString:@"Pending"]) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+- (void)updateDeviceSummary {
+    NSInteger pending = [self pendingDeviceCount];
+    self.popoverPendingLabel.stringValue = pending == 0
+        ? @"No pending devices"
+        : [NSString stringWithFormat:@"%ld device%@ waiting", (long)pending, pending == 1 ? @"" : @"s"];
+    self.deviceEmptyLabel.hidden = self.devices.count > 0;
+    [self updateStatusItemBadge];
+}
+
 - (void)reloadDevices {
+    NSString *selectedSecret = self.selectedDevice[@"secret"];
     NSDictionary *data = [self readDevicesFile];
     NSMutableArray *rows = [NSMutableArray array];
     for (NSString *bucket in @[@"approved", @"pending"]) {
@@ -1534,7 +1939,47 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return [a[@"name"] compare:b[@"name"] options:NSCaseInsensitiveSearch];
     }];
     [self.deviceTable reloadData];
-    self.selectedDevice = nil;
+    // Keep the same device selected across refreshes by its secret, not by
+    // row index (new pending requests can shift the ordering).
+    NSDictionary *restored = nil;
+    NSInteger restoredRow = -1;
+    for (NSDictionary *row in self.devices) {
+        if (selectedSecret.length && [row[@"secret"] isEqualToString:selectedSecret]) {
+            restored = row;
+            restoredRow = [self.devices indexOfObjectIdenticalTo:row];
+            break;
+        }
+    }
+    self.selectedDevice = restored;
+    if (restoredRow >= 0) {
+        [self.deviceTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)restoredRow]
+                      byExtendingSelection:NO];
+    } else {
+        [self.deviceTable deselectAll:nil];
+    }
+    [self updateDeviceButtons];
+    [self updateDeviceSummary];
+}
+
+- (void)approveFirstPendingDevice {
+    for (NSDictionary *device in self.devices ?: @[]) {
+        if ([device[@"status"] isEqualToString:@"Pending"]) {
+            self.selectedDevice = device;
+            [self approveSelectedDevice];
+            return;
+        }
+    }
+    [self updateDeviceStatus:@"There are no pending devices."];
+}
+
+- (void)tableView:(NSTableView *)tableView sortDescriptorsDidChange:(NSArray<NSSortDescriptor *> *)oldDescriptors {
+    (void)oldDescriptors;
+    if (tableView != self.deviceTable) {
+        return;
+    }
+    NSArray<NSSortDescriptor *> *sorts = tableView.sortDescriptors;
+    self.devices = [self.devices sortedArrayUsingDescriptors:sorts ?: @[]];
+    [self.deviceTable reloadData];
     [self updateDeviceButtons];
 }
 
@@ -1551,7 +1996,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSDictionary *item = self.devices[(NSUInteger)row];
     NSString *key = tableColumn.identifier;
     if ([key isEqualToString:@"status"]) {
-        return item[@"status"];
+        NSString *status = item[@"status"] ?: @"";
+        if ([status isEqualToString:@"Pending"]) {
+            return [[NSAttributedString alloc] initWithString:@"Pending"
+                attributes:@{
+                    NSBackgroundColorAttributeName: [NSColor systemOrangeColor],
+                    NSForegroundColorAttributeName: [NSColor whiteColor],
+                    NSFontAttributeName: [NSFont boldSystemFontOfSize:11]
+                }];
+        }
+        return status;
     }
     if ([key isEqualToString:@"name"]) {
         return item[@"name"];
@@ -1573,6 +2027,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return @"";
 }
 
+- (void)tableView:(NSTableView *)tableView willDisplayCell:(id)cell forTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row {
+    (void)tableView;
+    if (row < 0 || row >= (NSInteger)self.devices.count) {
+        return;
+    }
+    NSDictionary *item = self.devices[(NSUInteger)row];
+    NSCell *tableCell = (NSCell *)cell;
+    tableCell.accessibilityLabel = [NSString stringWithFormat:@"%@, %@, %@",
+        item[@"status"] ?: @"", item[@"name"] ?: @"", item[@"masked"] ?: @""];
+    tableCell.accessibilityValue = [tableCell stringValue] ?: @"";
+}
+
 - (void)tableViewSelectionDidChange:(NSNotification *)notification {
     if (notification.object != self.deviceTable) {
         return;
@@ -1590,39 +2056,272 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.approveDeviceButton.title = @"Approve device";
 }
 
-- (void)apiPost:(NSString *)path body:(NSDictionary *)body completion:(void (^)(NSDictionary *json))completion {
-    NSString *token = [self token];
+// The server publishes a fresh RSA key each time it starts. Only the public
+// half is cached; the master token itself is never cached here.
+- (NSDictionary *)validatedCryptoInfo:(id)object {
+    NSDictionary *crypto = nil;
+    if ([object isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *root = (NSDictionary *)object;
+        crypto = [root[@"crypto"] isKindOfClass:[NSDictionary class]] ? root[@"crypto"] : root;
+    }
+    if (![crypto isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+    NSString *scheme = crypto[@"scheme"];
+    NSString *n = crypto[@"n"];
+    NSString *e = crypto[@"e"];
+    if (![scheme isKindOfClass:[NSString class]] ||
+        ![scheme isEqualToString:@"rsa-oaep-sha256"] ||
+        ![n isKindOfClass:[NSString class]] || !n.length ||
+        ![e isKindOfClass:[NSString class]] || !e.length) {
+        return nil;
+    }
+    return @{@"scheme": scheme, @"n": n, @"e": e};
+}
+
+- (void)fetchCryptoInfo:(void (^)(NSDictionary *info, NSString *errorMessage))completion {
+    if (self.cryptoInfo) {
+        completion(self.cryptoInfo, nil);
+        return;
+    }
+    if (self.cryptoCompletions) {
+        [self.cryptoCompletions addObject:[completion copy]];
+        return;
+    }
+    self.cryptoCompletions = [NSMutableArray arrayWithObject:[completion copy]];
+
     NSString *host = self.currentHost ?: [self lanIP];
     NSString *port = self.currentPort ?: [self currentPortValue];
-    NSString *urlString = [NSString stringWithFormat:@"http://%@:%@%@", host, port, path];
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
-    request.HTTPMethod = @"POST";
-    [request setValue:[NSString stringWithFormat:@"Bearer %@", token ?: @""] forHTTPHeaderField:@"Authorization"];
-    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
-
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%@/crypto", host, port]];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                      timeoutInterval:8.0];
+    __weak typeof(self) weakSelf = self;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-            NSMutableDictionary *result = [NSMutableDictionary dictionary];
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            NSDictionary *info = nil;
+            NSString *message = nil;
+            NSInteger status = [(NSHTTPURLResponse *)response statusCode];
+            NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data ?: [NSData data] options:0 error:nil];
             if (error) {
-                result[@"ok"] = @NO;
-                result[@"message"] = error.localizedDescription ?: @"Network error.";
+                message = error.localizedDescription ?: @"Could not contact the server.";
+            } else if (status < 200 || status >= 300) {
+                message = [NSString stringWithFormat:@"Server returned %ld.", (long)status];
             } else {
-                NSInteger status = [(NSHTTPURLResponse *)response statusCode];
-                NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data ?: [NSData data] options:0 error:nil];
-                if (status >= 200 && status < 300 && [json isKindOfClass:[NSDictionary class]]) {
-                    result[@"ok"] = @YES;
-                    result[@"message"] = json[@"message"] ?: @"Done.";
-                } else {
-                    result[@"ok"] = @NO;
-                    result[@"message"] = json[@"message"] ?: [NSString stringWithFormat:@"Server returned %ld.", (long)status];
+                info = [strongSelf validatedCryptoInfo:json];
+                if (!info) {
+                    message = @"The server does not advertise RSA-OAEP-SHA256 encryption.";
                 }
             }
+            if (info) {
+                strongSelf.cryptoInfo = info;
+            }
+            NSArray *waiting = [strongSelf.cryptoCompletions copy] ?: @[];
+            strongSelf.cryptoCompletions = nil;
+            strongSelf.cryptoTask = nil;
             dispatch_async(dispatch_get_main_queue(), ^{
-                completion(result);
+                for (void (^pending)(NSDictionary *, NSString *) in waiting) {
+                    pending(info, message);
+                }
             });
         }];
+    self.cryptoTask = task;
     [task resume];
+}
+
+// Runs encrypt-auth.py with JSON on stdin. The token, the plaintext, and the
+// public key never appear in argv; only the fixed script path does.
+- (void)encryptAuthText:(NSString *)text
+                 crypto:(NSDictionary *)crypto
+             completion:(void (^)(NSString *encoded, NSString *errorMessage))completion {
+    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/encrypt-auth.py"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
+        completion(nil, @"The bundled encryption helper is missing.");
+        return;
+    }
+    NSError *jsonError = nil;
+    NSData *input = [NSJSONSerialization dataWithJSONObject:@{
+        @"n": crypto[@"n"], @"e": crypto[@"e"], @"text": text
+    } options:0 error:&jsonError];
+    if (!input || jsonError) {
+        completion(nil, @"Could not prepare encrypted authentication.");
+        return;
+    }
+
+    NSTask *task = [[NSTask alloc] init];
+    task.launchPath = @"/usr/bin/python3";
+    task.arguments = @[script];
+    task.environment = [self appEnvironment];
+    NSPipe *stdinPipe = [NSPipe pipe];
+    NSPipe *stdoutPipe = [NSPipe pipe];
+    NSPipe *stderrPipe = [NSPipe pipe];
+    task.standardInput = stdinPipe;
+    task.standardOutput = stdoutPipe;
+    task.standardError = stderrPipe;
+
+    NSMutableData *stdoutData = [NSMutableData data];
+    NSMutableData *stderrData = [NSMutableData data];
+    stdoutPipe.fileHandleForReading.readabilityHandler = ^(NSFileHandle *handle) {
+        NSData *chunk = [handle availableData];
+        if (chunk.length) {
+            [stdoutData appendData:chunk];
+        }
+    };
+    stderrPipe.fileHandleForReading.readabilityHandler = ^(NSFileHandle *handle) {
+        NSData *chunk = [handle availableData];
+        if (chunk.length) {
+            [stderrData appendData:chunk];
+        }
+    };
+    [task setTerminationHandler:^(NSTask *finished) {
+        stdoutPipe.fileHandleForReading.readabilityHandler = nil;
+        stderrPipe.fileHandleForReading.readabilityHandler = nil;
+        NSString *base64 = [self trim:[[NSString alloc] initWithData:stdoutData encoding:NSUTF8StringEncoding] ?: @""];
+        NSString *errorText = [self lastOutputLine:[[NSString alloc] initWithData:stderrData encoding:NSUTF8StringEncoding] ?: @""];
+        if (finished.terminationStatus != 0 || !base64.length) {
+            completion(nil, errorText.length ? errorText : @"Could not encrypt the master token.");
+            return;
+        }
+        NSRegularExpression *base64Check = [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z0-9+/]+={0,2}$"
+                                                                                     options:0 error:nil];
+        if (base64.length % 4 != 0 ||
+            [base64Check numberOfMatchesInString:base64 options:0 range:NSMakeRange(0, base64.length)] != 1) {
+            completion(nil, @"The encryption helper returned invalid output.");
+            return;
+        }
+        completion(base64, nil);
+    }];
+
+    @try {
+        [task launch];
+        [[stdinPipe fileHandleForWriting] writeData:input];
+        [[stdinPipe fileHandleForWriting] closeFile];
+    } @catch (NSException *exception) {
+        stdoutPipe.fileHandleForReading.readabilityHandler = nil;
+        stderrPipe.fileHandleForReading.readabilityHandler = nil;
+        completion(nil, [exception reason] ?: @"Could not run the encryption helper.");
+        return;
+    }
+    self.authEncryptTask = task;
+}
+
+- (void)cancelPendingAuth {
+    // Invalidate the previous operation's cleanup block so a late completion
+    // cannot clear the state of a newer request.
+    self.authGeneration += 1;
+    void (^cancel)(void) = self.authCancel;
+    self.authCancel = nil;
+    if (cancel) {
+        cancel();
+    }
+}
+
+- (void)apiPost:(NSString *)path body:(NSDictionary *)body completion:(void (^)(NSDictionary *json))completion {
+    [self cancelPendingAuth];
+    NSInteger generation = self.authGeneration;
+
+    __block BOOL finished = NO;
+    __weak typeof(self) weakSelf = self;
+    void (^finish)(NSDictionary *) = ^(NSDictionary *result) {
+        if (finished) {
+            return;
+        }
+        finished = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (weakSelf.authGeneration == generation) {
+                weakSelf.authCancel = nil;
+                weakSelf.authEncryptTask = nil;
+                weakSelf.authRequestTask = nil;
+            }
+            completion(result);
+        });
+    };
+    void (^cancelOperation)(void) = ^{
+        if (finished) {
+            return;
+        }
+        NSTask *encrypt = weakSelf.authEncryptTask;
+        if (encrypt.isRunning) {
+            [encrypt terminate];
+        }
+        [weakSelf.authRequestTask cancel];
+        [weakSelf.cryptoTask cancel];
+        finish(@{@"ok": @NO, @"message": @"Request timed out or was cancelled."});
+    };
+    self.authCancel = cancelOperation;
+    // One deadline covers key fetch, local encryption, and the network call.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (!finished) {
+            cancelOperation();
+        }
+    });
+
+    [self fetchCryptoInfo:^(NSDictionary *crypto, NSString *keyError) {
+        if (!crypto) {
+            finish(@{@"ok": @NO, @"message": keyError ?: @"Could not get the server encryption key."});
+            return;
+        }
+        NSString *token = [self token];
+        if (!token.length) {
+            finish(@{@"ok": @NO, @"message": @"The master token is unavailable."});
+            return;
+        }
+        NSString *nonce = [self trim:[self runCommand:@"/usr/bin/openssl" arguments:@[@"rand", @"-hex", @"16"]]];
+        if (nonce.length != 32) {
+            nonce = [[[NSUUID UUID] UUIDString] stringByReplacingOccurrencesOfString:@"-" withString:@""];
+        }
+        NSString *payload = [NSString stringWithFormat:@"%@\n%ld\n%@",
+            token, (long)[[NSDate date] timeIntervalSince1970], nonce];
+        [self encryptAuthText:payload crypto:crypto completion:^(NSString *encoded, NSString *encryptError) {
+            if (!encoded) {
+                NSString *message = encryptError ?: @"Could not encrypt the master token.";
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self showAlert:@"Cannot authenticate" message:[NSString stringWithFormat:@"%@ Nothing was sent.", message]];
+                });
+                finish(@{@"ok": @NO, @"message": message});
+                return;
+            }
+            NSString *host = self.currentHost ?: [self lanIP];
+            NSString *port = self.currentPort ?: [self currentPortValue];
+            NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%@%@", host, port, path]];
+            NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                                  cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                              timeoutInterval:8.0];
+            request.HTTPMethod = @"POST";
+            [request setValue:encoded forHTTPHeaderField:@"X-MacSide-Auth"];
+            [request setValue:@"rsa-oaep-sha256" forHTTPHeaderField:@"X-MacSide-Enc"];
+            [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+            request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+
+            NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
+                completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+                    NSInteger status = [(NSHTTPURLResponse *)response statusCode];
+                    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data ?: [NSData data] options:0 error:nil];
+                    if (status == 401) {
+                        // The server restarted: drop the cached public key so
+                        // the next call fetches its new one.
+                        NSDictionary *fresh = [self validatedCryptoInfo:json];
+                        self.cryptoInfo = fresh;
+                    }
+                    if (error) {
+                        result[@"ok"] = @NO;
+                        result[@"message"] = error.localizedDescription ?: @"Network error.";
+                    } else if (status >= 200 && status < 300 && [json isKindOfClass:[NSDictionary class]]) {
+                        result[@"ok"] = @YES;
+                        result[@"message"] = json[@"message"] ?: @"Done.";
+                    } else {
+                        result[@"ok"] = @NO;
+                        result[@"message"] = json[@"message"] ?: [NSString stringWithFormat:@"Server returned %ld.", (long)status];
+                    }
+                    finish(result);
+                }];
+            self.authRequestTask = task;
+            [task resume];
+        }];
+    }];
 }
 
 - (void)approveSelectedDevice {
@@ -1658,9 +2357,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     BOOL pending = [self.selectedDevice[@"status"] isEqualToString:@"Pending"];
+    NSString *name = self.selectedDevice[@"name"] ?: @"this device";
+    NSString *target = [NSString stringWithFormat:@"%@ (%@)", name, [self maskedSecret:self.selectedDevice[@"secret"]]];
     NSString *message = pending
-        ? @"Deny this device's pending access request?"
-        : @"Remove this device's access? It will need to pair again.";
+        ? [NSString stringWithFormat:@"Deny the pending request from %@?", target]
+        : [NSString stringWithFormat:@"Remove %@ from trusted devices? It will need to pair again.", target];
     if (![self confirm:@"Remove device" message:message ok:@"Remove"]) {
         return;
     }
@@ -1710,23 +2411,55 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)runUpdateCheckWithAutoInstall:(BOOL)autoInstall {
     self.autoInstallAfterCheck = autoInstall;
+    self.checkUpdateButton.enabled = NO;
+    self.installUpdateButton.enabled = NO;
+    self.autoUpdateButton.enabled = NO;
     [self setUpdateLog:@"Checking GitHub for updates...\n"];
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/app-update.sh"];
+    __weak typeof(self) weakSelf = self;
     [self runCommandAsync:@"/bin/zsh" arguments:@[script, @"check"]
+              environment:[self updateEnvironment]
                completion:^(NSString *output, NSInteger status) {
-                   (void)status;
-                   NSDictionary *json = [self jsonFromOutput:output];
-                   BOOL ok = [json[@"ok"] boolValue];
+                   __strong typeof(weakSelf) strongSelf = weakSelf;
+                   if (!strongSelf) {
+                       return;
+                   }
+                   NSDictionary *json = [strongSelf jsonFromOutput:output];
+                   BOOL ok = [json[@"ok"] boolValue] && status == 0;
                    BOOL available = [json[@"available"] boolValue];
                    NSString *message = json[@"message"] ?: @"Update check failed.";
-                   [self appendUpdateLog:[NSString stringWithFormat:@"%@\n", message]];
-                   if (json[@"latest"]) {
-                       self.latestVersionLabel.stringValue = [NSString stringWithFormat:@"Latest version: %@", json[@"latest"]];
+                   NSString *line = [strongSelf lastOutputLine:output];
+                   [strongSelf appendUpdateLog:[NSString stringWithFormat:@"%@\n", message]];
+                   if (!ok && line.length && ![line isEqualToString:message]) {
+                       [strongSelf appendUpdateLog:[NSString stringWithFormat:@"Last output: %@\n", line]];
                    }
-                   if (ok && available && self.autoInstallAfterCheck) {
-                       [self installUpdateWithConfirmation:NO];
+                   strongSelf.lastCheckedLabel.stringValue = [NSString stringWithFormat:@"Last checked: %@",
+                       [NSDateFormatter localizedStringFromDate:[NSDate date]
+                                                      dateStyle:NSDateFormatterShortStyle
+                                                      timeStyle:NSDateFormatterShortStyle]];
+                   if (json[@"latest"]) {
+                       strongSelf.latestVersionLabel.stringValue = [NSString stringWithFormat:@"Latest version: %@", json[@"latest"]];
+                   }
+                   NSString *notes = json[@"notes"] ?: json[@"release_notes"];
+                   strongSelf.releaseNotesLabel.stringValue = ([notes isKindOfClass:[NSString class]] && [notes length])
+                       ? [NSString stringWithFormat:@"Release notes: %@", notes]
+                       : @"Release notes: see the project's GitHub releases page.";
+                   strongSelf.releaseNotesURL = [json[@"url"] isKindOfClass:[NSString class]] ? json[@"url"] : @"https://github.com/Blazey485/MacSide/releases";
+                   NSString *teamID = [strongSelf configuredTeamID];
+                   strongSelf.verificationStatusLabel.stringValue = teamID.length
+                       ? [NSString stringWithFormat:@"Verified updates enabled for Team ID %@.", teamID]
+                       : @"Verification unavailable: enter your Developer Team ID below. Updates fail closed without it.";
+                   strongSelf.checkUpdateButton.enabled = YES;
+                   strongSelf.autoUpdateButton.enabled = YES;
+                   if (ok && available && strongSelf.autoInstallAfterCheck) {
+                       if (teamID.length) {
+                           [strongSelf installUpdateWithConfirmation:NO];
+                       } else {
+                           strongSelf.installUpdateButton.enabled = NO;
+                           [strongSelf appendUpdateLog:@"Automatic install skipped: no Developer Team ID is configured, so the update cannot be verified.\n"];
+                       }
                    } else {
-                       self.installUpdateButton.enabled = ok && available;
+                       strongSelf.installUpdateButton.enabled = ok && available && teamID.length > 0;
                    }
                }];
 }
@@ -1735,32 +2468,71 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self installUpdateWithConfirmation:YES];
 }
 
+- (void)openReleaseNotes {
+    NSURL *url = [NSURL URLWithString:self.releaseNotesURL ?: @"https://github.com/niksan/MacSide/releases"];
+    if (url) {
+        [[NSWorkspace sharedWorkspace] openURL:url];
+    }
+}
+
 - (void)installUpdateWithConfirmation:(BOOL)confirm {
     if (confirm && ![self confirm:@"Install update" message:@"Download and install the newest MacSide app and runtime? Your devices and tokens stay on this Mac." ok:@"Install"]) {
         return;
     }
     BOOL wasRunning = self.serverTask != nil;
+    self.checkUpdateButton.enabled = NO;
+    self.installUpdateButton.enabled = NO;
+    self.autoUpdateButton.enabled = NO;
     [self setUpdateLog:@"Downloading and installing update...\n"];
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/app-update.sh"];
+    __weak typeof(self) weakSelf = self;
     [self runCommandAsync:@"/bin/zsh" arguments:@[script, @"install"]
+              environment:[self updateEnvironment]
                completion:^(NSString *output, NSInteger status) {
-                   (void)status;
-                   NSDictionary *json = [self jsonFromOutput:output];
-                   BOOL ok = [json[@"ok"] boolValue];
+                   __strong typeof(weakSelf) strongSelf = weakSelf;
+                   if (!strongSelf) {
+                       return;
+                   }
+                   NSDictionary *json = [strongSelf jsonFromOutput:output];
+                   BOOL ok = [json[@"ok"] boolValue] && status == 0;
                    NSString *message = json[@"message"] ?: @"Update failed.";
-                   [self appendUpdateLog:[NSString stringWithFormat:@"%@\n", message]];
+                   [strongSelf appendUpdateLog:[NSString stringWithFormat:@"%@\n", message]];
                    if (!ok) {
+                       // app-update.sh and verify-release.sh print the exact
+                       // signature/notarization/hash failure to stderr; keep it
+                       // visible instead of hiding it behind "update failed".
+                       NSString *details = [strongSelf lastOutputLines:output count:4];
+                       if (details.length) {
+                           [strongSelf appendUpdateLog:[NSString stringWithFormat:@"Verification details:\n%@\n", details]];
+                       }
+                       strongSelf.checkUpdateButton.enabled = YES;
+                       strongSelf.autoUpdateButton.enabled = YES;
+                       NSString *alertMessage = details.length
+                           ? [NSString stringWithFormat:@"%@\n\n%@", message, details]
+                           : message;
+                       [strongSelf showAlert:@"Update refused" message:alertMessage];
                        return;
                    }
                    if (json[@"version"]) {
-                       self.currentVersionLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", json[@"version"]];
+                       strongSelf.currentVersionLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", json[@"version"]];
                    }
-                   self.installUpdateButton.enabled = NO;
                    if (wasRunning) {
-                       [self stopServer];
-                       [self performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
+                       // An update restart is not a manual stop: do not let
+                       // manualStopSSID suppress the restart or auto-start.
+                       [strongSelf stopServer];
+                       strongSelf.manualStopSSID = nil;
+                       [strongSelf performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
                    }
-                   [self showAlert:@"Update installed" message:@"MacSide files were updated. The server was restarted if it was running; the app shell finishes updating on the next launch."];
+                   strongSelf.checkUpdateButton.enabled = YES;
+                   strongSelf.autoUpdateButton.enabled = YES;
+                   NSAlert *alert = [[NSAlert alloc] init];
+                   alert.messageText = @"Update installed";
+                   alert.informativeText = @"MacSide files were updated. Restart now to finish updating the app shell. Your devices and tokens are unchanged.";
+                   [alert addButtonWithTitle:@"Restart now"];
+                   [alert addButtonWithTitle:@"Later"];
+                   if ([strongSelf runModalAlert:alert] == NSAlertFirstButtonReturn) {
+                       [strongSelf quitAndReopen];
+                   }
                }];
 }
 
@@ -1781,32 +2553,49 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSString *)loginShellCommandPrefix {
     NSString *path = [[[NSProcessInfo processInfo] environment] objectForKey:@"PATH"] ?: @"";
     NSString *brewPaths = @"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin";
-    return [NSString stringWithFormat:@"export PATH=%@:%@;", brewPaths, path];
+    // Single-quote the inherited PATH: an untrusted PATH with spaces or shell
+    // metacharacters must not turn into extra commands.
+    return [NSString stringWithFormat:@"export PATH=%@;", [self shellQuote:[NSString stringWithFormat:@"%@:%@", brewPaths, path]]];
 }
 
 - (NSString *)helperCommandPrefix {
-    return [NSString stringWithFormat:@"export PATH=/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin;"];
+    // Keep the original fixed helper PATH; quoting it only removes any shell
+    // parsing ambiguity without changing which binaries are found.
+    NSString *brewPaths = @"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin";
+    return [NSString stringWithFormat:@"export PATH=%@;", [self shellQuote:brewPaths]];
 }
 
 // The Helpers tab only exposes two actions: install and uninstall addons.
 // Their progress and results stay inside the window as a notice card.
 - (void)installAddons {
+    self.installAddonsButton.enabled = NO;
+    self.uninstallAddonsButton.enabled = NO;
     [self showInAppNoticeTitle:@"Installing addons…"
                        message:@"Homebrew is checking the bundled Brewfile."];
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/install-helpers.sh"];
     NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@ 2>&1",
         [self helperCommandPrefix], [self shellQuote:script]];
+    __weak typeof(self) weakSelf = self;
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
-                    (void)output;
-                    [self showInAppNoticeTitle:status == 0 ? @"Addons installed" : @"Addon install failed"
-                                       message:status == 0
-                                           ? @"The optional addons are ready."
-                                           : @"Homebrew or the bundled Brewfile could not be used."];
-                }];
+                   __strong typeof(weakSelf) strongSelf = weakSelf;
+                   if (!strongSelf) {
+                       return;
+                   }
+                   strongSelf.installAddonsButton.enabled = YES;
+                   strongSelf.uninstallAddonsButton.enabled = YES;
+                   NSString *lines = [strongSelf lastOutputLines:output count:2];
+                   NSString *detail = lines.length ? lines : (status == 0
+                       ? @"The optional addons are ready." : @"Homebrew or the bundled Brewfile could not be used.");
+                   [strongSelf showInAppNoticeTitle:status == 0 ? @"Addons installed" : @"Addon install failed"
+                                            message:detail];
+                   [strongSelf announceStatus:status == 0 ? @"Addons installed" : @"Addon install failed"];
+               }];
 }
 
 - (void)uninstallAddons {
+    self.installAddonsButton.enabled = NO;
+    self.uninstallAddonsButton.enabled = NO;
     [self showInAppNoticeTitle:@"Uninstalling addons…"
                        message:@"Removing MacSide's optional Homebrew packages."];
     NSString *command = [NSString stringWithFormat:
@@ -1817,14 +2606,22 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         @"brew uninstall --ignore-dependencies \"$pkg\" || exit 1; "
         @"fi; done; echo 'MacSide addons uninstalled.'",
         [self helperCommandPrefix]];
+    __weak typeof(self) weakSelf = self;
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
-                    (void)output;
-                    [self showInAppNoticeTitle:status == 0 ? @"Addons uninstalled" : @"Addon uninstall failed"
-                                       message:status == 0
-                                           ? @"The optional addons were removed."
-                                           : @"Homebrew could not remove the addons."];
-                }];
+                   __strong typeof(weakSelf) strongSelf = weakSelf;
+                   if (!strongSelf) {
+                       return;
+                   }
+                   strongSelf.installAddonsButton.enabled = YES;
+                   strongSelf.uninstallAddonsButton.enabled = YES;
+                   NSString *lines = [strongSelf lastOutputLines:output count:2];
+                   NSString *detail = lines.length ? lines : (status == 0
+                       ? @"The optional addons were removed." : @"Homebrew could not remove the addons.");
+                   [strongSelf showInAppNoticeTitle:status == 0 ? @"Addons uninstalled" : @"Addon uninstall failed"
+                                            message:detail];
+                   [strongSelf announceStatus:status == 0 ? @"Addons uninstalled" : @"Addon uninstall failed"];
+               }];
 }
 
 
@@ -1832,39 +2629,62 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 #pragma mark - UI helpers
 
+// Use Dynamic Type's preferred fonts rather than fixed point sizes. The size
+// argument is a floor so a tiny system setting never makes controls unreadable.
+- (NSFont *)fontForSize:(CGFloat)size bold:(BOOL)bold {
+    NSString *style = NSFontTextStyleBody;
+    if (size <= 11) {
+        style = NSFontTextStyleCaption2;
+    } else if (size <= 12) {
+        style = NSFontTextStyleCaption1;
+    } else if (size >= 16) {
+        style = NSFontTextStyleHeadline;
+    }
+    NSFont *font = [NSFont preferredFontForTextStyle:style options:@{}] ?: [NSFont systemFontOfSize:size];
+    if (font.pointSize < size) {
+        font = [font fontWithSize:size];
+    }
+    if (bold) {
+        font = [[NSFontManager sharedFontManager] convertFont:font toHaveTrait:NSBoldFontMask];
+    }
+    return font;
+}
+
 - (NSTextField *)label:(NSString *)text size:(CGFloat)size bold:(BOOL)bold {
     NSTextField *label = [[NSTextField alloc] init];
     label.translatesAutoresizingMaskIntoConstraints = NO;
-    label.stringValue = text;
+    label.stringValue = NSLocalizedString(text ?: @"", nil);
     label.bordered = NO;
     label.drawsBackground = NO;
     label.editable = NO;
     label.selectable = YES;
     label.lineBreakMode = NSLineBreakByWordWrapping;
-    // Keep long explanations wrapping inside the 500 px control center.
+    // Keep long explanations wrapping inside the control center.
     label.preferredMaxLayoutWidth = 380;
-    label.font = [NSFont systemFontOfSize:size weight:bold ? NSFontWeightSemibold : NSFontWeightRegular];
+    label.font = [self fontForSize:size bold:bold];
+    [label setAccessibilityLabel:label.stringValue];
     return label;
 }
 
 - (NSTextField *)field:(NSString *)text {
     NSTextField *field = [[NSTextField alloc] init];
     field.translatesAutoresizingMaskIntoConstraints = NO;
-    field.stringValue = text;
+    field.stringValue = NSLocalizedString(text ?: @"", nil);
     field.editable = NO;
     field.selectable = YES;
-    field.font = [NSFont systemFontOfSize:13];
+    field.font = [self fontForSize:13 bold:NO];
     return field;
 }
 
 - (NSButton *)button:(NSString *)title action:(SEL)action {
     NSButton *button = [[MacSideButton alloc] init];
     button.translatesAutoresizingMaskIntoConstraints = NO;
-    button.title = title;
+    button.title = NSLocalizedString(title ?: @"", nil);
     button.bezelStyle = NSBezelStyleRounded;
     button.target = self;
     button.action = action;
-    button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    button.font = [self fontForSize:13 bold:NO];
+    [button setAccessibilityLabel:NSLocalizedString(title ?: @"", nil)];
     return button;
 }
 
@@ -1893,6 +2713,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *message = [self label:@"" size:12 bold:NO];
     message.preferredMaxLayoutWidth = 340;
     NSButton *ok = [self button:@"OK" action:@selector(dismissInAppNotice)];
+    card.accessibilityLabel = @"MacSide notice";
+    title.accessibilityLabel = @"Notice title";
+    message.accessibilityLabel = @"Notice message";
     [ok setKeyEquivalent:@"\r"];
 
     [card addSubview:title];
@@ -2006,12 +2829,55 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return scroll;
 }
 
+// Server output can contain setup URLs or a token printed by a helper. Never
+// let a secret reach the visible log, even if a script prints it verbatim.
+- (NSString *)redactedLogString:(NSString *)string {
+    NSString *result = string ?: @"";
+    NSString *token = [self tokenFromFile] ?: self.cachedToken;
+    if (token.length) {
+        result = [result stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"#t=%@", token]
+                                                   withString:@"#t=••••••••"];
+        result = [result stringByReplacingOccurrencesOfString:token withString:@"[redacted token]"];
+    }
+    NSRegularExpression *fragment = [NSRegularExpression regularExpressionWithPattern:@"#t=[A-Za-z0-9._~+/-]+"
+                                                                             options:0 error:nil];
+    result = [fragment stringByReplacingMatchesInString:result options:0
+                                                 range:NSMakeRange(0, result.length)
+                                          withTemplate:@"#t=••••••••"];
+    return result;
+}
+
 - (void)appendTextView:(NSTextView *)view string:(NSString *)string {
     if (!view || !string) {
         return;
     }
-    [[view textStorage] appendAttributedString:[[NSAttributedString alloc] initWithString:string]];
+    NSTextStorage *storage = view.textStorage;
+    [storage appendAttributedString:[[NSAttributedString alloc] initWithString:[self redactedLogString:string]]];
+    // Cap retained output so a chatty server cannot grow the log forever.
+    if (storage.length > 200000) {
+        [storage deleteCharactersInRange:NSMakeRange(0, storage.length - 160000)];
+    }
+    if (view == self.logView && !self.logFollowTail) {
+        return;
+    }
     [view scrollToEndOfDocument:nil];
+}
+
+- (void)clearServerLog {
+    [self setTextView:self.logView string:@""];
+    [self announceStatus:@"Server log cleared"];
+}
+
+- (void)copyServerLog {
+    [self copyString:self.logView.string ?: @""];
+}
+
+- (void)toggleLogFollow:(NSButton *)sender {
+    self.logFollowTail = !self.logFollowTail;
+    sender.title = self.logFollowTail ? @"Following tail" : @"Follow tail";
+    if (self.logFollowTail) {
+        [self.logView scrollToEndOfDocument:nil];
+    }
 }
 
 - (void)setTextView:(NSTextView *)view string:(NSString *)string {
@@ -2039,6 +2905,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             continue;
         }
         NSButton *button = (NSButton *)child;
+        if (button.tag < 0) {
+            continue; // Request all / Reset / Open Privacy are not permission rows.
+        }
         NSString *kind = [self permissionKindForTag:button.tag];
         if (!kind.length) {
             continue;
@@ -2069,13 +2938,45 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)updateServerStatus:(NSString *)string {
-    self.serverStatus.stringValue = string;
-    self.headerStatus.stringValue = string;
-    self.popoverStatus.stringValue = string;
+    NSString *state = self.serverStarting ? @"Starting…" : (self.serverTask ? @"Running" : @"Stopped");
+    self.serverStatus.stringValue = state;
+    self.serverStatusDetail.stringValue = string ?: @"";
+    self.headerStatus.stringValue = state;
+    self.popoverStatus.stringValue = state;
+    self.popoverStatus.toolTip = string ?: @"";
+    for (NSTextField *field in @[self.serverStatus, self.headerStatus, self.popoverStatus]) {
+        [field setAccessibilityLabel:@"Server status"];
+        [field setAccessibilityValue:state];
+    }
+    [self.serverStatusDetail setAccessibilityLabel:@"Server details"];
+    [self updateStatusItemBadge];
 }
 
 - (void)updateDeviceStatus:(NSString *)string {
-    self.deviceStatus.stringValue = string;
+    self.deviceStatus.stringValue = string ?: @"";
+    [self announceStatus:string];
+}
+
+- (void)announceStatus:(NSString *)message {
+    if (!message.length) {
+        return;
+    }
+    self.deviceStatus.stringValue = message;
+    NSAccessibilityPostNotificationWithUserInfo(NSApp,
+        NSAccessibilityAnnouncementRequestedNotification,
+        @{ NSAccessibilityAnnouncementKey: message,
+           NSAccessibilityPriorityKey: @(NSAccessibilityPriorityMedium) });
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if ([weakSelf.deviceStatus.stringValue isEqualToString:message]) {
+            weakSelf.deviceStatus.stringValue = @"";
+        }
+    });
+}
+
+- (void)showToast:(NSString *)message {
+    [self announceStatus:message];
 }
 
 - (BOOL)confirm:(NSString *)title message:(NSString *)message ok:(NSString *)ok {
@@ -2088,13 +2989,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (NSModalResponse)runModalAlert:(NSAlert *)alert {
-    // Let NSAlert run its own modal lifecycle so OK/Cancel reliably stop modal.
-    // Keep it above the control center; do not manually reorder/orderBack it.
-    NSWindow *alertWindow = alert.window;
-    alertWindow.level = NSStatusWindowLevel + 6;
-    alertWindow.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace;
+    // Let NSAlert own its modal lifecycle at a normal window level: forcing
+    // status-window level covered other apps' dialogs and full-screen content.
     [NSApp activateIgnoringOtherApps:YES];
-    [alertWindow makeKeyAndOrderFront:nil];
     return [alert runModal];
 }
 
@@ -2170,33 +3067,70 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                                       MAX(1.0, NSWidth(bounds) - 20.0),
                                       MAX(1.0, NSHeight(bounds) - 43.0));
     if (!self.guideView.hidden) {
-        self.guideView.hidden = YES;
-        if (self.guideReturnTabItem) {
-            [self.tabs selectTabViewItem:self.guideReturnTabItem];
-        }
+        [self dismissGuide];
         return;
     }
     self.guideReturnTabItem = self.tabs.selectedTabViewItem;
     self.guideView.hidden = NO;
 }
 
+- (void)dismissGuide {
+    self.guideView.hidden = YES;
+    if (self.guideReturnTabItem) {
+        [self.tabs selectTabViewItem:self.guideReturnTabItem];
+    }
+    [self.window makeFirstResponder:nil];
+}
+
 - (void)copyString:(NSString *)value {
     NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
     [pasteboard clearContents];
     [pasteboard setString:value ?: @"" forType:NSPasteboardTypeString];
+    [self announceStatus:@"Copied"];
 }
 
 - (void)copySetupURL {
-    [self copyString:self.setupURLField.stringValue];
+    NSString *url = self.lastConnectionURL ?: self.setupURLField.stringValue;
+    if (!url.length) {
+        return;
+    }
+    if (![self confirm:@"Copy setup link?"
+               message:@"This link contains the master token. Anyone who gets it can control this Mac. Copy it only to a trusted place."
+                    ok:@"Copy link"]) {
+        return;
+    }
+    [self copyString:url];
 }
 
 - (void)copyToken {
-    [self copyString:[self token]];
+    NSString *token = [self token];
+    if (!token.length) {
+        return;
+    }
+    if (![self confirm:@"Copy master token?"
+               message:@"The master token grants full control of this Mac. Copy it only to a trusted place."
+                    ok:@"Copy token"]) {
+        return;
+    }
+    [self copyString:token];
+}
+
+- (void)copyQRImage {
+    NSData *imageData = self.qrView.image ? [self.qrView.image TIFFRepresentation] : nil;
+    if (!imageData) {
+        return;
+    }
+    NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
+    [pasteboard clearContents];
+    [pasteboard setData:imageData forType:NSPasteboardTypeTIFF];
+    [self announceStatus:@"QR image copied"];
 }
 
 - (void)toggleToken {
     self.tokenVisible = !self.tokenVisible;
     [self updateTokenDisplay];
+    [self updateSetupURLFields];
+    [self announceStatus:self.tokenVisible ? @"Token revealed" : @"Token hidden"];
 }
 
 - (void)openPanel {
@@ -2283,9 +3217,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (!self.window || !self.tabs) {
         return;
     }
-    // Stack rows at every supported width; the content area is at most 460 px.
-    // Using maxSize avoids a circular dependency on the window's intrinsic width.
-    BOOL narrow = self.window.maxSize.width <= 500.0;
+    // Derive wrapping from the actual content width so resizing really changes
+    // the layout (maxSize was a constant and never became narrow).
+    CGFloat width = NSWidth(self.window.contentView.frame);
+    BOOL narrow = width > 0.0 && width <= 520.0;
     [self applyWrappableOrientation:narrow inView:self.window.contentView];
     for (NSTabViewItem *item in self.tabs.tabViewItems) {
         [self applyWrappableOrientation:narrow inView:item.view];
@@ -2338,14 +3273,19 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (void)windowDidResize:(NSNotification *)notification {
     if (notification.object == self.window) {
         [self updateResponsiveLayout];
+    }
+}
+
+- (void)windowDidChangeScreen:(NSNotification *)notification {
+    if (notification.object == self.window) {
         [self keepWindowOnScreen];
     }
 }
 
 - (void)windowDidMove:(NSNotification *)notification {
-    if (notification.object == self.window) {
-        [self keepWindowOnScreen];
-    }
+    (void)notification;
+    // Do not fight the user's dragging; clamp only on initial show and when
+    // the window moves to a different screen.
 }
 
 - (void)applyThemeToView:(NSView *)view palette:(NSDictionary *)palette {
@@ -2390,12 +3330,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *name = [self savedMacTheme];
     NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
     BOOL dark = [palette[@"dark"] boolValue];
-    NSString *appearanceName = dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua;
+    // The light palette keeps the system appearance instead of forcing Aqua.
+    NSAppearance *appearance = dark
+        ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]
+        : (NSApp.effectiveAppearance ?: [NSAppearance appearanceNamed:NSAppearanceNameAqua]);
+    NSString *appearanceName = appearance.name;
 
     // Reassigning an identical appearance makes AppKit redraw the whole view
-    // tree. All six presets are dark, so only change it when it really differs.
+    // tree, so only change it when it really differs.
     if (![self.window.appearance.name isEqualToString:appearanceName]) {
-        NSAppearance *appearance = [NSAppearance appearanceNamed:appearanceName];
         self.window.appearance = appearance;
         self.popoverRootView.appearance = appearance;
     }
@@ -2425,6 +3368,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     if (self.topBar) {
         [self applyThemeToView:self.topBar palette:palette];
+    }
+    if (self.bottomBar) {
+        [self applyThemeToView:self.bottomBar palette:palette];
     }
     if (self.popoverRootView) {
         // The popover is not inside self.window, so it needs its own palette
@@ -2517,7 +3463,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     button.bezelStyle = NSBezelStyleRounded;
     button.target = self;
     button.action = action;
-    button.font = [NSFont systemFontOfSize:10 weight:NSFontWeightMedium];
+    button.font = [self fontForSize:11 bold:NO];
     button.tag = (NSInteger)[MacSideThemeOrder indexOfObject:name];
     NSString *label = MacSideThemes[name][@"label"] ?: name;
     button.title = label;
@@ -2529,15 +3475,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     button.imagePosition = NSImageAbove;
     button.imageScaling = NSImageScaleProportionallyUpOrDown;
     button.bordered = NO;
+    button.focusRingType = NSFocusRingTypeDefault;
     button.accessibilityLabel = [NSString stringWithFormat:@"%@ theme", label];
+    button.accessibilityValue = @"Not selected";
     // Compact cards fit a 3-column grid without scrolling.
     [button.widthAnchor constraintGreaterThanOrEqualToConstant:72].active = YES;
     [button.heightAnchor constraintEqualToConstant:48].active = YES;
-    [button resetCursorRects];
     return button;
 }
 
-// Six themes fit a 3 x 2 grid; no scrolling is needed in either section.
+// Theme cards use a 3-column grid; the tab itself is scrollable.
 - (NSGridView *)themeGridForButtons:(NSArray<NSButton *> *)buttons {
     NSMutableArray *rows = [NSMutableArray array];
     NSMutableArray *row = [NSMutableArray array];
@@ -2586,12 +3533,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         NSString *name = MacSideThemeOrder[button.tag];
         BOOL selected = [name isEqualToString:mac];
         button.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+        button.accessibilityValue = selected ? @"Selected" : @"Not selected";
         button.image = [self swatchImageForTheme:name selected:selected];
     }
     for (NSButton *button in self.phoneThemeButtons) {
         NSString *name = MacSideThemeOrder[button.tag];
         BOOL selected = [name isEqualToString:phone];
         button.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+        button.accessibilityValue = selected ? @"Selected" : @"Not selected";
         button.image = [self swatchImageForTheme:name selected:selected];
     }
 }
@@ -2609,15 +3558,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 #pragma mark - Window construction
 
 - (void)buildWindow {
-    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(80, 80, 500, 550)
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(80, 80, 560, 620)
                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                                      backing:NSBackingStoreBuffered
                                                        defer:NO];
     window.title = @"MacSide";
-    // Width stays at 500 px; only the height grows by the requested 50 px.
-    window.minSize = NSMakeSize(500, 360);
-    window.maxSize = NSMakeSize(500, 550);
-    window.acceptsMouseMovedEvents = YES;
+    // A genuinely resizable window; rows rewrap based on the content width.
+    window.minSize = NSMakeSize(480, 420);
+    window.maxSize = NSMakeSize(760, 760);
     window.delegate = self;
     self.window = window;
 
@@ -2635,7 +3583,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.portField = [[NSTextField alloc] init];
     self.portField.translatesAutoresizingMaskIntoConstraints = NO;
     self.portField.stringValue = @"47829";
-    self.portField.font = [NSFont systemFontOfSize:13];
+    self.portField.font = [self fontForSize:13 bold:NO];
+    self.portField.delegate = self;
     [self.portField.widthAnchor constraintEqualToConstant:70].active = YES;
     self.startButton = [self button:@"Start" action:@selector(startServer)];
     self.stopButton = [self button:@"Stop" action:@selector(stopServer)];
@@ -2658,7 +3607,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     self.tabs = [[NSTabView alloc] init];
     self.tabs.translatesAutoresizingMaskIntoConstraints = NO;
-    // Tab labels must not force the window wider than 500 px.
+    self.tabs.delegate = self;
+    // Tab labels must not force the window wider than the content area.
     [self.tabs setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
                                            forOrientation:NSLayoutConstraintOrientationHorizontal];
     [self addTab:@"Server" view:[self serverTabView]];
@@ -2676,6 +3626,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     bottom.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     bottom.distribution = NSStackViewDistributionFillEqually;
     bottom.spacing = 8;
+    self.bottomBar = bottom;
     [content addSubview:top];
     [content addSubview:self.tabs];
     [content addSubview:bottom];
@@ -2694,7 +3645,53 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     self.autoUpdateButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"] ? NSControlStateValueOn : NSControlStateValueOff;
     [self updateResponsiveLayout];
-    [self keepWindowOnScreen];
+    if (!self.didInitialClamp) {
+        self.didInitialClamp = YES;
+        [self keepWindowOnScreen];
+    }
+}
+
+- (void)controlTextDidChange:(NSNotification *)notification {
+    if (notification.object == self.portField) {
+        // Refresh the setup URL and QR shortly after the port is edited.
+        [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                                 selector:@selector(refreshConnectionInfo)
+                                                   object:nil];
+        [self performSelector:@selector(refreshConnectionInfo) withObject:nil afterDelay:0.5];
+        return;
+    }
+    if (notification.object == self.teamIDField) {
+        NSString *teamID = [self trim:self.teamIDField.stringValue];
+        [[NSUserDefaults standardUserDefaults] setObject:teamID forKey:MacSideTeamIDKey];
+        self.verificationStatusLabel.stringValue = teamID.length
+            ? [NSString stringWithFormat:@"Verified updates enabled for Team ID %@.", teamID]
+            : @"Verification unavailable: enter your Developer Team ID. Updates fail closed without it.";
+        self.installUpdateButton.enabled = NO; // Re-check after changing verification settings.
+    }
+}
+
+- (void)tabView:(NSTabView *)tabView didSelectTabViewItem:(NSTabViewItem *)tabViewItem {
+    (void)tabView;
+    NSString *identifier = [[tabViewItem identifier] description] ?: @"";
+    if ([identifier isEqualToString:@"Devices"]) {
+        [self reloadDevices];
+    } else if ([identifier isEqualToString:@"Permissions"]) {
+        [self refreshPermissionCheckmarksAsync];
+    } else if ([identifier isEqualToString:@"Wi-Fi"]) {
+        [self refreshWiFiState];
+    }
+}
+
+- (void)refreshTabContent {
+    NSString *identifier = [[self.tabs selectedTabViewItem].identifier description] ?: @"";
+    if ([identifier isEqualToString:@"Devices"]) {
+        [self reloadDevices];
+    } else if ([identifier isEqualToString:@"Permissions"]) {
+        [self refreshPermissionCheckmarksAsync];
+    } else if ([identifier isEqualToString:@"Wi-Fi"]) {
+        [self refreshWiFiState];
+    }
+    [self updateStatusItemBadge];
 }
 
 - (void)addTab:(NSString *)title view:(NSView *)view {
@@ -2707,7 +3704,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSView *)serverTabView {
     NSView *view = [[NSView alloc] init];
 
-    self.serverStatus = [self label:@"Preparing token..." size:13 bold:NO];
+    self.serverStatus = [self label:@"Stopped" size:14 bold:YES];
+    self.serverStatusDetail = [self label:@"Preparing token..." size:12 bold:NO];
+    self.serverStatusDetail.textColor = [NSColor secondaryLabelColor];
     NSTextField *urlLabel = [self label:@"Setup URL" size:12 bold:YES];
     self.setupURLField = [self field:@""];
     NSButton *copyURL = [self button:@"Copy URL" action:@selector(copySetupURL)];
@@ -2740,10 +3739,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.qrView.imageScaling = NSImageScaleProportionallyUpOrDown;
     [self.qrView.widthAnchor constraintEqualToConstant:160].active = YES;
     [self.qrView.heightAnchor constraintEqualToConstant:160].active = YES;
+    [self.qrView setAccessibilityLabel:@"Pairing QR code"];
+    [self.qrView setAccessibilityHelp:@"Scan this with the phone camera to pair."];
 
     NSTextField *qrNote = [self label:@"Scan with the phone camera. Keep this on a trusted Wi-Fi only." size:12 bold:NO];
     qrNote.textColor = [NSColor secondaryLabelColor];
-    NSStackView *qrColumn = [NSStackView stackViewWithViews:@[self.qrView, qrNote]];
+    NSButton *copyQR = [self button:@"Copy QR image" action:@selector(copyQRImage)];
+    NSStackView *qrColumn = [NSStackView stackViewWithViews:@[self.qrView, qrNote, copyQR]];
     qrColumn.orientation = NSUserInterfaceLayoutOrientationVertical;
     qrColumn.alignment = NSLayoutAttributeCenterX;
     qrColumn.spacing = 8;
@@ -2752,8 +3754,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.logView = [self textView:@"" editable:NO];
     NSScrollView *logScroll = [self scrollForTextView:self.logView];
     [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:110].active = YES;
+    self.logFollowButton = [self button:@"Following tail" action:@selector(toggleLogFollow:)];
+    NSButton *clearLog = [self button:@"Clear" action:@selector(clearServerLog)];
+    NSButton *copyLog = [self button:@"Copy" action:@selector(copyServerLog)];
+    NSStackView *logButtons = [NSStackView stackViewWithViews:@[self.logFollowButton, clearLog, copyLog]];
+    logButtons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    logButtons.spacing = 8;
+    [self markWrappableRow:logButtons];
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[self.serverStatus, urlRow, tokenRow, rotateRow, qrColumn, logLabel, logScroll]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[
+        self.serverStatus, self.serverStatusDetail, urlRow, tokenRow, rotateRow,
+        qrColumn, logLabel, logButtons, logScroll
+    ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.spacing = 8;
@@ -2790,9 +3802,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:identifier];
         column.title = [identifier capitalizedString];
         NSDictionary<NSString *, NSNumber *> *widths = @{
-            @"status": @80, @"name": @160, @"device": @110, @"added": @90
+            @"status": @80, @"name": @160, @"device": @110, @"added": @180
         };
         column.width = widths[identifier].unsignedIntegerValue;
+        column.sortDescriptorPrototype = [NSSortDescriptor sortDescriptorWithKey:identifier ascending:YES];
         [self.deviceTable addTableColumn:column];
     }
     NSScrollView *tableScroll = [[NSScrollView alloc] init];
@@ -2802,6 +3815,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     tableScroll.borderType = NSBezelBorder;
     tableScroll.documentView = self.deviceTable;
     [tableScroll.heightAnchor constraintGreaterThanOrEqualToConstant:280].active = YES;
+
+    self.deviceEmptyLabel = [self label:@"No devices yet. Pair a phone and its request will appear here." size:13 bold:NO];
+    self.deviceEmptyLabel.alignment = NSTextAlignmentCenter;
+    self.deviceEmptyLabel.hidden = YES;
+    [view addSubview:self.deviceEmptyLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.deviceEmptyLabel.centerXAnchor constraintEqualToAnchor:tableScroll.centerXAnchor],
+        [self.deviceEmptyLabel.centerYAnchor constraintEqualToAnchor:tableScroll.centerYAnchor],
+        [self.deviceEmptyLabel.widthAnchor constraintLessThanOrEqualToAnchor:tableScroll.widthAnchor constant:-24]
+    ]];
 
     self.deviceStatus = [self label:@"" size:12 bold:NO];
     self.deviceStatus.textColor = [NSColor secondaryLabelColor];
@@ -2825,7 +3848,27 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     self.currentVersionLabel = [self label:@"Installed version: ?" size:14 bold:YES];
     self.latestVersionLabel = [self label:@"Latest version: not checked" size:13 bold:NO];
-    NSButton *check = [self button:@"Check for updates" action:@selector(checkForUpdates)];
+    self.lastCheckedLabel = [self label:@"Last checked: never" size:12 bold:NO];
+    NSTextField *teamLabel = [self label:@"Developer Team ID (required for verified updates)" size:12 bold:YES];
+    self.teamIDField = [[NSTextField alloc] init];
+    self.teamIDField.translatesAutoresizingMaskIntoConstraints = NO;
+    self.teamIDField.stringValue = [self configuredTeamID];
+    self.teamIDField.placeholderString = @"ABCDE12345";
+    self.teamIDField.font = [self fontForSize:13 bold:NO];
+    self.teamIDField.delegate = self;
+    [self.teamIDField.widthAnchor constraintEqualToConstant:130].active = YES;
+    NSStackView *teamRow = [NSStackView stackViewWithViews:@[teamLabel, self.teamIDField]];
+    teamRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    teamRow.alignment = NSLayoutAttributeCenterY;
+    teamRow.spacing = 8;
+    [self markWrappableRow:teamRow];
+    self.verificationStatusLabel = [self label:[self configuredTeamID].length
+        ? [NSString stringWithFormat:@"Verified updates enabled for Team ID %@.", [self configuredTeamID]]
+        : @"Verification unavailable: enter your Developer Team ID. Updates fail closed without it."
+                                           size:12 bold:NO];
+    self.releaseNotesLabel = [self label:@"Release notes: not checked" size:12 bold:NO];
+    NSButton *notes = [self button:@"Open release notes" action:@selector(openReleaseNotes)];
+    self.checkUpdateButton = [self button:@"Check for updates" action:@selector(checkForUpdates)];
     self.installUpdateButton = [self button:@"Install update" action:@selector(installUpdateButtonPressed)];
     self.installUpdateButton.enabled = NO;
     self.autoUpdateButton = [[MacSideButton alloc] init];
@@ -2835,7 +3878,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.autoUpdateButton.target = self;
     self.autoUpdateButton.action = @selector(toggleAutoUpdate);
 
-    NSStackView *buttons = [NSStackView stackViewWithViews:@[check, self.installUpdateButton, self.autoUpdateButton]];
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[self.checkUpdateButton, self.installUpdateButton, self.autoUpdateButton]];
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing = 12;
     [self markWrappableRow:buttons];
@@ -2845,7 +3888,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSScrollView *logScroll = [self scrollForTextView:self.updateLogView];
     [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:260].active = YES;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[self.currentVersionLabel, self.latestVersionLabel, buttons, logLabel, logScroll]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[
+        self.currentVersionLabel, self.latestVersionLabel, self.lastCheckedLabel,
+        teamRow, self.verificationStatusLabel, self.releaseNotesLabel, notes,
+        buttons, logLabel, logScroll
+    ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.spacing = 12;
@@ -2862,9 +3909,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSView *)helpersTabView {
     NSView *view = [[NSView alloc] init];
 
-    NSButton *install = [self button:@"Install addons" action:@selector(installAddons)];
-    NSButton *uninstall = [self button:@"Uninstall addons" action:@selector(uninstallAddons)];
-    NSStackView *stack = [NSStackView stackViewWithViews:@[install, uninstall]];
+    self.installAddonsButton = [self button:@"Install addons" action:@selector(installAddons)];
+    self.uninstallAddonsButton = [self button:@"Uninstall addons" action:@selector(uninstallAddons)];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[self.installAddonsButton, self.uninstallAddonsButton]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
@@ -2875,7 +3922,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)permissionsTabView {
@@ -2893,6 +3940,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [buttons addObject:[self button:@"Bluetooth" action:@selector(requestBluetoothPermission)]];
     [buttons addObject:[self button:@"Location Services" action:@selector(openLocationSettings)]];
     [buttons addObject:[self button:@"Open Privacy & Security" action:@selector(openPrivacySettings)]];
+    // Only the five permission rows are checked; the three action buttons use
+    // tag -1 so a refresh cannot rewrite their titles.
+    for (NSUInteger i = 0; i < buttons.count; i++) {
+        buttons[i].tag = -1;
+    }
     NSArray<NSString *> *permissionKinds = @[@"screenRecording", @"accessibility", @"automation", @"bluetooth", @"location"];
     for (NSUInteger i = 0; i < permissionKinds.count && i + 2 < buttons.count; i++) {
         buttons[i + 2].tag = (NSInteger)i;
@@ -2970,7 +4022,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [macGrid.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor],
         [phoneGrid.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor]
     ]];
-    return view;
+    return [self scrollableTabView:view];
 }
 
 - (NSView *)wifiTabView {
@@ -2985,9 +4037,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self.safeNetworksPopup.widthAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
 
     NSButton *mark = [self button:@"Mark current network safe" action:@selector(markCurrentNetworkSafe)];
-    NSButton *forget = [self button:@"Forget selected network" action:@selector(removeSelectedSafeNetwork)];
+    self.forgetSafeNetworkButton = [self button:@"Forget selected network" action:@selector(removeSelectedSafeNetwork:)];
     NSButton *refresh = [self button:@"Refresh Wi-Fi" action:@selector(refreshWiFiState)];
-    NSStackView *buttons = [NSStackView stackViewWithViews:@[mark, forget, refresh]];
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[mark, self.forgetSafeNetworkButton, refresh]];
     buttons.translatesAutoresizingMaskIntoConstraints = NO;
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing = 8;
@@ -3034,8 +4086,23 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [text.textStorage setAttributedString:[self guideAttributedString]];
     self.guideTextView = text;
     scroll.documentView = text;
-    [view addSubview:scroll];
+
+    NSButton *done = [self button:@"Done" action:@selector(dismissGuide)];
+    [done setKeyEquivalent:@"\r"];
+    [view addSubview:done];
+    [NSLayoutConstraint activateConstraints:@[
+        [done.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-12],
+        [done.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-8],
+        [done.widthAnchor constraintGreaterThanOrEqualToConstant:72]
+    ]];
     return view;
+}
+
+- (void)dealloc {
+    [[NSDistributedNotificationCenter defaultCenter] removeObserver:self];
+    if (self.eventMonitor) {
+        [NSEvent removeMonitor:self.eventMonitor];
+    }
 }
 
 @end
@@ -3058,6 +4125,10 @@ int main(int argc, const char *argv[]) {
                 continue;
             }
             [other activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+            // The running instance owns the status item; ask it (not this
+            // short-lived duplicate) to open the control center.
+            [[NSDistributedNotificationCenter defaultCenter]
+                postNotificationName:@"MacSideOpenControlCenter" object:nil];
             return 0;
         }
 
