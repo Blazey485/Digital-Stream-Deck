@@ -6,31 +6,19 @@ A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
 press **Start**, and scan the QR code in the app window with the phone. No Rex
 or separate terminal is required.
 
-## 1. Download and install helpers
+## 1. Download
 
-**Download with curl (recommended): paste this whole line in Terminal on the
-Mac.** It uses the
-[`MacSide.zip` for v1.1.0](https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110),
-unzips it, and enters the folder:
+**Recommended (single app):** download [MacSide.dmg](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, and launch it. The DMG contains only the app and an Applications shortcut.
+
+**One-line Terminal download:**
 
 ```bash
-rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
 ```
 
-This is pinned to `v1.1.0` because GitHub's `latest` redirect can be cached
-and give you an older release. Keep the quotes around the URL: in zsh, an
-unquoted `?` is a wildcard and gives `no matches found`. `rm -f` avoids reusing
-a stale ZIP from an earlier download.
+For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip) is also published. Official releases are signed and notarized; if Gatekeeper refuses the app, re-download the official release. Unsigned local builds (`MACSIDE_ALLOW_UNSIGNED=1`) must not be published and cannot use automatic updates.
 
-Or download **`MacSide.zip`** from the
-[v1.1.0 release](https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110)
-and unzip it, or clone the repo with
-`git clone https://github.com/Blazey485/MacSide.git`. Official releases are
-signed and notarized, so `MacSide.app` opens normally — no quarantine removal
-or control-click bypass. If macOS refuses the app, re-download the signed
-release. For local development, `MACSIDE_ALLOW_UNSIGNED=1` can skip the
-`make-release.sh` signing gate; such a build must not be published and cannot
-use automatic updates.
+## 2. Optional helpers
 
 Optional helpers add Bluetooth switching, audio-output switching, and terminal
 QR codes. In `MacSide.app`, open the **Helpers** tab to see the commands, check
@@ -43,7 +31,7 @@ what is installed, or press **Install helpers**. You can also run:
 or double-click `install-helpers.command` in Finder. The app creates its own QR
 code, so helpers are not needed to pair a phone.
 
-## 2. Start the server
+## 3. Start the server
 
 Double-click **`MacSide.app`**. It lives in the menu bar — no window or Dock
 tile until you open the control center. Approve any macOS permission popups. If
@@ -88,7 +76,7 @@ it never takes tokens from parent folders. See the security notes in
 `python3 core/server.py`. Use `--port 47830` if 47829 is busy, then use the new
 URL/QR. `update.command` or `zsh scripts/update.sh` still updates manually.
 
-## 3. Open it on the phone
+## 4. Open it on the phone
 
 Connect the phone to the same Wi-Fi/LAN, then scan the QR in the app window or
 open the copied URL (`http://<MAC-LAN-IP>:47829/#t=<TOKEN>`). The token is in the
@@ -106,7 +94,7 @@ same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
 a new phone/browser, a changed LAN IP or port, or admin access (the app's
 **Devices** tab for approving and revoking devices).
 
-## 4. Approve the phone (first time)
+## 5. Approve the phone (first time)
 
 1. On the phone, type a device name and tap **Request access**.
 2. In `MacSide.app`, open the **Devices** tab and select the pending row.
@@ -115,7 +103,7 @@ a new phone/browser, a changed LAN IP or port, or admin access (the app's
 Approved phones stay approved until you select them and tap **Remove device** in
 the same tab.
 
-## 5. Use the panel
+## 6. Use the panel
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
@@ -204,7 +192,7 @@ the same tab.
   also **Import file** to bring back a JSON copy you saved earlier. Restoring
   needs the master token.
 
-## 6. Stop or fix
+## 7. Stop or fix
 
 - Press **Stop** in the menu bar popover, or use **Ctrl+C** if you launched manually.
 - If the phone says **Offline**, the app server stopped, the Mac slept, or the

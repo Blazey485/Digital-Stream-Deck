@@ -1,20 +1,22 @@
 MACSIDE - EASY START (macOS)
 
-1. Paste this entire line in Terminal on the Mac. It downloads, unzips, and
-   opens MacSide:
+1. Recommended: download MacSide.dmg, open it, drag MacSide.app to
+   Applications, then open MacSide. The DMG contains only the app.
 
-   rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+   One-line Terminal download (opens the DMG):
 
-   This is pinned to v1.1.0; GitHub's "latest" link can be cached and still
-   give an older release. Keep the quotes: zsh treats ? as a wildcard. The
-   command removes an old MacSide.zip first so a stale download is not reused.
+   curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
+
+   Scriptable ZIP option (full folder layout):
+
+   curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
 
    Official releases are signed and notarized, so MacSide.app opens normally.
    Do not remove quarantine flags or use a control-click override: if macOS
    refuses the app, download the signed release again. Unsigned local builds
    are not supported by automatic updates.
 
-2. Double-click MacSide.app.
+2. Open MacSide.app (from Applications if you used the DMG).
    It lives in the menu bar, with no separate terminal or Dock tile. Leave it
    running while you use the phone.
 

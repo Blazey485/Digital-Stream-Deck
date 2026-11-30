@@ -18,7 +18,7 @@ See [TLDR.md](TLDR.md) for a shorter quickstart.
 
 - [Quick start](#quick-start)
   - [Requirements](#requirements)
-  - [One-line release download (macOS)](#one-line-release-download-macos)
+  - [Download (macOS)](#download-macos)
   - [Start](#start)
     - [Mac app control center](#mac-app-control-center)
     - [Other terminals](#other-terminals)
@@ -65,34 +65,21 @@ zsh scripts/launch.sh   # auto-installs Python/helpers, then starts the server
 # or: python3 core/server.py
 ```
 
-### One-line release download (macOS)
+### Download (macOS)
 
-**Copy and paste this entire line in Terminal.** It downloads, unzips, and opens
-MacSide:
+**Recommended:** download [**MacSide.dmg**](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, then open **MacSide**. The DMG contains only the app (plus the Applications shortcut) — no extra folders to manage.
+
+**One-line Terminal install (single app):**
 
 ```bash
-rm -f MacSide.zip && curl -fL 'https://github.com/Blazey485/MacSide/releases/download/v1.1.0/MacSide.zip?get=macside110' -o MacSide.zip && unzip -q MacSide.zip && cd MacSide && open MacSide.app
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
 ```
 
-The URL is pinned to `v1.1.0` so you get the fresh MacSide build; GitHub's
-`latest` redirect can be cached and serve an older release. Keep the quotes: in
-zsh, an unquoted `?` is a wildcard and gives `no matches found`. `rm -f` avoids
-reusing a stale ZIP left by an earlier download.
+After the DMG opens, drag **MacSide.app** to **Applications** and launch it from there. `curl -fsSL` verifies HTTPS certificates and avoids browser quarantine flags.
 
-Release ZIP contains the full `MacSide.app` control center with the complete
-runtime bundled at `MacSide.app/Contents/Resources/MacSide/` (`core/`,
-`scripts/`, docs, `Brewfile`). Docs and optional command wrappers stay at the
-top level (`README.md`, `TLDR.md`, `INSTALL.txt`, `Brewfile`,
-`install-helpers.command`, `start.command`, `update.command`, `scripts/`).
-No Git history, no `.state/`. Non-technical users can open `INSTALL.txt` and
-double-click `MacSide.app`.
+**Scriptable ZIP (optional):** if you want the full source/runtime layout in a folder, use [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip). It contains `MacSide.app` with the complete runtime bundled at `MacSide.app/Contents/Resources/MacSide/`, plus docs and command wrappers at the top level. No Git history, no `.state/`.
 
-Official releases are Developer ID signed and notarized, so macOS should open
-`MacSide.app` normally — there is no need to remove quarantine flags or use a
-control-click override. If Gatekeeper refuses the app, you do not have the
-official signed release; download it again from the URL above instead of
-bypassing macOS. Unsigned local builds are not supported by automatic updates
-(see [Updates and releases](#updates-and-releases)).
+Official releases are Developer ID signed and notarized, so macOS should open `MacSide.app` normally — there is no need to remove quarantine flags or use a control-click override. If Gatekeeper refuses the app, download the official release again instead of bypassing macOS. Unsigned local builds are not supported by automatic updates (see [Updates and releases](#updates-and-releases)).
 
 ### Start
 
@@ -585,18 +572,19 @@ replaced. Overrides: `MACSIDE_UPDATE_API`, `MACSIDE_RELEASE_URL`,
 `MACSIDE_TOKEN`, `MACSIDE_PORT`, `MACSIDE_STATE_DIR`,
 `MACSIDE_SKIP_APP_BUILD` (also accepts `MACSIDE_SKIP_LAUNCHER_BUILD`).
 
-`.github/workflows/release.yml` publishes on `v*` tags; `scripts/make-release.sh`
-builds the universal app and ZIP. The app is arm64+x86_64, built with clang for
-macOS 11+, and copied with `ditto`. Release builds are signed and notarized:
-`make-release.sh` and CI require signing credentials and fail rather than ship
-an unsigned ZIP. `scripts/sign-and-notarize.sh` uses `MACOS_CERTIFICATE`,
+Tagged releases publish **MacSide.dmg** (recommended, single drag-to-Applications
+app), **MacSide.zip** (scriptable full layout), and **SHA256SUMS**. The DMG
+contains only `MacSide.app` and an Applications shortcut. `.github/workflows/release.yml`
+builds on `v*` tags via `scripts/make-release.sh` and `scripts/make-dmg.sh`; both
+are signed and notarized. Release builds fail rather than ship unsigned artifacts.
+`scripts/sign-and-notarize.sh` uses `MACOS_CERTIFICATE`,
 `MACOS_CERTIFICATE_PASSWORD`, and `APPLE_TEAM_ID`, plus notarization credentials
 (`MACSIDE_NOTARY_KEYCHAIN_PROFILE`, or `APPLE_API_KEY` with `APPLE_API_KEY_ID`/
 `APPLE_API_ISSUER`, or `APPLE_ID` with `APPLE_APP_PASSWORD`); these secrets are
 never committed. Update verification expects the same Team ID in
-`MACSIDE_TEAM_ID` (`make-release.sh` accepts either
-`MACSIDE_TEAM_ID` or `APPLE_TEAM_ID` for its release gate). For local development
-only, `MACSIDE_ALLOW_UNSIGNED=1` skips that build-time gate; never publish a ZIP
+`MACSIDE_TEAM_ID` (`make-release.sh` accepts either `MACSIDE_TEAM_ID` or
+`APPLE_TEAM_ID` for its release gate). For local development only,
+`MACSIDE_ALLOW_UNSIGNED=1` skips that build-time gate; never publish artifacts
 made that way. Unsigned local builds are not supported by automatic updates,
 which still require a signed/notarized app and `MACSIDE_TEAM_ID`.
 
