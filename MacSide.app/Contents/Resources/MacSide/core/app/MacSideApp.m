@@ -1727,19 +1727,22 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return [NSString stringWithFormat:@"export PATH=%@:%@;", brewPaths, path];
 }
 
+- (NSString *)helperCommandPrefix {
+    return [NSString stringWithFormat:@"export PATH=/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin;"];
+}
+
 - (void)checkHelpers {
     NSString *brewfile = [[self runtimePath] stringByAppendingPathComponent:@"Brewfile"];
     NSString *command = [NSString stringWithFormat:
         @"%@ if ! command -v brew >/dev/null 2>&1; then "
         @"echo 'Homebrew is not installed.'; "
-        @"echo 'Install it with:'; "
-        @"echo '/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"'; "
-        @"exit 1; fi; brew bundle check --file %@",
-        [self loginShellCommandPrefix],
+        @"exit 1; fi; brew bundle check --file %@ >/tmp/macside-brew-check.out 2>&1; "
+        @"cat /tmp/macside-brew-check.out; rm -f /tmp/macside-brew-check.out",
+        [self helperCommandPrefix],
         [self shellQuote:brewfile]];
     [self setHelperStatus:@"Checking…"];
     [self setBrewLog:@"Checking optional helpers...\n"];
-    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-lc", command]
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
                    BOOL ready = status == 0;
                    [self setHelperStatus:ready ? @"Already downloaded ✅" : @"Checking (missing helpers) ❌"];
@@ -1750,11 +1753,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)installHelpers {
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/install-helpers.sh"];
-    NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@",
-        [self loginShellCommandPrefix], [self shellQuote:script]];
-    [self setHelperStatus:@"Checking…"];
+    NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@ >/tmp/macside-install-helpers.out 2>&1; cat /tmp/macside-install-helpers.out; rm -f /tmp/macside-install-helpers.out",
+        [self helperCommandPrefix], [self shellQuote:script]];
+    [self setHelperStatus:@"Installing…"];
     [self setBrewLog:@"Installing optional helpers from Brewfile...\n"];
-    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-lc", command]
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
                    [self setHelperStatus:status == 0 ? @"Already downloaded ✅" : @"Checking (missing helpers) ❌"];
                    NSString *head = status == 0 ? @"Helper install finished.\n" : @"Helper install reported a problem.\n";
