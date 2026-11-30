@@ -1,6 +1,9 @@
 (function () {
 	"use strict";
 
+	var SECRET_SCHEME = "rsa-oaep-sha256";
+	var OAEP_SHA256_OVERHEAD = 66; // 2 * hLen(32) + 2
+	var ENCRYPTION_ERROR = "Encryption unavailable — reload MacSide on the Mac.";
 	var TOKEN_KEY = "macside.token";
 	var GROUP_KEY = "macside.group";
 	var DEVICE_KEY = "macside.deviceSecret";
@@ -55,11 +58,15 @@
 		"#fca5a5",
 		"#f9a8d4"
 	];
+	// These buttons need the master token and can never go into a scene.
 	var CUSTOM_SCENE_DENY = [
-		"sleep",
-		"restart",
+		"unlock",
 		"shutdown",
+		"restart",
+		"sleep",
 		"empty_trash",
+		"screenshot",
+		"clipboard_get",
 		"reload_scripts"
 	];
 	var HOME_PAGE = {
@@ -1010,27 +1017,16 @@
 
 	function tokenFromUrl() {
 		var url = new URL(window.location.href);
-		var value = url.searchParams.get("t") || "";
-		if (value) {
-			// Old QR codes used a query parameter. New ones use the fragment.
-			url.searchParams.delete("t");
-		} else {
-			var match = /^#t=([^&]+)/.exec(url.hash || "");
-			if (match) {
-				value = decodeURIComponent(match[1]);
-			}
-			url.hash = "";
-		}
-		if (!value) {
+		// Only the #t= fragment is trusted. A ?t= query string would put the
+		// master token in the HTTP request and in server/proxy logs.
+		var match = /^#t=([^&]+)/.exec(url.hash || "");
+		if (!match) {
 			return "";
 		}
-		var search = url.searchParams.toString();
+		var value = decodeURIComponent(match[1]);
+		url.hash = "";
 		try {
-			history.replaceState(
-				null,
-				"",
-				url.pathname + (search ? "?" + search : "")
-			);
+			history.replaceState(null, "", url.pathname + url.search);
 		} catch (err) {}
 		return value.trim();
 	}
@@ -1058,7 +1054,8 @@
 				data &&
 				data.crypto &&
 				data.crypto.n &&
-				data.crypto.e
+				data.crypto.e &&
+				data.crypto.scheme === SECRET_SCHEME
 			) {
 				state.crypto = data.crypto;
 				return true;
@@ -1067,15 +1064,24 @@
 		return false;
 	}
 
+	function encryptionUnavailable() {
+		var error = new Error(ENCRYPTION_ERROR);
+		error.encryptionUnavailable = true;
+		return error;
+	}
+
 	async function authHeaders() {
 		if (!state.token) {
 			return {};
 		}
-		if (!state.crypto || !state.crypto.n) {
-			// An older server has no /crypto endpoint; keep compatibility.
+		if (
+			!state.crypto ||
+			!state.crypto.n ||
+			state.crypto.scheme !== SECRET_SCHEME
+		) {
 			var ready = await loadCrypto();
 			if (!ready) {
-				return { Authorization: "Bearer " + state.token };
+				throw encryptionUnavailable();
 			}
 		}
 		try {
@@ -1089,24 +1095,28 @@
 				randomNonce();
 			return {
 				"X-MacSide-Auth": encryptSecret(payload),
-				"X-MacSide-Enc":
-					state.crypto.scheme || "rsa-pkcs1-v1_5"
+				"X-MacSide-Enc": SECRET_SCHEME
 			};
 		} catch (err) {
-			return { Authorization: "Bearer " + state.token };
+			throw encryptionUnavailable();
 		}
 	}
 
 	async function api(path, options) {
 		options = options || {};
 		var headers = options.headers || {};
-		var auth = await authHeaders();
+		var auth;
+		try {
+			auth = await authHeaders();
+		} catch (err) {
+			if (err.encryptionUnavailable) {
+				setStatus("err", ENCRYPTION_ERROR);
+			}
+			throw err;
+		}
 		Object.keys(auth).forEach(function (key) {
 			headers[key] = auth[key];
 		});
-		if (!auth["X-MacSide-Auth"]) {
-			headers.Authorization = "Bearer " + state.token;
-		}
 		if (options.body !== undefined) {
 			headers["Content-Type"] = "application/json";
 		}
@@ -1147,9 +1157,15 @@
 			throw authError;
 		}
 		if (!response.ok) {
-			var httpError = new Error(
-				(data && data.message) || "HTTP " + response.status
-			);
+			var message =
+				(data && data.message) ||
+				(response.status === 403
+					? "The master token is required for this action."
+					: "HTTP " + response.status);
+			if (response.status === 403 && !(data && data.status === "pending")) {
+				setStatus("err", message);
+			}
+			var httpError = new Error(message);
 			httpError.status = response.status;
 			httpError.data = data;
 			throw httpError;
@@ -1752,7 +1768,7 @@
 		var result = await postTerminal(
 			{
 				mode: "command",
-				enc: state.crypto ? state.crypto.scheme : "rsa-pkcs1-v1_5",
+				enc: SECRET_SCHEME,
 				text: text
 			},
 			"Running command in Terminal..."
@@ -1797,7 +1813,7 @@
 			var data = await api("/terminal/save", {
 				method: "POST",
 				body: JSON.stringify({
-					enc: state.crypto ? state.crypto.scheme : "rsa-pkcs1-v1_5",
+					enc: SECRET_SCHEME,
 					text: text,
 					label: label.trim()
 				})
@@ -1841,7 +1857,7 @@
 		}
 		var modulus = BigInt("0x" + info.n);
 		var size = Math.ceil(modulus.toString(2).length / 8);
-		var maxBytes = size - 11;
+		var maxBytes = size - OAEP_SHA256_OVERHEAD;
 		if (maxBytes < 1) {
 			throw new Error("Encryption is unavailable. Reload the panel.");
 		}
@@ -4718,8 +4734,142 @@
 		return result;
 	}
 
-	// Tiny RSA PKCS#1 v1.5 encryptor. WebCrypto's subtle API is not available on
-	// a plain-HTTP LAN page, so this uses BigInt and getRandomValues instead.
+	// Compact SHA-256 for RSA-OAEP. WebCrypto's subtle API is unavailable on a
+	// plain-HTTP LAN page, so the phone hashes and does modular exponentiation
+	// with plain JavaScript instead.
+	var SHA256_K = new Uint32Array([
+		0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
+		0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+		0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+		0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+		0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+		0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+		0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+		0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+		0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+		0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+		0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+		0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+		0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
+		0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+		0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+		0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+	]);
+
+	function rotr32(value, bits) {
+		return (value >>> bits) | (value << (32 - bits));
+	}
+
+	function sha256Bytes(data) {
+		var h = new Uint32Array([
+			0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+			0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+		]);
+		var length = Math.ceil((data.length + 9) / 64) * 64;
+		var padded = new Uint8Array(length);
+		padded.set(data, 0);
+		padded[data.length] = 0x80;
+		var view = new DataView(padded.buffer);
+		view.setUint32(length - 8, Math.floor(data.length / 0x20000000));
+		view.setUint32(length - 4, (data.length * 8) >>> 0);
+		var words = new Uint32Array(64);
+
+		for (var block = 0; block < length; block += 64) {
+			for (var i = 0; i < 16; i++) {
+				words[i] = view.getUint32(block + i * 4);
+			}
+			for (i = 16; i < 64; i++) {
+				var x = words[i - 15];
+				var y = words[i - 2];
+				var small0 = rotr32(x, 7) ^ rotr32(x, 18) ^ (x >>> 3);
+				var small1 = rotr32(y, 17) ^ rotr32(y, 19) ^ (y >>> 10);
+				words[i] = (words[i - 16] + small0 + words[i - 7] + small1) >>> 0;
+			}
+			var a = h[0], b = h[1], c = h[2], d = h[3];
+			var e = h[4], f = h[5], g = h[6], hh = h[7];
+			for (var round = 0; round < 64; round++) {
+				var big1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+				var choose = (e & f) ^ (~e & g);
+				var temp1 =
+					(hh + big1 + choose + SHA256_K[round] + words[round]) >>> 0;
+				var big0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+				var majority = (a & b) ^ (a & c) ^ (b & c);
+				var temp2 = (big0 + majority) >>> 0;
+				hh = g;
+				g = f;
+				f = e;
+				e = (d + temp1) >>> 0;
+				d = c;
+				c = b;
+				b = a;
+				a = (temp1 + temp2) >>> 0;
+			}
+			h[0] = (h[0] + a) >>> 0;
+			h[1] = (h[1] + b) >>> 0;
+			h[2] = (h[2] + c) >>> 0;
+			h[3] = (h[3] + d) >>> 0;
+			h[4] = (h[4] + e) >>> 0;
+			h[5] = (h[5] + f) >>> 0;
+			h[6] = (h[6] + g) >>> 0;
+			h[7] = (h[7] + hh) >>> 0;
+		}
+		var digest = new Uint8Array(32);
+		for (i = 0; i < 8; i++) {
+			digest[i * 4] = (h[i] >>> 24) & 0xff;
+			digest[i * 4 + 1] = (h[i] >>> 16) & 0xff;
+			digest[i * 4 + 2] = (h[i] >>> 8) & 0xff;
+			digest[i * 4 + 3] = h[i] & 0xff;
+		}
+		return digest;
+	}
+
+	var OAEP_LHASH_EMPTY = sha256Bytes(new Uint8Array(0));
+
+	function mgf1(seed, length) {
+		var out = new Uint8Array(length);
+		var block = new Uint8Array(seed.length + 4);
+		block.set(seed, 0);
+		var filled = 0;
+		for (var counter = 0; filled < length; counter++) {
+			block[seed.length] = (counter >>> 24) & 0xff;
+			block[seed.length + 1] = (counter >>> 16) & 0xff;
+			block[seed.length + 2] = (counter >>> 8) & 0xff;
+			block[seed.length + 3] = counter & 0xff;
+			var digest = sha256Bytes(block);
+			var take = Math.min(digest.length, length - filled);
+			out.set(digest.subarray(0, take), filled);
+			filled += take;
+		}
+		return out;
+	}
+
+	function oaepEncode(message, size) {
+		var hLen = OAEP_LHASH_EMPTY.length;
+		if (message.length > size - 2 * hLen - 2) {
+			throw new Error("That value is too long to encrypt.");
+		}
+		var db = new Uint8Array(size - hLen - 1);
+		db.set(OAEP_LHASH_EMPTY, 0);
+		db[db.length - message.length - 1] = 1;
+		db.set(message, db.length - message.length);
+		var seed = new Uint8Array(hLen);
+		window.crypto.getRandomValues(seed);
+		var dbMask = mgf1(seed, db.length);
+		for (var i = 0; i < db.length; i++) {
+			db[i] ^= dbMask[i];
+		}
+		var seedMask = mgf1(db, hLen);
+		for (i = 0; i < seed.length; i++) {
+			seed[i] ^= seedMask[i];
+		}
+		var encoded = new Uint8Array(size);
+		encoded.set(seed, 1);
+		encoded.set(db, 1 + hLen);
+		return encoded;
+	}
+
+	// Tiny RSA-OAEP-SHA256 encryptor. WebCrypto.subtle is unavailable on a
+	// plain-HTTP LAN page, so this uses BigInt plus the helpers above.
 	function encryptSecret(value) {
 		var info = state.crypto || {};
 		if (
@@ -4727,47 +4877,17 @@
 			!window.crypto ||
 			!window.crypto.getRandomValues ||
 			!info.n ||
-			!info.e
+			!info.e ||
+			info.scheme !== SECRET_SCHEME
 		) {
-			throw new Error(
-				"Encryption is unavailable. Reload the panel."
-			);
+			throw new Error(ENCRYPTION_ERROR);
 		}
 		var modulus = BigInt("0x" + info.n);
 		var exponent = BigInt("0x" + info.e);
 		var size = Math.ceil(modulus.toString(2).length / 8);
 		var message = new TextEncoder().encode(value);
-		if (message.length > size - 11) {
-			throw new Error("That value is too long to encrypt.");
-		}
-
-		var paddingLength = size - message.length - 3;
-		var padding = new Uint8Array(paddingLength);
-		var filled = 0;
-		while (filled < paddingLength) {
-			var chunk = new Uint8Array(
-				Math.min(256, paddingLength - filled)
-			);
-			window.crypto.getRandomValues(chunk);
-			for (var i = 0; i < chunk.length; i++) {
-				if (chunk[i] !== 0) {
-					padding[filled++] = chunk[i];
-				}
-			}
-		}
-
-		var encoded = new Uint8Array(size);
-		encoded[0] = 0;
-		encoded[1] = 2;
-		encoded.set(padding, 2);
-		encoded[2 + paddingLength] = 0;
-		encoded.set(message, 3 + paddingLength);
-
-		var cipher = modPow(
-			bytesToBigInt(encoded),
-			exponent,
-			modulus
-		);
+		var encoded = oaepEncode(message, size);
+		var cipher = modPow(bytesToBigInt(encoded), exponent, modulus);
 		return bytesToBase64(bigIntToBytes(cipher, size));
 	}
 
@@ -4825,9 +4945,7 @@
 		) {
 			try {
 				body.text = encryptSecret(text);
-				body.enc = state.crypto
-					? state.crypto.scheme
-					: "rsa-pkcs1-v1_5";
+				body.enc = SECRET_SCHEME;
 			} catch (err) {
 				setStatus("err", err.message);
 				return;

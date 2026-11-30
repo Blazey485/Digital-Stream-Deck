@@ -29,6 +29,7 @@ import os
 import re
 import secrets
 import shlex
+import signal
 import shutil
 import socket
 import subprocess
@@ -121,8 +122,20 @@ MAX_SCENE_STEPS = 8
 MAX_BACKUP_SCRIPTS = 30
 MAX_BACKUP_HISTORY = 9
 BACKUP_NAME_RE = re.compile(r"\d{20}\.json")
-# Phone-made scenes may only chain safe, no-input buttons.
-CUSTOM_SCENE_DENY = {"sleep", "restart", "shutdown", "empty_trash", "reload_scripts"}
+# Actions that change the lock-screen/session state or expose private data.
+# A paired device may run ordinary buttons, but these need the master token.
+ADMIN_ACTIONS = {
+    "unlock",
+    "shutdown",
+    "restart",
+    "sleep",
+    "empty_trash",
+    "screenshot",
+    "clipboard_get",
+}
+# Phone-made scenes may only chain safe, no-input buttons. Admin-only buttons
+# are never allowed in a scene, even one saved with the master token.
+CUSTOM_SCENE_DENY = {"reload_scripts"} | ADMIN_ACTIONS
 # Scripts are small on purpose; the HTTP body also has to fit MAX_BODY_BYTES
 # after JSON escaping, which can expand each character up to six times.
 MAX_SCRIPT_BYTES = 16 * 1024
@@ -135,9 +148,9 @@ MAX_TERMINAL_BYTES = 4 * 1024
 # restart invalidates anything captured earlier.
 OPENSSL_BIN = "/usr/bin/openssl"
 # WebCrypto's subtle API is unavailable on a plain-HTTP LAN page, so the phone
-# uses a small BigInt implementation of RSA PKCS#1 v1.5 instead. It hides the
-# password from passive observers; it is not a replacement for HTTPS.
-SECRET_SCHEME = "rsa-pkcs1-v1_5"
+# uses a small BigInt implementation of RSA-OAEP with SHA-256 instead. It hides
+# the password from passive observers; it is not a replacement for HTTPS.
+SECRET_SCHEME = "rsa-oaep-sha256"
 RSA_PRIVATE_PEM = b""
 RSA_N_HEX = ""
 RSA_E_HEX = ""
@@ -149,6 +162,11 @@ RSA_E_HEX = ""
 AUTH_SKEW_SECONDS = 120
 AUTH_NONCE_TTL = 300
 AUTH_HEADER = "X-MacSide-Auth"
+AUTH_CHALLENGE = (
+    'Bearer realm="MacSide", error_description="Browsers must send '
+    'X-MacSide-Auth encrypted with ' + SECRET_SCHEME + '; CLI clients may '
+    'send Bearer with X-MacSide-CLI: 1 from loopback"'
+)
 
 
 def public_crypto():
@@ -196,7 +214,10 @@ def _init_secret_crypto():
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
         )
         if made.returncode != 0 or not made.stdout:
-            return
+            raise SystemExit(
+                "FATAL: %s could not generate the RSA key: %s"
+                % (OPENSSL_BIN, made.stderr.decode("utf-8", "replace").strip())
+            )
         private = made.stdout.strip() + b"\n"
         pub = subprocess.run(
             [OPENSSL_BIN, "pkey", "-pubout", "-outform", "DER"],
@@ -204,16 +225,42 @@ def _init_secret_crypto():
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
         )
         if pub.returncode != 0 or not pub.stdout:
-            return
+            raise SystemExit(
+                "FATAL: %s could not read the RSA public key: %s"
+                % (OPENSSL_BIN, pub.stderr.decode("utf-8", "replace").strip())
+            )
         modulus, exponent = _rsa_numbers_from_spki(pub.stdout)
-        RSA_PRIVATE_PEM = private
-        RSA_N_HEX = format(modulus, "x")
-        RSA_E_HEX = format(exponent, "x")
-    except (OSError, ValueError, subprocess.SubprocessError):
-        pass
+    except SystemExit:
+        raise
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise SystemExit("FATAL: RSA key setup failed: %s" % exc)
+    RSA_PRIVATE_PEM = private
+    RSA_N_HEX = format(modulus, "x")
+    RSA_E_HEX = format(exponent, "x")
 
 
 _init_secret_crypto()
+
+# A minimal, fixed environment for every whitelisted action or script. Keys
+# such as MACSIDE_TOKEN, MACSIDE_ALLOW_TERMINAL, and REX_SESSION are MacSide's
+# own secrets and must never be handed to a phone-triggered command.
+_ACTION_ENV_KEYS = (
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR",
+    "LANG", "LC_ALL", "TZ", "SSH_AUTH_SOCK", "XDG_RUNTIME_DIR",
+)
+
+
+def action_env():
+    """Return the only environment variables whitelisted commands receive."""
+    env = {key: os.environ[key] for key in _ACTION_ENV_KEYS if key in os.environ}
+    env.setdefault("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+    env.setdefault("HOME", str(Path.home()))
+    return env
+
+
+def log_detail(message):
+    """Log server-side detail without sending raw errors to the phone."""
+    print("[%s] %s" % (time.strftime("%H:%M:%S"), message), flush=True)
 
 
 def decrypt_secret(encoded):
@@ -237,7 +284,9 @@ def decrypt_secret(encoded):
         write_fd = -1
         proc = subprocess.run(
             [OPENSSL_BIN, "pkeyutl", "-decrypt", "-inkey", "/dev/fd/%d" % read_fd,
-             "-pkeyopt", "rsa_padding_mode:pkcs1"],
+             "-pkeyopt", "rsa_padding_mode:oaep",
+             "-pkeyopt", "rsa_oaep_md:sha256",
+             "-pkeyopt", "rsa_mgf1_md:sha256"],
             input=ciphertext,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -1090,37 +1139,54 @@ def execute_action(spec, text):
     timeout = spec.get("timeout", DEFAULT_TIMEOUT)
     started = time.monotonic()
     run_kwargs = {
-        "capture_output": True,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "stdin": subprocess.PIPE if stdin_data is not None else subprocess.DEVNULL,
         "text": True,
         "errors": "replace",
-        "timeout": timeout,
         "cwd": str(Path.home()),
+        "env": action_env(),
+        # Give each action its own process group so a timeout can kill any
+        # children it spawned instead of leaving them running on the Mac.
+        "start_new_session": True,
     }
-    if stdin_data is not None:
-        run_kwargs["input"] = stdin_data
-    else:
-        run_kwargs["stdin"] = subprocess.DEVNULL
 
     try:
-        proc = subprocess.run(cmd, **run_kwargs)
+        proc = subprocess.Popen(cmd, **run_kwargs)
+        stdout_data, stderr_data = proc.communicate(
+            input=stdin_data, timeout=timeout
+        )
     except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        try:
+            proc.communicate()
+        except OSError:
+            pass
         return {
             "ok": False,
-            "message": "Timed out after %g seconds." % timeout,
+            "message": "The action timed out on the Mac.",
             "output": None,
             "duration_ms": int((time.monotonic() - started) * 1000),
         }
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
+        log_detail("action command not found %s: %s" % (cmd[0], exc))
         return {
             "ok": False,
-            "message": "Command not found: %s" % cmd[0],
+            "message": "That action is unavailable on this Mac.",
             "output": None,
             "duration_ms": int((time.monotonic() - started) * 1000),
         }
     except OSError as exc:
+        log_detail("could not start %s: %s" % (cmd[0], exc))
         return {
             "ok": False,
-            "message": "Could not run the action: %s" % exc,
+            "message": "The action could not be started on the Mac.",
             "output": None,
             "duration_ms": int((time.monotonic() - started) * 1000),
         }
@@ -1128,19 +1194,21 @@ def execute_action(spec, text):
     elapsed = int((time.monotonic() - started) * 1000)
 
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
-        if not detail:
-            detail = "Command exited with status %d." % proc.returncode
+        detail = (stderr_data or stdout_data or "").strip()
+        log_detail(
+            "action %s failed (status %d): %s"
+            % (cmd[0], proc.returncode, clip(detail, 1000))
+        )
         return {
             "ok": False,
-            "message": clip(detail, 1500),
+            "message": "The action failed on the Mac. Check the server log.",
             "output": None,
             "duration_ms": elapsed,
         }
 
     output = None
     if spec.get("show_output"):
-        output = clip((proc.stdout or "").strip() or "(empty)", 4000)
+        output = clip((stdout_data or "").strip() or "(empty)", 4000)
 
     return {
         "ok": True,
@@ -1232,6 +1300,7 @@ def rex_session_choices(binary):
             errors="replace",
             timeout=6,
             cwd=str(Path.home()),
+            env=action_env(),
         )
         if proc.returncode == 0:
             data = json.loads(proc.stdout)
@@ -1260,6 +1329,7 @@ def _select_rex_session(binary, session_id):
             errors="replace",
             timeout=6,
             cwd=str(Path.home()),
+            env=action_env(),
         )
         if proc.returncode != 0:
             return
@@ -1285,6 +1355,7 @@ def _select_rex_session(binary, session_id):
                     errors="replace",
                     timeout=6,
                     cwd=str(Path.home()),
+                    env=action_env(),
                 )
                 return
     except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
@@ -1317,6 +1388,7 @@ def _run_in_rex(binary, session_id, command, blank):
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=5,
+            env=action_env(),
         )
         proc = subprocess.run(
             args,
@@ -1326,6 +1398,7 @@ def _run_in_rex(binary, session_id, command, blank):
             errors="replace",
             timeout=12,
             cwd=str(Path.home()),
+            env=action_env(),
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -1355,6 +1428,7 @@ def _run_in_fallback_terminal(command, blank):
                 errors="replace",
                 timeout=12,
                 cwd=home,
+                env=action_env(),
             )
             return proc.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
@@ -1499,12 +1573,14 @@ def screenshot_copy_clipboard():
             timeout=10,
             stdin=subprocess.DEVNULL,
             cwd=str(Path.home()),
+            env=action_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return {"ok": False, "message": "Could not copy the image to the clipboard."}
     if proc.returncode != 0:
         detail = clip((proc.stderr or proc.stdout or "").strip(), 500)
-        return {"ok": False, "message": detail or "Clipboard copy failed."}
+        log_detail("screenshot clipboard copy failed: %s" % detail)
+        return {"ok": False, "message": "Clipboard copy failed on the Mac."}
     return {"ok": True, "message": "Screenshot copied to the Mac clipboard."}
 
 
@@ -1526,7 +1602,8 @@ def screenshot_save_downloads():
         shutil.copy2(str(SHOT_FILE), str(target))
         os.chmod(target, 0o600)
     except OSError as exc:
-        return {"ok": False, "message": "Could not save to Downloads: %s" % exc}
+        log_detail("could not save screenshot to Downloads: %s" % exc)
+        return {"ok": False, "message": "Could not save the screenshot to Downloads."}
     return {
         "ok": True,
         "message": "Saved to Downloads/%s" % name,
@@ -1541,7 +1618,8 @@ def screenshot_delete():
     try:
         SHOT_FILE.unlink()
     except OSError as exc:
-        return {"ok": False, "message": "Could not delete the screenshot: %s" % exc}
+        log_detail("could not delete the screenshot: %s" % exc)
+        return {"ok": False, "message": "Could not delete the screenshot."}
     return {"ok": True, "message": "Temporary screenshot deleted."}
 
 
@@ -1552,6 +1630,7 @@ def firewall_is_on():
             capture_output=True,
             text=True,
             timeout=3,
+            env=action_env(),
         ).stdout.lower()
         return "enabled" in out
     except (OSError, subprocess.SubprocessError):
@@ -1581,6 +1660,7 @@ def app_exists(name):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=3,
+            env=action_env(),
         )
         return proc.returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -1840,7 +1920,12 @@ def load_custom_scenes():
         clean_steps = []
         for step in steps:
             step_name = clip(str(step), 60)
-            if step_name and step_name not in clean_steps:
+            if (
+                step_name
+                and step_name not in clean_steps
+                and step_name not in ADMIN_ACTIONS
+                and step_name != "reload_scripts"
+            ):
                 clean_steps.append(step_name)
         if not clean_steps:
             continue
@@ -2384,6 +2469,7 @@ def short_output(cmd, timeout=2):
             timeout=timeout,
             stdin=subprocess.DEVNULL,
             cwd=str(Path.home()),
+            env=action_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -2822,14 +2908,19 @@ class MacSideServer(ThreadingHTTPServer):
         if script_signature() != self._script_sig:
             self.reload_scripts()
 
-    def _device_status_unlocked(self, secret):
+    def _match_device_unlocked(self, secret):
+        """Find a device secret with a constant-time comparison."""
         if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
-            return "unknown"
-        if secret in self.devices["approved"]:
-            return "approved"
-        if secret in self.devices["pending"]:
-            return "pending"
-        return "unknown"
+            return "", ""
+        for bucket in ("approved", "pending"):
+            for known in self.devices[bucket]:
+                if hmac.compare_digest(known, secret):
+                    return bucket, known
+        return "", ""
+
+    def _device_status_unlocked(self, secret):
+        bucket, _ = self._match_device_unlocked(secret)
+        return bucket or "unknown"
 
     def device_status(self, secret):
         with self._devices_lock:
@@ -2837,7 +2928,10 @@ class MacSideServer(ThreadingHTTPServer):
 
     def device_name(self, secret):
         with self._devices_lock:
-            entry = self.devices["approved"].get(secret)
+            bucket, known = self._match_device_unlocked(secret)
+            entry = None
+            if bucket == "approved":
+                entry = self.devices["approved"].get(known)
             return entry.get("name", "This device") if entry else "This device"
 
     def record_activity(self, device, name, ok, duration_ms, kind="action"):
@@ -3283,9 +3377,22 @@ class MacSideHandler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return origin.lower() == ("http://" + host)
 
+    def _loopback_client(self):
+        ip = self._client_ip()
+        if ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return True
+        try:
+            return ipaddress.ip_address(ip).is_loopback
+        except ValueError:
+            return False
+
     def _supplied_token(self):
+        scheme = self.headers.get("X-MacSide-Enc")
         encrypted = self.headers.get(AUTH_HEADER, "")
         if encrypted:
+            if scheme != SECRET_SCHEME:
+                self._log("rejected a missing or unsupported encryption scheme")
+                return ""
             parsed = decrypt_auth_header(encrypted)
             if not parsed:
                 return ""
@@ -3294,9 +3401,15 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 self._log("rejected a stale or replayed request")
                 return ""
             return token
-        # Kept for scripts and older panels. The phone no longer uses this.
+        # Plain Bearer is an explicit CLI/local opt-in, never a browser
+        # fallback. Browser clients must use the encrypted auth header.
         header = self.headers.get("Authorization", "")
-        return header[7:].strip() if header[:7].lower() == "bearer " else ""
+        if header[:7].lower() != "bearer ":
+            return ""
+        cli = self.headers.get("X-MacSide-CLI", "").strip() == "1"
+        if not cli and not self._loopback_client():
+            return ""
+        return header[7:].strip()
 
     def _auth_level(self):
         """Return 'admin', 'device', or None (after sending an error).
@@ -3332,7 +3445,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                     "message": "Invalid or missing token.",
                     "crypto": public_crypto(),
                 },
-                {"WWW-Authenticate": 'Bearer realm="MacSide"'},
+                {"WWW-Authenticate": AUTH_CHALLENGE},
             )
             return None
 
@@ -3375,7 +3488,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 "message": "Invalid or missing token.",
                 "crypto": public_crypto(),
             },
-            {"WWW-Authenticate": 'Bearer realm="MacSide"'},
+            {"WWW-Authenticate": AUTH_CHALLENGE},
         )
         return None
 
@@ -3461,7 +3574,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/screenshot/image":
-            if not self._require_auth():
+            if not self._require_admin():
                 return
             if not screenshot_ready():
                 self._send_json(
@@ -3555,10 +3668,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/actions":
-            self.server.maybe_reload_scripts()
             level = self._auth_level()
             if not level:
                 return
+            self.server.maybe_reload_scripts()
             self._send_json(
                 200,
                 {
@@ -3730,6 +3843,11 @@ class MacSideHandler(BaseHTTPRequestHandler):
             self._handle_backup_post(raw)
             return
 
+        if is_scripts:
+            # Scripts can contain arbitrary commands; editing them is admin-only.
+            if not self._require_admin():
+                return
+
         if not self._require_auth():
             return
 
@@ -3766,6 +3884,9 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         if is_shot:
+            # Screenshot output can expose private screen content.
+            if not self._require_admin():
+                return
             if path == "/screenshot/copy":
                 result = screenshot_copy_clipboard()
             elif path == "/screenshot/save":
@@ -3781,6 +3902,9 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if not spec:
             self._send_json(404, {"ok": False, "message": "Unknown action."})
             return
+        if name in ADMIN_ACTIONS:
+            if not self._require_admin():
+                return
 
         text = None
         if raw:
@@ -3887,6 +4011,11 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if not scene:
             self._send_json(404, {"ok": False, "message": "Unknown scene."})
             return
+        # A scene must never chain an admin-only button for a device client,
+        # even if a stale saved scene still contains one.
+        if any(step in ADMIN_ACTIONS for step in scene.get("steps", [])):
+            if not self._require_admin():
+                return
         if raw:
             payload, error = self._parse_json_object(raw)
             if error:
@@ -3943,6 +4072,8 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
     def _pair_request(self, raw):
         ip = self._client_ip()
+        # Count every attempt, including malformed or rate-limited ones.
+        self.server.note_pair(ip)
         payload, error = self._parse_json_object(raw)
         if error:
             self._send_json(400, {"ok": False, "message": error})
@@ -3969,7 +4100,6 @@ class MacSideHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "message": "Invalid device name."})
             return
 
-        self.server.note_pair(ip)
         supplied = self._supplied_token()
         # A phone opened from the Mac's QR has the master token. Treat that
         # explicit QR/setup-link flow as approval; manual name-only pairing
@@ -3981,8 +4111,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 "*** Pairing request from %s (%s) at %s%s"
                 % (name, mask_secret(secret), ip, " (QR auto-approved)" if via_qr else "")
             )
-            if self.server.admin_url:
-                self._log("    Approve with the master token: %s" % self.server.admin_url)
+            self._log("    Approval requires the master token.")
         self._send_json(
             200,
             {"ok": True, "status": status, "message": "Pairing status: %s." % status},
@@ -4059,9 +4188,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
         try:
             restored = self.server.restore_backup(data)
         except (OSError, ValueError, TypeError) as exc:
+            self._log("backup restore failed: %s" % exc)
             self._send_json(
                 500,
-                {"ok": False, "message": "Could not restore the backup: %s" % exc},
+                {"ok": False, "message": "Could not restore the backup on the Mac."},
             )
             return
         self._log("%s restored a backup" % self._client_ip())
@@ -4134,8 +4264,9 @@ class MacSideHandler(BaseHTTPRequestHandler):
             elif TERMINAL_FLAG.exists():
                 TERMINAL_FLAG.unlink()
         except OSError as exc:
+            self._log("could not save the Terminal setting: %s" % exc)
             self._send_json(
-                500, {"ok": False, "message": "Could not save the setting: %s" % exc}
+                500, {"ok": False, "message": "Could not save the setting on the Mac."}
             )
             return
         self.server.allow_terminal = enabled
@@ -4202,8 +4333,9 @@ class MacSideHandler(BaseHTTPRequestHandler):
             save_script_config(config)
             self.server.reload_scripts()
         except (OSError, ValueError) as exc:
+            self._log("could not save a Terminal command: %s" % exc)
             self._send_json(
-                500, {"ok": False, "message": "Could not save the command: %s" % exc}
+                500, {"ok": False, "message": "Could not save the command on the Mac."}
             )
             return
 
@@ -4379,9 +4511,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
             save_script_config(config)
             self.server.reload_scripts()
         except (OSError, ValueError) as exc:
+            self._log("could not save script %s: %s" % (filename, exc))
             self._send_json(
                 500,
-                {"ok": False, "message": "Could not save the script: %s" % exc},
+                {"ok": False, "message": "Could not save the script on the Mac."},
             )
             return
 
@@ -4416,9 +4549,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
             save_script_config(config)
             self.server.reload_scripts()
         except OSError as exc:
+            self._log("could not remove script %s: %s" % (filename, exc))
             self._send_json(
                 500,
-                {"ok": False, "message": "Could not remove the script: %s" % exc},
+                {"ok": False, "message": "Could not remove the script on the Mac."},
             )
             return
 
@@ -4461,9 +4595,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 new_actions, new_groups = self.server.build_actions(data)
                 save_custom_apps(data)
             except (OSError, ValueError) as exc:
+                self._log("could not save custom app %s: %s" % (app_id, exc))
                 self._send_json(
                     500,
-                    {"ok": False, "message": "Could not save the app: %s" % exc},
+                    {"ok": False, "message": "Could not save the app on the Mac."},
                 )
                 return
             self.server.custom_apps = data
@@ -4497,9 +4632,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 new_actions, new_groups = self.server.build_actions(data)
                 save_custom_apps(data)
             except (OSError, ValueError) as exc:
+                self._log("could not remove custom app %s: %s" % (app_id, exc))
                 self._send_json(
                     500,
-                    {"ok": False, "message": "Could not remove the app: %s" % exc},
+                    {"ok": False, "message": "Could not remove the app on the Mac."},
                 )
                 return
             self.server.custom_apps = data
@@ -4518,9 +4654,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
         try:
             layout = self.server.apply_layout(payload)
         except (OSError, ValueError) as exc:
+            self._log("could not save the layout: %s" % exc)
             self._send_json(
                 500,
-                {"ok": False, "message": "Could not save the layout: %s" % exc},
+                {"ok": False, "message": "Could not save the layout on the Mac."},
             )
             return
         self._snapshot_backup()
@@ -4564,6 +4701,7 @@ def main():
             "  python3 core/server.py --new-token\n"
             "  python3 core/server.py --print-token\n"
             "  python3 core/server.py --allow-ip 192.168.0.123\n"
+            "  python3 core/server.py --print-qr      print the setup QR (contains the token)\n"
             "  python3 core/server.py --host 127.0.0.1 --port 47830"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -4599,7 +4737,17 @@ def main():
     parser.add_argument(
         "--print-token",
         action="store_true",
-        help="print the token and exit",
+        help="print the token and exit (the only explicit token output)",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="suppress token-bearing setup output (the native app does this)",
+    )
+    parser.add_argument(
+        "--print-qr",
+        action="store_true",
+        help="print the terminal QR code; it encodes the full setup token",
     )
     parser.add_argument(
         "--allow-terminal",
@@ -4607,6 +4755,14 @@ def main():
         help="enable the phone's Run in Terminal button (master token only)",
     )
     args = parser.parse_args()
+
+    # The native app sets MACSIDE_STATE_DIR and shows all stdout in its log
+    # view. Never emit the token, full URL, or ASCII QR in that mode.
+    quiet = (
+        args.quiet
+        or os.environ.get("MACSIDE_QUIET", "").lower() in ("1", "true", "yes")
+        or bool(os.environ.get("MACSIDE_STATE_DIR", "").strip())
+    )
 
     if args.token and args.new_token:
         parser.error("--token and --new-token cannot be used together.")
@@ -4687,8 +4843,10 @@ def main():
             pass
 
     # Put the bootstrap token in the URL fragment: browsers never send it in
-    # the request, so it cannot appear in server logs or proxies.
+    # the request, so it cannot appear in server logs or proxies. Only the QR
+    # image needs the real URL; everything printed is redacted.
     url = "http://%s:%d/#t=%s" % (advertise, args.port, token)
+    display_url = url.split("#t=", 1)[0] + "#t=<redacted>"
 
     try:
         server = MacSideServer(
@@ -4698,7 +4856,7 @@ def main():
             custom_apps,
             devices=devices,
             allowed_ips=allowed_ips,
-            admin_url=url,
+            admin_url=display_url,
             layout=layout,
             allow_terminal=allow_terminal,
         )
@@ -4719,8 +4877,9 @@ def main():
     print()
     print("  MacSide is running")
     print("  --------------------")
-    print("  URL:     %s" % url)
-    print("  Token:   %s" % token)
+    print("  URL:     %s" % display_url)
+    if not quiet:
+        print("  Token:   hidden (run with --print-token to show it)")
     print("  Bind:    %s:%d" % (host, args.port))
     print("  Actions: %d in %d groups" % (len(server.actions), len(server.groups)))
     print(
@@ -4745,19 +4904,22 @@ def main():
             "  if the phone cannot connect."
         )
 
-    print()
-    print("  Scan this with the phone camera (or open the URL above):")
-    print()
-    print_qr(url)
-    png = write_qr_png(url)
-    if png:
-        print("  QR image (if the terminal one will not scan): %s" % png)
-        print("  Open it with: open %s" % png)
+    if not quiet:
+        print()
+        print("  Scan this with the phone camera (or open the URL above):")
+        print()
+        # The ASCII QR encodes the token, so it is opt-in even in a terminal.
+        if args.print_qr:
+            print_qr(url)
+        png = write_qr_png(url)
+        if png:
+            print("  QR image (if the terminal one will not scan): %s" % png)
+            print("  Open it with: open %s" % png)
     print()
     print("  Phone and Mac must be on the same trusted Wi-Fi/LAN.")
     print(
         "  New devices must request access. Approve them from the panel with\n"
-        "  the master token (the QR code URL)."
+        "  the master token."
     )
     print("  Press Ctrl+C to stop.")
     print()
