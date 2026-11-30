@@ -462,7 +462,7 @@
 							makeNode(
 								"span",
 								"output-icon",
-								name === current ? "\u2713" : "\U0001f50a"
+								name === current ? "\u2713" : "\u{1f50a}"
 							)
 						);
 						row.appendChild(
@@ -3191,7 +3191,7 @@
 					makeNode(
 						"span",
 						"output-icon",
-						name === state.currentOutput ? "\u2713" : "\U0001f50a"
+						name === state.currentOutput ? "\u2713" : "\u{1f50a}"
 					)
 				);
 				row.appendChild(makeNode("span", "output-name", name));

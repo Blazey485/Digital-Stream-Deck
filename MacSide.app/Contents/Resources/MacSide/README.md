@@ -70,6 +70,26 @@ internet. macOS only; Windows is unsupported.
 > [!NOTE]
 > **See how to install:** open the [install guide](INSTALL.md) for step-by-step setup.
 
+## What you can do
+
+MacSide ships **40 phone buttons** + **4 built-in scenes** + a full Mac control
+center. Grouped by category:
+
+| Category | Count | Examples |
+|---|---:|---|
+| 🧩 Apps | 5 | VSCodium, Spotify, Discord, Firefox, Terminal |
+| ⚙️ System | 21 | Lock, Wake, Unlock, Wi-Fi, Dark/light, Brightness, Screenshot, Sleep, Empty trash, Eject, Quiet + lock, Restart, Shut down, … |
+| 🪟 Spaces | 3 | Previous, Next, Mission Control |
+| 🎵 Media | 9 | Play/pause, Next/Prev track, Set volume, Mute, output switching |
+| 📋 Clipboard | 2 | Read clipboard, Send to clipboard |
+| 🎬 Scenes | 4 built-in | Movie time, Focus mode, Presenting, Leave desk (+ up to 12 of your own) |
+| 🧩 Custom | ∞ | Your own apps, scripts, scenes, clips |
+
+Plus on the Mac side: **7 control-center tabs** (Server, Devices, Updates,
+Helpers, Permissions, Themes, Wi-Fi), menu-bar popover, QR + token reveal,
+device approval, auto-start on safe Wi-Fi, 6 themes, backup/restore with history,
+activity stats, clips, screenshot staging, and Run in Terminal.
+
 ## Guides
 
 | | Guide | What it covers |
