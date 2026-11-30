@@ -106,6 +106,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextField *currentVersionLabel;
 @property (nonatomic, strong) NSTextField *latestVersionLabel;
 @property (nonatomic, strong) NSTextView *updateLogView;
+@property (nonatomic, strong) NSTextView *permissionLogView;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
 
@@ -345,15 +346,59 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     __weak typeof(self) weakSelf = self;
-    [self setUpdateLog:@"Requesting macOS permissions. Approve any system prompts; macOS will not ask again after you choose Don’t Allow.\n"];
+    [self setPermissionLog:@"Requesting macOS permissions. Approve any system prompts; macOS will not ask again after you choose Don’t Allow.\n"];
     [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) {
             return;
         }
-        [strongSelf appendUpdateLog:[NSString stringWithFormat:@"%@\n", output ?: @""]];
-        [strongSelf appendUpdateLog:[NSString stringWithFormat:@"Permission check finished (%ld).\n", (long)status]];
+        [strongSelf appendPermissionLog:[NSString stringWithFormat:@"%@\n", output ?: @""]];
+        [strongSelf appendPermissionLog:[NSString stringWithFormat:@"Permission check finished (%ld).\n", (long)status]];
     }];
+}
+
+- (void)requestScreenRecordingPermission {
+    NSString *script = @"set -u; shot=$(/usr/bin/mktemp /tmp/macside-perm.XXXXXX.png 2>/dev/null || true); if [ -n \"$shot\" ]; then /usr/sbin/screencapture -x -R0,0,1,1 \"$shot\" >/dev/null 2>&1 || true; /bin/rm -f \"$shot\"; fi; echo 'Screen Recording prompt requested. Approve it or enable MacSide in Privacy & Security.'";
+    __weak typeof(self) weakSelf = self;
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", script] completion:^(NSString *output, NSInteger status) {
+        (void)status;
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf openPrivacySettings];
+    }];
+}
+
+- (void)requestAccessibilityPermission {
+    NSString *script = @"/usr/bin/osascript -e 'tell application \"System Events\" to return UI elements enabled' 2>/dev/null || true; echo 'Accessibility prompt requested. Approve it or enable MacSide in Privacy & Security.'";
+    __weak typeof(self) weakSelf = self;
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", script] completion:^(NSString *output, NSInteger status) {
+        (void)output; (void)status;
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf openPrivacySettings];
+    }];
+}
+
+- (void)requestAutomationPermission {
+    NSString *script = @"/usr/bin/osascript -e 'tell application \"System Events\" to get name of first application process' >/dev/null 2>&1 || true; echo 'Automation prompt requested. Approve it or enable MacSide in Privacy & Security.'";
+    __weak typeof(self) weakSelf = self;
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", script] completion:^(NSString *output, NSInteger status) {
+        (void)output; (void)status;
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf openPrivacySettings];
+    }];
+}
+
+- (void)requestBluetoothPermission {
+    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/request-permissions.sh"];
+    __weak typeof(self) weakSelf = self;
+    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
+        (void)output; (void)status;
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf openPrivacySettings];
+    }];
+}
+
+- (void)openLocationSettings {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"]];
 }
 
 - (void)openPrivacySettings {
@@ -1424,30 +1469,39 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return [NSString stringWithFormat:@"'%@'", escaped];
 }
 
+- (NSString *)loginShellCommandPrefix {
+    NSString *path = [[[NSProcessInfo processInfo] environment] objectForKey:@"PATH"] ?: @"";
+    NSString *brewPaths = @"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin";
+    return [NSString stringWithFormat:@"export PATH=%@:%@;", brewPaths, path];
+}
+
 - (void)checkHelpers {
     NSString *brewfile = [[self runtimePath] stringByAppendingPathComponent:@"Brewfile"];
     NSString *command = [NSString stringWithFormat:
-        @"if ! command -v brew >/dev/null 2>&1; then "
+        @"%@ if ! command -v brew >/dev/null 2>&1; then "
         @"echo 'Homebrew is not installed.'; "
         @"echo 'Install it with:'; "
         @"echo '/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"'; "
         @"exit 1; fi; brew bundle check --file %@",
+        [self loginShellCommandPrefix],
         [self shellQuote:brewfile]];
     [self setBrewLog:@"Checking optional helpers...\n"];
-    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-lc", command]
                completion:^(NSString *output, NSInteger status) {
                    NSString *head = status == 0 ? @"Optional helpers are installed.\n" : @"Some optional helpers are missing.\n";
-                   [self setBrewLog:[head stringByAppendingString:output]];
+                   [self setBrewLog:[head stringByAppendingString:output ?: @""]];
                }];
 }
 
 - (void)installHelpers {
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/install-helpers.sh"];
+    NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@",
+        [self loginShellCommandPrefix], [self shellQuote:script]];
     [self setBrewLog:@"Installing optional helpers from Brewfile...\n"];
-    [self runCommandAsync:@"/bin/zsh" arguments:@[script]
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-lc", command]
                completion:^(NSString *output, NSInteger status) {
                    NSString *head = status == 0 ? @"Helper install finished.\n" : @"Helper install reported a problem.\n";
-                   [self setBrewLog:[head stringByAppendingString:output]];
+                   [self setBrewLog:[head stringByAppendingString:output ?: @""]];
                }];
 }
 
@@ -1527,6 +1581,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     view.string = string ?: @"";
     [view scrollToEndOfDocument:nil];
+}
+
+- (void)setPermissionLog:(NSString *)string {
+    [self setTextView:self.permissionLogView string:string];
+}
+
+- (void)appendPermissionLog:(NSString *)string {
+    [self appendTextView:self.permissionLogView string:string];
 }
 
 - (void)setUpdateLog:(NSString *)string {
@@ -1936,6 +1998,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self addTab:@"Devices" view:[self devicesTabView]];
     [self addTab:@"Updates" view:[self updatesTabView]];
     [self addTab:@"Helpers" view:[self helpersTabView]];
+    [self addTab:@"Permissions" view:[self permissionsTabView]];
     [self addTab:@"Themes" view:[self themesTabView]];
     [self addTab:@"Wi-Fi" view:[self wifiTabView]];
 
@@ -2138,6 +2201,47 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16]
+    ]];
+    return view;
+}
+
+- (NSView *)permissionsTabView {
+    NSView *view = [[NSView alloc] init];
+
+    NSTextField *intro = [self label:@"Approve only what you want MacSide to use. macOS requires you to click Allow; apps cannot grant permissions to themselves." size:13 bold:NO];
+    NSMutableArray<NSButton *> *buttons = [NSMutableArray array];
+    [buttons addObject:[self button:@"Request all permissions" action:@selector(requestAllPermissions)]];
+    [buttons addObject:[self button:@"Screen Recording" action:@selector(requestScreenRecordingPermission)]];
+    [buttons addObject:[self button:@"Accessibility" action:@selector(requestAccessibilityPermission)]];
+    [buttons addObject:[self button:@"Automation" action:@selector(requestAutomationPermission)]];
+    [buttons addObject:[self button:@"Bluetooth" action:@selector(requestBluetoothPermission)]];
+    [buttons addObject:[self button:@"Location Services" action:@selector(openLocationSettings)]];
+    [buttons addObject:[self button:@"Open Privacy & Security" action:@selector(openPrivacySettings)]];
+
+    NSStackView *permissionButtons = [NSStackView stackViewWithViews:buttons];
+    permissionButtons.translatesAutoresizingMaskIntoConstraints = NO;
+    permissionButtons.orientation = NSUserInterfaceLayoutOrientationVertical;
+    permissionButtons.alignment = NSLayoutAttributeLeading;
+    permissionButtons.spacing = 8;
+
+    NSTextField *logLabel = [self label:@"Permission output" size:12 bold:YES];
+    self.permissionLogView = [self textView:@"Choose one permission at a time, or request all. Approve macOS prompts.\n" editable:NO];
+    self.permissionLogView.editable = NO;
+    NSScrollView *logScroll = [self scrollForTextView:self.permissionLogView];
+    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
+
+    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, permissionButtons, logLabel, logScroll]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 12;
+    [view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
+        [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
+        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
+        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16],
+        [permissionButtons.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor]
     ]];
     return view;
 }
