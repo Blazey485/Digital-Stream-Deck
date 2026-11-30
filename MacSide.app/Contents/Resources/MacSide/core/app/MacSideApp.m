@@ -2175,6 +2175,24 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSApplication *app = [NSApplication sharedApplication];
+
+        // Spotlight can ask for another `open -n` while MacSide is already a
+        // menu bar agent. Do not create a second status item; just activate the
+        // existing instance and leave this short-lived duplicate.
+        NSString *bundleIdentifier = [[NSBundle mainBundle] bundleIdentifier] ?: @"local.macside.app";
+        NSRunningApplication *current = [NSRunningApplication currentApplication];
+        NSArray<NSRunningApplication *> *running = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleIdentifier];
+        for (NSRunningApplication *other in running) {
+            if (other.processIdentifier == current.processIdentifier || other.isTerminated) {
+                continue;
+            }
+            if (![other.bundleIdentifier isEqualToString:bundleIdentifier]) {
+                continue;
+            }
+            [other activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+            return 0;
+        }
+
         MacSideAppDelegate *delegate = [[MacSideAppDelegate alloc] init];
         app.delegate = delegate;
         // A menu bar agent: no Dock tile and no window until it is opened.
