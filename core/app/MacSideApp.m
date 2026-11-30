@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
+#import <unistd.h>
 #import <QuartzCore/QuartzCore.h>
 
 // Native MacSide control panel. The Python server and all project files live
@@ -588,6 +589,28 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)quitApp {
+    [NSApp terminate:nil];
+}
+
+- (void)quitAndReopen {
+    NSString *appPath = [[NSBundle mainBundle] bundlePath];
+    pid_t pid = getpid();
+    NSString *quoted = [@"'" stringByAppendingString:[appPath stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
+    quoted = [quoted stringByAppendingString:@"'"];
+    NSString *script = [NSString stringWithFormat:
+        @"while kill -0 %d 2>/dev/null; do /bin/sleep 0.1; done; "
+        @"/bin/sleep 0.2; /usr/bin/open %@ >/dev/null 2>&1",
+        (int)pid, quoted];
+    NSTask *relaunch = [[NSTask alloc] init];
+    relaunch.launchPath = @"/bin/zsh";
+    relaunch.arguments = @[@"-c", script];
+    relaunch.environment = [[NSProcessInfo processInfo] environment];
+    @try {
+        [relaunch launch];
+    } @catch (NSException *exception) {
+        [self showAlert:@"Could not reopen" message:[exception reason] ?: @"Relaunch failed."];
+        return;
+    }
     [NSApp terminate:nil];
 }
 
@@ -2080,8 +2103,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self addTab:@"Themes" view:[self themesTabView]];
     [self addTab:@"Wi-Fi" view:[self wifiTabView]];
 
+    NSButton *reopen = [self button:@"Quit & reopen" action:@selector(quitAndReopen)];
     [content addSubview:top];
     [content addSubview:self.tabs];
+    [content addSubview:reopen];
     [NSLayoutConstraint activateConstraints:@[
         [top.topAnchor constraintEqualToAnchor:content.topAnchor constant:16],
         [top.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
@@ -2089,7 +2114,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self.tabs.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:14],
         [self.tabs.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
         [self.tabs.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-20],
-        [self.tabs.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-20]
+        [self.tabs.bottomAnchor constraintEqualToAnchor:reopen.topAnchor constant:-12],
+        [reopen.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
+        [reopen.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-14]
     ]];
 
     self.autoUpdateButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"] ? NSControlStateValueOn : NSControlStateValueOff;
