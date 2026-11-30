@@ -404,13 +404,9 @@ ACTIONS = {
         "label": "Lock Mac",
         "group": "System",
         "icon": "\U0001f512",
-        "cmd": [
-            "/usr/bin/osascript",
-            "-e",
-            'tell application "System Events" to keystroke "q" using {control down, command down}',
-        ],
+        "cmd": ["/bin/zsh", "{app}/scripts/lock.sh"],
         "timeout": 10,
-        "done": "Locked the Mac (if Accessibility permission is granted).",
+        "done": "Sent the lock command; approve Accessibility if macOS asks.",
     },
     "wake": {
         "label": "Wake Mac",

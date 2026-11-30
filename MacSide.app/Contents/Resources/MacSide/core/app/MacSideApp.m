@@ -312,6 +312,21 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     editItem.submenu = editMenu;
     [mainMenu addItem:editItem];
 
+    NSMenuItem *permissionsItem = [[NSMenuItem alloc] initWithTitle:@"Permissions" action:nil keyEquivalent:@""];
+    NSMenu *permissionsMenu = [[NSMenu alloc] initWithTitle:@"Permissions"];
+    NSMenuItem *requestPermissions = [[NSMenuItem alloc] initWithTitle:@"Request all permissions"
+                                                                action:@selector(requestAllPermissions)
+                                                         keyEquivalent:@""];
+    requestPermissions.target = self;
+    [permissionsMenu addItem:requestPermissions];
+    NSMenuItem *openPrivacy = [[NSMenuItem alloc] initWithTitle:@"Open Privacy & Security settings"
+                                                         action:@selector(openPrivacySettings)
+                                                  keyEquivalent:@""];
+    openPrivacy.target = self;
+    [permissionsMenu addItem:openPrivacy];
+    permissionsItem.submenu = permissionsMenu;
+    [mainMenu addItem:permissionsItem];
+
     NSMenuItem *windowItem = [[NSMenuItem alloc] initWithTitle:@"Window" action:nil keyEquivalent:@""];
     NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
     [windowMenu addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
@@ -321,6 +336,39 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     [NSApp setMainMenu:mainMenu];
     [NSApp setWindowsMenu:windowMenu];
+}
+
+- (void)requestAllPermissions {
+    NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/request-permissions.sh"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:script]) {
+        [self showAlert:@"Permissions" message:@"The permission helper is missing from the app bundle."];
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    [self setUpdateLog:@"Requesting macOS permissions. Approve any system prompts; macOS will not ask again after you choose Don’t Allow.\n"];
+    [self runCommandAsync:@"/bin/zsh" arguments:@[script] completion:^(NSString *output, NSInteger status) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        [strongSelf appendUpdateLog:[NSString stringWithFormat:@"%@\n", output ?: @""]];
+        [strongSelf appendUpdateLog:[NSString stringWithFormat:@"Permission check finished (%ld).\n", (long)status]];
+    }];
+}
+
+- (void)openPrivacySettings {
+    NSArray<NSString *> *urls = @[
+        @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+        @"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        @"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+    ];
+    for (NSString *value in urls) {
+        NSURL *url = [NSURL URLWithString:value];
+        if (url && [[NSWorkspace sharedWorkspace] openURL:url]) {
+            return;
+        }
+    }
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security"]];
 }
 
 - (void)applyAppIcon {
