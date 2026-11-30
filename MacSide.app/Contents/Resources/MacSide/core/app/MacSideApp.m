@@ -170,11 +170,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextField *currentSSIDLabel;
 @property (nonatomic, strong) NSTextField *popoverSSIDLabel;
 @property (nonatomic, strong) NSPopUpButton *safeNetworksPopup;
+@property (nonatomic, strong) NSButton *markCurrentNetworkSafeButton;
 @property (nonatomic, strong) NSPopUpButton *popoverSafeNetworksPopup;
 @property (nonatomic, strong) NSButton *forgetSafeNetworkButton;
 @property (nonatomic, strong) NSButton *popoverForgetSafeNetworkButton;
 @property (nonatomic, strong) NSButton *autoStartSafeWiFiButton;
 @property (nonatomic, strong) NSTextField *safeWiFiStatus;
+@property (nonatomic, strong) NSTextField *locationDisclaimerLabel;
 @property (nonatomic, strong) NSTextField *popoverSafeWiFiStatus;
 @property (nonatomic, strong) NSStackView *popoverWiFiBox;
 @property (nonatomic, copy) NSString *currentSSID;
@@ -463,7 +465,51 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)openLocationSettings {
+    // Trigger the system prompt so macOS registers MacSide in the Location
+    // Services list (it only appears there after an app requests access).
+    [self requestLocationPermission];
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"]];
+}
+
+// Ask macOS for Location access. Without this call the app never appears in
+// System Settings -> Privacy & Security -> Location Services, because macOS only
+// lists apps that have actually requested authorization.
+- (void)requestLocationPermission {
+    static BOOL loaded = NO;
+    if (!loaded) {
+        dlopen("/System/Library/Frameworks/CoreLocation.framework/CoreLocation", RTLD_LAZY);
+        loaded = YES;
+    }
+    Class managerClass = NSClassFromString(@"CLLocationManager");
+    if (!managerClass) {
+        return;
+    }
+    if (!self.locationManager) {
+        self.locationManager = [[managerClass alloc] init];
+    }
+    id manager = self.locationManager;
+    // requestWhenInUseAuthorization is the instance method that triggers the
+    // system prompt and registers the app in the Location Services list.
+    SEL selector = NSSelectorFromString(@"requestWhenInUseAuthorization");
+    if ([manager respondsToSelector:selector]) {
+        [manager performSelector:selector];
+    } else {
+        SEL always = NSSelectorFromString(@"requestAlwaysAuthorization");
+        if ([manager respondsToSelector:always]) {
+            [manager performSelector:always];
+        }
+    }
+    // Re-check shortly in case the user grants it from the prompt.
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        [strongSelf refreshSafeNetworkUI];
+        [strongSelf refreshWiFiState];
+    });
 }
 
 - (void)beginPermissionFlowForKind:(NSString *)kind {
@@ -1367,6 +1413,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [[self safeNetworks] containsObject:self.currentSSID];
     self.forgetSafeNetworkButton.enabled = canForget;
     self.popoverForgetSafeNetworkButton.enabled = canForget;
+
+    // Marking a network safe requires reading the current SSID, which needs
+    // Location Services. Disable the button (and explain why) until granted.
+    BOOL locationGranted = [self realLocationAuthorized];
+    if (self.markCurrentNetworkSafeButton) {
+        self.markCurrentNetworkSafeButton.enabled = locationGranted;
+    }
+    if (self.locationDisclaimerLabel) {
+        self.locationDisclaimerLabel.hidden = locationGranted;
+    }
 
     NSString *summary = [self safeWiFiSummary];
     if (self.wifiLastError.length) {
@@ -4127,6 +4183,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self.safeNetworksPopup.widthAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
 
     NSButton *mark = [self button:@"Mark current network safe" action:@selector(markCurrentNetworkSafe)];
+    self.markCurrentNetworkSafeButton = mark;
     self.forgetSafeNetworkButton = [self button:@"Forget selected network" action:@selector(removeSelectedSafeNetwork:)];
     NSButton *refresh = [self button:@"Refresh Wi-Fi" action:@selector(refreshWiFiState)];
     NSButton *grantLocation = [self button:@"Grant Location Services" action:@selector(openLocationSettings)];
@@ -4139,12 +4196,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.autoStartSafeWiFiButton = [self button:@"Auto-start the server on safe Wi-Fi" action:@selector(toggleAutoStartSafeWiFi:)];
     self.autoStartSafeWiFiButton.buttonType = NSButtonTypeSwitch;
     self.safeWiFiStatus = [self label:@"" size:12 bold:NO];
+    self.locationDisclaimerLabel = [self label:@"Grant Location Services to MacSide before marking a network safe. Open Privacy & Security -> Location Services and enable MacSide, then click Refresh Wi-Fi." size:11 bold:NO];
+    self.locationDisclaimerLabel.textColor = [NSColor systemOrangeColor];
     NSTextField *note = [self label:@"If you press Stop, the server stays stopped until you leave and rejoin that network." size:11 bold:NO];
     note.textColor = [NSColor secondaryLabelColor];
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[
         intro, self.currentSSIDLabel, self.safeNetworksPopup, buttons,
-        self.autoStartSafeWiFiButton, self.safeWiFiStatus, note
+        self.autoStartSafeWiFiButton, self.locationDisclaimerLabel, self.safeWiFiStatus, note
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
