@@ -127,10 +127,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
 
-@property (nonatomic, strong) NSTextView *brewCommandsView;
-@property (nonatomic, strong) NSTextView *brewLogView;
-@property (nonatomic, strong) NSTextField *helperStatusLabel;
 @property (nonatomic, strong) NSTextView *guideTextView;
+@property (nonatomic, strong) NSView *guideView;
+@property (nonatomic, strong) NSTabViewItem *guideReturnTabItem;
 
 @property (nonatomic, strong) NSStackView *topBar;
 @property (nonatomic, strong) NSArray<NSButton *> *macThemeButtons;
@@ -253,7 +252,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self refreshPermissionCheckmarks];
     [self startPermissionStatusPolling];
     [self checkAutomationPermissionOnce];
-    [self checkHelpers];
     [self applyMacTheme];
     [self refreshConnectionInfo];
     [self reloadDevices];
@@ -1786,46 +1784,42 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return [NSString stringWithFormat:@"export PATH=/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin;"];
 }
 
-- (void)checkHelpers {
-    NSString *brewfile = [[self runtimePath] stringByAppendingPathComponent:@"Brewfile"];
-    NSString *command = [NSString stringWithFormat:
-        @"%@ if ! command -v brew >/dev/null 2>&1; then "
-        @"echo 'Homebrew is not installed.'; "
-        @"exit 1; fi; brew bundle check --file %@ 2>&1",
-        [self helperCommandPrefix], [self shellQuote:brewfile]];
-    [self setHelperStatus:@"Checking…"];
-    [self setBrewLog:@"Checking optional helpers...\n"];
-    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
-               completion:^(NSString *output, NSInteger status) {
-                   BOOL ready = status == 0;
-                   [self setHelperStatus:ready ? @"Already downloaded ✅" : @"Checking (missing helpers) ❌"];
-                   NSString *head = ready ? @"Already downloaded.\n\n" : @"Some optional helpers are missing.\n\n";
-                   NSString *text = [self trim:output];
-                   [self setBrewLog:[head stringByAppendingString:text.length ? [text stringByAppendingString:@"\n"] : @""]];
-               }];
-}
-
-- (void)installHelpers {
+// The Helpers tab only exposes two actions: install and uninstall addons.
+- (void)installAddons {
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/install-helpers.sh"];
     NSString *command = [NSString stringWithFormat:@"%@ /bin/zsh %@ 2>&1",
         [self helperCommandPrefix], [self shellQuote:script]];
-    [self setHelperStatus:@"Installing…"];
-    [self setBrewLog:@"Installing optional helpers from Brewfile...\n"];
     [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
                completion:^(NSString *output, NSInteger status) {
-                   [self setHelperStatus:status == 0 ? @"Already downloaded ✅" : @"Checking (missing helpers) ❌"];
-                   NSString *head = status == 0 ? @"Helper install finished.\n\n" : @"Helper install reported a problem.\n\n";
-                   NSString *text = [self trim:output];
-                   [self setBrewLog:[head stringByAppendingString:text.length ? [text stringByAppendingString:@"\n"] : @""]];
-               }];
+                    NSString *text = [self trim:output];
+                    NSString *message = text.length > 400 ? [[text substringToIndex:400] stringByAppendingString:@"…"] : text;
+                    [self showAlert:status == 0 ? @"Addons installed" : @"Addon install failed"
+                            message:message.length ? message : (status == 0
+                                ? @"The optional addons are ready."
+                                : @"Homebrew or the bundled Brewfile could not be used.")];
+                }];
 }
 
-- (void)copyBrewCommand {
-    NSString *command = @"brew install blueutil switchaudio-osx qrencode";
-    NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-    [pasteboard clearContents];
-    [pasteboard setString:command forType:NSPasteboardTypeString];
+- (void)uninstallAddons {
+    NSString *command = [NSString stringWithFormat:
+        @"%@ if ! command -v brew >/dev/null 2>&1; then "
+        @"echo 'Homebrew is not installed.'; exit 1; fi; "
+        @"for pkg in blueutil switchaudio-osx qrencode; do "
+        @"if brew list --formula \"$pkg\" >/dev/null 2>&1; then "
+        @"brew uninstall --ignore-dependencies \"$pkg\" || exit 1; "
+        @"fi; done; echo 'MacSide addons uninstalled.'",
+        [self helperCommandPrefix]];
+    [self runCommandAsync:@"/bin/zsh" arguments:@[@"-c", command]
+               completion:^(NSString *output, NSInteger status) {
+                    NSString *text = [self trim:output];
+                    NSString *message = text.length > 400 ? [[text substringToIndex:400] stringByAppendingString:@"…"] : text;
+                    [self showAlert:status == 0 ? @"Addons uninstalled" : @"Addon uninstall failed"
+                            message:message.length ? message : (status == 0
+                                ? @"The optional addons were removed."
+                                : @"Homebrew could not remove the addons.")];
+                }];
 }
+
 
 #pragma mark - UI helpers
 
@@ -1988,14 +1982,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self appendTextView:self.updateLogView string:string];
 }
 
-- (void)setHelperStatus:(NSString *)string {
-    self.helperStatusLabel.stringValue = string ?: @"";
-}
-
-- (void)setBrewLog:(NSString *)string {
-    [self setTextView:self.brewLogView string:string];
-}
-
 - (void)updateServerStatus:(NSString *)string {
     self.serverStatus.stringValue = string;
     self.headerStatus.stringValue = string;
@@ -2061,8 +2047,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
           @"b": @"The master token is hidden by default. Use Reveal to see it or Copy token to copy it. Change QR & master token generates a new token and QR code, restarts a running server, and requires every phone to scan the new QR code. Keep the token private."},
         @{@"h": @"4. Permissions",
           @"b": @"Use the Permissions tab to grant Screen Recording, Accessibility, Automation, Bluetooth, and Location one at a time. macOS prompts can appear behind the control center window — if you do not see a prompt, move the window aside and look behind it. Live checkmarks show what is granted."},
-        @{@"h": @"5. Optional helpers",
-          @"b": @"Helpers add Bluetooth switching, audio output switching, and QR in the terminal. In the Helpers tab, Check helpers verifies them and Install helpers installs from the bundled Brewfile. Homebrew is required; Copy brew command gives you the manual command."},
+        @{@"h": @"5. Optional addons",
+          @"b": @"Addons add Bluetooth switching, audio output switching, and QR in the terminal. In the Helpers tab, Install addons installs them from the bundled Brewfile and Uninstall addons removes them. Homebrew is required."},
         @{@"h": @"6. Safe Wi-Fi auto-start",
           @"b": @"In the Wi-Fi tab, mark your trusted networks safe and enable Auto-start on safe Wi-Fi. The server starts when you join a safe network. A manual Stop is respected until the network changes."},
         @{@"h": @"7. Themes and updates",
@@ -2077,15 +2063,34 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return text;
 }
 
-// The guide lives inside the control center; this button just switches to it.
+// The guide is an in-app overlay, not a tab, so it has no tab-bar button.
+// The bottom Guide button toggles it and returns to the previous tab.
 - (void)showGuideTab {
     [self openControlCenter];
-    for (NSTabViewItem *item in self.tabs.tabViewItems) {
-        if ([item.identifier isEqualToString:@"Guide"]) {
-            [self.tabs selectTabViewItem:item];
-            return;
-        }
+    if (!self.guideView) {
+        self.guideView = [self guideTabView];
+        self.guideView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [self.tabs addSubview:self.guideView];
+        self.guideView.hidden = YES;
+        NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+        self.guideView.wantsLayer = YES;
+        self.guideView.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
+        [self applyThemeToView:self.guideView palette:palette];
+        [self.guideTextView.textStorage setAttributedString:[self guideAttributedString]];
     }
+    NSRect bounds = self.tabs.bounds;
+    self.guideView.frame = NSMakeRect(10, 33,
+                                      MAX(1.0, NSWidth(bounds) - 20.0),
+                                      MAX(1.0, NSHeight(bounds) - 43.0));
+    if (!self.guideView.hidden) {
+        self.guideView.hidden = YES;
+        if (self.guideReturnTabItem) {
+            [self.tabs selectTabViewItem:self.guideReturnTabItem];
+        }
+        return;
+    }
+    self.guideReturnTabItem = self.tabs.selectedTabViewItem;
+    self.guideView.hidden = NO;
 }
 
 - (void)copyString:(NSString *)value {
@@ -2321,6 +2326,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         root.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
         [self applyThemeToView:root palette:palette];
     }
+    if (self.guideView) {
+        self.guideView.wantsLayer = YES;
+        self.guideView.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
+        [self applyThemeToView:self.guideView palette:palette];
+    }
     // Theme application sets a flat text color; restore the guide's heading styles.
     if (self.guideTextView) {
         [self.guideTextView.textStorage setAttributedString:[self guideAttributedString]];
@@ -2363,41 +2373,45 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSColor *text = [self themeColor:@"text" palette:palette];
     NSColor *muted = [self themeColor:@"muted" palette:palette];
     NSColor *line = [self themeColor:@"line" palette:palette];
-    NSSize size = NSMakeSize(96, 64);
+    NSSize size = NSMakeSize(64, 32);
     NSImage *image = [NSImage imageWithSize:size flipped:YES drawingHandler:^BOOL(NSRect rect) {
-        NSBezierPath *outer = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:8 yRadius:8];
+        NSBezierPath *outer = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:5 yRadius:5];
         [background setFill];
         [outer fill];
 
         [NSGraphicsContext saveGraphicsState];
         [outer addClip];
+        CGFloat header = rect.size.height * 0.28;
         [control setFill];
-        NSRectFill(NSMakeRect(rect.origin.x, rect.origin.y, rect.size.width, 16));
+        NSRectFill(NSMakeRect(rect.origin.x, rect.origin.y, rect.size.width, header));
         [accent setFill];
-        NSRectFill(NSMakeRect(rect.origin.x + 9, rect.origin.y + 6, 20, 4));
+        NSRectFill(NSMakeRect(rect.origin.x + 5, rect.origin.y + 4, 12, 3));
         [surface setFill];
-        NSRectFill(NSMakeRect(rect.origin.x + 9, rect.origin.y + 26, rect.size.width - 18, 12));
+        NSRectFill(NSMakeRect(rect.origin.x + 6, rect.origin.y + header + 4,
+                              rect.size.width - 12, 9));
         [text setFill];
-        NSRectFill(NSMakeRect(rect.origin.x + 13, rect.origin.y + 30, (rect.size.width - 26) * 0.62, 3));
+        NSRectFill(NSMakeRect(rect.origin.x + 9, rect.origin.y + header + 6,
+                              (rect.size.width - 18) * 0.62, 2));
         [muted setFill];
-        NSRectFill(NSMakeRect(rect.origin.x + 13, rect.origin.y + 45, (rect.size.width - 26) * 0.45, 3));
+        NSRectFill(NSMakeRect(rect.origin.x + 9, rect.origin.y + header + 10,
+                              (rect.size.width - 18) * 0.45, 2));
         [NSGraphicsContext restoreGraphicsState];
 
         [line setStroke];
-        outer.lineWidth = 1.5;
+        outer.lineWidth = 1;
         [outer stroke];
 
         if (selected) {
             [accent setStroke];
-            outer.lineWidth = 3;
+            outer.lineWidth = 2;
             [outer stroke];
-            NSRect badge = NSMakeRect(NSMaxX(rect) - 20, NSMinY(rect) + 4, 16, 16);
+            NSRect badge = NSMakeRect(NSMaxX(rect) - 15, NSMinY(rect) + 3, 11, 11);
             [accent setFill];
             [[NSBezierPath bezierPathWithOvalInRect:badge] fill];
             NSBezierPath *check = [NSBezierPath bezierPath];
-            [check moveToPoint:NSMakePoint(NSMinX(badge) + 4, NSMidY(badge))];
-            [check lineToPoint:NSMakePoint(NSMinX(badge) + 7, NSMaxY(badge) - 4)];
-            [check lineToPoint:NSMakePoint(NSMaxX(badge) - 4, NSMinY(badge) + 4)];
+            [check moveToPoint:NSMakePoint(NSMinX(badge) + 3, NSMidY(badge))];
+            [check lineToPoint:NSMakePoint(NSMinX(badge) + 5, NSMaxY(badge) - 3)];
+            [check lineToPoint:NSMakePoint(NSMaxX(badge) - 3, NSMinY(badge) + 3)];
             [background setStroke];
             check.lineWidth = 2;
             check.lineCapStyle = NSLineCapStyleRound;
@@ -2415,7 +2429,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     button.bezelStyle = NSBezelStyleRounded;
     button.target = self;
     button.action = action;
-    button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    button.font = [NSFont systemFontOfSize:10 weight:NSFontWeightMedium];
     button.tag = (NSInteger)[MacSideThemeOrder indexOfObject:name];
     NSString *label = MacSideThemes[name][@"label"] ?: name;
     button.title = label;
@@ -2428,10 +2442,38 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     button.imageScaling = NSImageScaleProportionallyUpOrDown;
     button.bordered = NO;
     button.accessibilityLabel = [NSString stringWithFormat:@"%@ theme", label];
-    // Five cards must fit across a 500 px window without overlapping.
-    [button.widthAnchor constraintGreaterThanOrEqualToConstant:84].active = YES;
+    // Compact cards fit a 3-column grid without scrolling.
+    [button.widthAnchor constraintGreaterThanOrEqualToConstant:72].active = YES;
+    [button.heightAnchor constraintEqualToConstant:48].active = YES;
     [button resetCursorRects];
     return button;
+}
+
+// Six themes fit a 3 x 2 grid; no scrolling is needed in either section.
+- (NSGridView *)themeGridForButtons:(NSArray<NSButton *> *)buttons {
+    NSMutableArray *rows = [NSMutableArray array];
+    NSMutableArray *row = [NSMutableArray array];
+    for (NSButton *button in buttons) {
+        [row addObject:button];
+        if (row.count == 3) {
+            [rows addObject:[row copy]];
+            [row removeAllObjects];
+        }
+    }
+    if (row.count) {
+        while (row.count < 3) {
+            [row addObject:[[NSView alloc] init]];
+        }
+        [rows addObject:[row copy]];
+    }
+
+    NSGridView *grid = [NSGridView gridViewWithViews:rows];
+    grid.translatesAutoresizingMaskIntoConstraints = NO;
+    grid.columnSpacing = 6;
+    grid.rowSpacing = 6;
+    grid.xPlacement = NSGridCellPlacementFill;
+    grid.yPlacement = NSGridCellPlacementFill;
+    return grid;
 }
 
 - (void)chooseMacTheme:(NSButton *)sender {
@@ -2538,7 +2580,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self addTab:@"Permissions" view:[self permissionsTabView]];
     [self addTab:@"Themes" view:[self themesTabView]];
     [self addTab:@"Wi-Fi" view:[self wifiTabView]];
-    [self addTab:@"Guide" view:[self guideTabView]];
 
     NSButton *guide = [self button:@"Guide" action:@selector(showGuideTab)];
     NSButton *reopen = [self button:@"Quit & reopen" action:@selector(quitAndReopen)];
@@ -2733,42 +2774,21 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSView *)helpersTabView {
     NSView *view = [[NSView alloc] init];
 
-    NSTextField *intro = [self label:@"Optional helpers add Bluetooth switching, audio output switching, and QR in the terminal." size:13 bold:NO];
-    self.helperStatusLabel = [self label:@"Checking…" size:13 bold:YES];
-    NSTextField *commandLabel = [self label:@"Install commands" size:12 bold:YES];
-    NSString *brewfile = [[self runtimePath] stringByAppendingPathComponent:@"Brewfile"];
-    NSString *commands = [NSString stringWithFormat:
-        @"brew install blueutil switchaudio-osx qrencode\nbrew bundle --file %@\n\nHomebrew (if needed):\n/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"",
-        brewfile];
-    self.brewCommandsView = [self textView:commands editable:NO];
-    NSScrollView *commandScroll = [self scrollForTextView:self.brewCommandsView];
-    [commandScroll.heightAnchor constraintEqualToConstant:76].active = YES;
-
-    NSButton *check = [self button:@"Check helpers" action:@selector(checkHelpers)];
-    NSButton *install = [self button:@"Install helpers" action:@selector(installHelpers)];
-    NSButton *copy = [self button:@"Copy brew command" action:@selector(copyBrewCommand)];
-    NSStackView *buttons = [NSStackView stackViewWithViews:@[check, install, copy]];
-    buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    buttons.spacing = 8;
-    [self markWrappableRow:buttons];
-
-    NSTextField *logLabel = [self label:@"Helper output" size:12 bold:YES];
-    self.brewLogView = [self textView:@"" editable:NO];
-    NSScrollView *logScroll = [self scrollForTextView:self.brewLogView];
-    [logScroll.heightAnchor constraintEqualToConstant:120].active = YES;
-
-    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, self.helperStatusLabel, commandLabel, commandScroll, buttons, logLabel, logScroll]];
+    NSButton *install = [self button:@"Install addons" action:@selector(installAddons)];
+    NSButton *uninstall = [self button:@"Uninstall addons" action:@selector(uninstallAddons)];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[install, uninstall]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.spacing = 8;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 12;
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:12],
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12]
     ]];
-    return [self scrollableTabView:view];
+    return view;
 }
 
 - (NSView *)permissionsTabView {
@@ -2822,57 +2842,48 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSView *)themesTabView {
     NSView *view = [[NSView alloc] init];
 
-    NSTextField *intro = [self label:@"Pick a preset card for this Mac app and a starting card for phones that have not chosen a color yet." size:13 bold:NO];
+    NSTextField *intro = [self label:@"Pick a theme card for this Mac app and for phones that have not chosen yet." size:12 bold:NO];
 
-    NSTextField *macTitle = [self label:@"Mac window colors" size:14 bold:YES];
-    NSTextField *macNote = [self label:@"The highlighted card is active. Changes this app only; the phone panel is not affected." size:12 bold:NO];
+    NSTextField *macTitle = [self label:@"Mac window colors" size:13 bold:YES];
+    NSTextField *macNote = [self label:@"Highlighted card is active (this app only)." size:11 bold:NO];
     macNote.textColor = [NSColor secondaryLabelColor];
     NSMutableArray *macButtons = [NSMutableArray array];
     for (NSString *name in MacSideThemeOrder) {
         [macButtons addObject:[self themeButtonForTheme:name action:@selector(chooseMacTheme:)]];
     }
     self.macThemeButtons = macButtons;
-    NSStackView *macRow = [NSStackView stackViewWithViews:macButtons];
-    macRow.translatesAutoresizingMaskIntoConstraints = NO;
-    macRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    macRow.distribution = NSStackViewDistributionFillEqually;
-    macRow.spacing = 6;
-    [self markWrappableRow:macRow];
+    NSGridView *macGrid = [self themeGridForButtons:macButtons];
 
-    NSTextField *phoneTitle = [self label:@"Phone color for new phones" size:14 bold:YES];
-    NSTextField *phoneNote = [self label:@"The highlighted card is the color for phones with no saved color. Phones that already picked one keep it." size:12 bold:NO];
+    NSTextField *phoneTitle = [self label:@"Phone color for new phones" size:13 bold:YES];
+    NSTextField *phoneNote = [self label:@"Default for phones with no saved color." size:11 bold:NO];
     phoneNote.textColor = [NSColor secondaryLabelColor];
     NSMutableArray *phoneButtons = [NSMutableArray array];
     for (NSString *name in MacSideThemeOrder) {
         [phoneButtons addObject:[self themeButtonForTheme:name action:@selector(choosePhoneTheme:)]];
     }
     self.phoneThemeButtons = phoneButtons;
-    NSStackView *phoneRow = [NSStackView stackViewWithViews:phoneButtons];
-    phoneRow.translatesAutoresizingMaskIntoConstraints = NO;
-    phoneRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    phoneRow.distribution = NSStackViewDistributionFillEqually;
-    phoneRow.spacing = 6;
-    [self markWrappableRow:phoneRow];
+    NSGridView *phoneGrid = [self themeGridForButtons:phoneButtons];
 
-    self.themeStatus = [self label:@"" size:12 bold:NO];
+    self.themeStatus = [self label:@"" size:11 bold:NO];
     self.themeStatus.textColor = [NSColor secondaryLabelColor];
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[
-        intro, macTitle, macNote, macRow, phoneTitle, phoneNote, phoneRow, self.themeStatus
+        intro, macTitle, macNote, macGrid, phoneTitle, phoneNote, phoneGrid, self.themeStatus
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 10;
+    stack.spacing = 6;
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:12],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
-        [macRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
-        [phoneRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
+        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12],
+        [macGrid.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor],
+        [phoneGrid.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor]
     ]];
-    return [self scrollableTabView:view];
+    return view;
 }
 
 - (NSView *)wifiTabView {
