@@ -70,166 +70,53 @@ internet. macOS only; Windows is unsupported.
 > [!NOTE]
 > **See how to install:** open the [install guide](INSTALL.md) for step-by-step setup.
 
-> [!NOTE]
-> Detailed guides live in [`docs/`](docs/README.md). The sections below are short summaries and keep the original anchors.
+## Guides
 
-## Contents
+| | Guide | What it covers |
+|---|---|---|
+| 📚 | **[Docs index](docs/README.md)** | **All topic guides** in one place. |
+| 🚀 | **[Quick start](docs/quick-start.md)** | **Install**, start the server, and **pair your phone**. |
+| 🎛️ | **[Using the panel](docs/panel.md)** | **Buttons**, groups, and extra pages. |
+| 🧩 | **[Add your own buttons](docs/customization.md)** | **Apps**, custom scripts, and **Run in Terminal**. |
+| 🔐 | **[Security](docs/security.md)** | **Auth**, encryption, and runtime state. |
+| 🌐 | **[HTTP API](docs/http-api.md)** | **Endpoints** and auth rules. |
+| 🛡️ | **[Permissions](docs/permissions.md)** | **macOS permissions** and fixes. |
+| 🔄 | **[Updates and releases](docs/updates-and-releases.md)** | **Releases**, downloads, and updates. |
+| ⌨️ | **[Commands](docs/commands.md)** | **Scripts** and what they do. |
+| 📁 | **[Project files](docs/project-files.md)** | **Repo** and bundle layout. |
 
-- [Documentation index](docs/README.md)
-- [Quick start](#quick-start)
-  - [Requirements](#requirements)
-  - [Download (macOS)](#download-macos)
-  - [Start](#start)
-    - [Mac app control center](#mac-app-control-center)
-    - [Other terminals](#other-terminals)
-  - [Connect phone](#connect-phone)
-    - [Home-screen shortcut](#home-screen-shortcut)
-- [Using the panel](#using-the-panel)
-  - [Built-in actions](#built-in-actions)
-  - [Extra pages](#extra-pages)
-- [Add your own buttons](#add-your-own-buttons)
-  - [Installed apps](#installed-apps)
-  - [Custom scripts](#custom-scripts)
-  - [Run in Terminal](#run-in-terminal)
-  - [Edit `ACTIONS`](#edit-actions)
-- [Security](#security)
-  - [Auth](#auth)
-  - [Runtime state](#runtime-state)
-- [HTTP API](#http-api)
-- [Permissions](#permissions)
-- [Updates and releases](#updates-and-releases)
-- [Commands](#commands)
-- [Project files](#project-files)
-- [Limitations](#limitations)
-- [License](#license)
-
----
-
-## Quick start
-
-Install the app, start the server, and pair your phone. Full steps: [Quick start guide](docs/quick-start.md).
-
-### Requirements
-
-See [Requirements](docs/quick-start.md#requirements).
-
-### Download (macOS)
-
-See [Download (macOS)](docs/quick-start.md#download-macos).
-
-### Start
-
-See [Start](docs/quick-start.md#start).
-
-#### Mac app control center
-
-See [Mac app control center](docs/quick-start.md#mac-app-control-center).
-
-#### Other terminals
-
-See [Other terminals](docs/quick-start.md#other-terminals).
-
-### Connect phone
-
-See [Connect phone](docs/quick-start.md#connect-phone).
-
-#### Home-screen shortcut
-
-See [Home-screen shortcut](docs/quick-start.md#home-screen-shortcut).
-
----
-
-## Using the panel
-
-Which buttons, groups, and extra pages are available: [Panel guide](docs/panel.md).
-
-### Built-in actions
-
-See [Built-in actions](docs/panel.md#built-in-actions).
-
-### Extra pages
-
-See [Extra pages](docs/panel.md#extra-pages).
-
----
-
-## Add your own buttons
-
-Add installed apps, custom scripts, terminal access, or edit `ACTIONS`: [Customization guide](docs/customization.md).
-
-### Installed apps
-
-See [Installed apps](docs/customization.md#installed-apps).
-
-### Custom scripts
-
-See [Custom scripts](docs/customization.md#custom-scripts).
-
-### Run in Terminal
-
-See [Run in Terminal](docs/customization.md#run-in-terminal).
-
-### Edit `ACTIONS`
-
-See [Edit `ACTIONS`](docs/customization.md#edit-actions).
-
----
-
-## Security
-
-Auth, encryption, and runtime state: [Security guide](docs/security.md).
-
-### Auth
-
-See [Auth](docs/security.md#auth).
-
-### Runtime state
-
-See [Runtime state](docs/security.md#runtime-state).
-
----
-
-## HTTP API
-
-Endpoints and auth rules: [HTTP API guide](docs/http-api.md).
-
----
-
-## Permissions
-
-macOS permissions and troubleshooting: [Permissions guide](docs/permissions.md).
-
----
-
-## Updates and releases
-
-Release channels and update behavior: [Updates guide](docs/updates-and-releases.md).
-
----
-
-## Commands
-
-Script commands and what they do: [Commands guide](docs/commands.md).
-
----
-
-## Project files
-
-Where files live in the repo and bundle: [Project files guide](docs/project-files.md).
+<a id="quick-start"></a>
+<a id="requirements"></a>
+<a id="download-macos"></a>
+<a id="start"></a>
+<a id="mac-app-control-center"></a>
+<a id="other-terminals"></a>
+<a id="connect-phone"></a>
+<a id="home-screen-shortcut"></a>
+<a id="using-the-panel"></a>
+<a id="built-in-actions"></a>
+<a id="extra-pages"></a>
+<a id="add-your-own-buttons"></a>
+<a id="installed-apps"></a>
+<a id="custom-scripts"></a>
+<a id="run-in-terminal"></a>
+<a id="edit-actions"></a>
+<a id="security"></a>
+<a id="auth"></a>
+<a id="runtime-state"></a>
+<a id="http-api"></a>
+<a id="permissions"></a>
+<a id="updates-and-releases"></a>
+<a id="commands"></a>
+<a id="project-files"></a>
 
 ## Limitations
 
-macOS only; no Windows; no remote desktop/second-display; no HTTPS; trusted
-LAN; no sandbox; no arbitrary shell/file access through panel; trusted scripts
-run as user; phone needs network; macOS apps/permissions/helpers required;
-Sleep/Restart/Shut down reachability; Wi-Fi drop; user-added commands are trust
-boundary.
-
----
+**macOS only**, trusted LAN, no remote desktop, no HTTPS, no sandbox. See [Security](docs/security.md) for trust boundaries.
 
 ## License
 
-MIT. See [LICENSE](core/LICENSE).
+**MIT**. See [LICENSE](core/LICENSE).
 
 ---
 
