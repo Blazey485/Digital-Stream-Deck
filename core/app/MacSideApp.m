@@ -2785,8 +2785,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [NSLayoutConstraint activateConstraints:@[
         [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
-        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
-        [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-12]
+        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16]
     ]];
     return view;
 }
