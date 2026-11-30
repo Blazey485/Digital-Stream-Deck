@@ -8,6 +8,7 @@
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Full-docs-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
   <a href="INSTALL.md"><img src="https://img.shields.io/badge/Install-guide-0ea5e9?style=for-the-badge&amp;logo=download" alt="Install guide" /></a>
+  <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
 </p>
 
 </div>
@@ -258,7 +259,7 @@ the same tab.
   network changed. Press **Start** again and reload the page.
 - If startup reports an RSA key error, MacSide could not generate its ephemeral
   key and refuses to run rather than fall back to cleartext.
-- If you need the full explanations, go back to [README.md](README.md).
+- If you need the full explanations, go back to [README.md](README.md) or the [docs index](docs/README.md).
 
 ---
 

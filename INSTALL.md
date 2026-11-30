@@ -8,6 +8,7 @@
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Full-guide-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
   <a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge&amp;logo=rocket" alt="TLDR" /></a>
+  <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
 </p>
 
 </div>
@@ -166,7 +167,7 @@ Those need a MacSide restart. See [README.md](README.md#run-in-terminal).
 
 ## More help
 
-Open the **Help** button in the phone panel, or read [README.md](README.md) and [TLDR.md](TLDR.md). To show only pinned buttons and Mac status, use **Settings → Customize view → Only pinned + status** on the phone.
+Open the **Help** button in the phone panel, or read [README.md](README.md), [TLDR.md](TLDR.md), and the [docs index](docs/README.md). To show only pinned buttons and Mac status, use **Settings → Customize view → Only pinned + status** on the phone.
 
 ---
 

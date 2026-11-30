@@ -14,15 +14,15 @@
 		</data>
 		<key>Resources/MacSide/INSTALL.md</key>
 		<data>
-		qAuFDG88qYQS4H3RSqVsRhJGVls=
+		7/krxB/bqzfIwofmWyjmS7Tlw/Y=
 		</data>
 		<key>Resources/MacSide/README.md</key>
 		<data>
-		qbCbWL7SoNoNAbgMeDJaT7yILns=
+		//lYnotLBsWuYZz1F5Eyg4vyBmY=
 		</data>
 		<key>Resources/MacSide/TLDR.md</key>
 		<data>
-		78Ppkw0r27vAtEcfN5KXJsiQ51Y=
+		5raouut4LjqSrAEqfu4qBYdq81Y=
 		</data>
 		<key>Resources/MacSide/core/LICENSE</key>
 		<data>
@@ -64,6 +64,46 @@
 		<data>
 		svG/pS4eJUNQLmFp4NEhDq/e4D0=
 		</data>
+		<key>Resources/MacSide/docs/README.md</key>
+		<data>
+		N7s1iHdyBOtVqmseWz2et8L0zig=
+		</data>
+		<key>Resources/MacSide/docs/commands.md</key>
+		<data>
+		JckXC5M4OQMnAm2xNUF1NCHdhh0=
+		</data>
+		<key>Resources/MacSide/docs/customization.md</key>
+		<data>
+		a7Dc6mmKz9Gf0F5urgvLbHad/bg=
+		</data>
+		<key>Resources/MacSide/docs/http-api.md</key>
+		<data>
+		ajq2xHi4U95trJxZA7zvR7Zdw5E=
+		</data>
+		<key>Resources/MacSide/docs/panel.md</key>
+		<data>
+		+1BfDUqTIv0bQ8rb/wrLoxbIUDk=
+		</data>
+		<key>Resources/MacSide/docs/permissions.md</key>
+		<data>
+		/xjcgi09nFWdgluYEJ22fBkoo2E=
+		</data>
+		<key>Resources/MacSide/docs/project-files.md</key>
+		<data>
+		Fk8sK9kHfvfTqA9HjR1NARFRhcY=
+		</data>
+		<key>Resources/MacSide/docs/quick-start.md</key>
+		<data>
+		S4UV2vZm2tqLMULLUUsM5wliQg0=
+		</data>
+		<key>Resources/MacSide/docs/security.md</key>
+		<data>
+		C9mHAsWkx97n0ioNYcelP8PxkSo=
+		</data>
+		<key>Resources/MacSide/docs/updates-and-releases.md</key>
+		<data>
+		tHvnCNA5b+2MbDhZ+hBDIq/4cuo=
+		</data>
 		<key>Resources/MacSide/install-helpers.command</key>
 		<data>
 		VMEhbdnK4OGon5aa4P8NKZJaqSc=
@@ -78,7 +118,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/app-update.sh</key>
 		<data>
-		ItqGrF2CllVuaSYwigDHTbic7SA=
+		tRPBBurT51rB+SoFudWs6Q6IjLo=
 		</data>
 		<key>Resources/MacSide/scripts/audio-output.sh</key>
 		<data>
@@ -86,7 +126,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/build-app.sh</key>
 		<data>
-		A+lgDUr8dPkzo/dYhl9sjBwS3iw=
+		AvsAnosAyBVtusgwVyEiNROFmbQ=
 		</data>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
 		<data>
@@ -130,7 +170,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/make-release.sh</key>
 		<data>
-		2/cSIOWkrXGSo5MVGEuIizdi82o=
+		L4kHgpgn7Qs+3Lox8zZvYJB695E=
 		</data>
 		<key>Resources/MacSide/scripts/media-control.sh</key>
 		<data>
@@ -186,7 +226,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/update.sh</key>
 		<data>
-		BurFPAWPdapEf4+vXNYE5KIoPVI=
+		/953y8zhhCEuVEmlbFep5XEUzTQ=
 		</data>
 		<key>Resources/MacSide/scripts/verify-release.sh</key>
 		<data>
@@ -229,21 +269,21 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			SKsf+ZW+7jtwnTKQWCQ+bDdiZjDT4hx53BOXj8cC5y0=
+			5CaWrQqt2ZMMpzckbvL9hp6BtXd5ioNmV1eu+ktzQFc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/README.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			afbpWhlVf6e+cZLeP3kyPUmzD489hqAaUF5FZA1f/4M=
+			dNJQB7h5ZH5zRAuX4CLdUIyhtRhgO1MwEwMK4mYZcfE=
 			</data>
 		</dict>
 		<key>Resources/MacSide/TLDR.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			tIth9+5z04X0SwcYTuJqOnrwVV3v5AzVVwJntyi4+zU=
+			GZiPFDoI/pltJDbYgH0+1SGZ9dW7UJXGxUoKH3j8aDc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/LICENSE</key>
@@ -316,6 +356,76 @@
 			jv3TVrhriUhlQjj8rvTMNNOwx8lwNyC6LPDTPhz/l08=
 			</data>
 		</dict>
+		<key>Resources/MacSide/docs/README.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			Buc+VL3dJNbBWa+8hVt+sGoofS1TTbk6rV4xOuLwXng=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/commands.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			GIxYiNKfFKrRSXsEj4kj//VfhM0xPLLcKU7M5nhhn2M=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/customization.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			f2ARPhGmnp6Yu/+L/2GP2q1tbslsV8skSEl6VExCDYg=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/http-api.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			W+d0TxyijqXBD0iknY1LyO6VZec3l1fh1ZUMxs8qf9o=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/panel.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			Hl1jDNiSiwQ4jGoIqeBt049e8YgRuCWGLKBXn54z98E=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/permissions.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			Pip8SjtS1Ba1oURHNxUSHUB+L5PLDCZJAaJpjERBo/I=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/project-files.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			2UdKbONtcfdaGuH27jJUfSbPLO5NukJ2SzxQv4V4fuM=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/quick-start.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			nrR6cUUcK34YfDe6wvYMpgLd+ne8nT4ssCNo0L/1Zmw=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/security.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			ql2sag1z9sPBeqwZPaqNZb5s7Ix2eBi27eQoLaGwssk=
+			</data>
+		</dict>
+		<key>Resources/MacSide/docs/updates-and-releases.md</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			rAq0tLv+mz6esb6106bCFChYpM5vIbNwMc23gbiJE7E=
+			</data>
+		</dict>
 		<key>Resources/MacSide/install-helpers.command</key>
 		<dict>
 			<key>hash2</key>
@@ -341,7 +451,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			nr5TQHZtnKyhsK6D3/ACBr9JAGqtpz7qrT5mWJqmA+o=
+			tjqHv3cJrmEPwKCjz1/FHWGzGNXjhLX1IQz3VjwaP6s=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/audio-output.sh</key>
@@ -355,7 +465,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			k8a4SMlp37DGFRhBf2+dq5kvbSslOb0Hagu/Bd4VvZA=
+			HRds4ufAn84LB+C8lBStZ3zPiU/45wDxYwL9jPjqTQ8=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
@@ -432,7 +542,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			mIukkxPcoOFkDDE3blBHBhuqB1RceLLrf3qc+Kj8LME=
+			sRvp6DYDlr4Nhy8cySq1obCNt3YuXoaUuA9zMk/9Aps=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/media-control.sh</key>
@@ -530,7 +640,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			EXbOGfdV3YJTnSy6HDnjijTOn9kCMdoKIg+kM6lvdzU=
+			mpBK4oRjUXqVo902K8xxeJiLscdQPSZF4BhP25mCHZw=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/verify-release.sh</key>

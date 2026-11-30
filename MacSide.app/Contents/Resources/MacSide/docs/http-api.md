@@ -1,0 +1,56 @@
+# HTTP API
+
+[← README](../README.md) · [All docs](README.md)
+
+Unauthenticated: `GET /`, `/index.html`, `/panel.html`, `/panel.css`,
+`/panel.js`, `/logo.png`, `/Logo.png`, `/manifest.webmanifest`, `/sw.js`,
+`/favicon.ico`, `/health`, `/crypto`, `/pair/status`, `POST /pair/request`.
+Others auth; **admin** master. Phone requests use
+RSA-OAEP-SHA256 encrypted auth (`X-MacSide-Auth`, plus `X-MacSide-Enc` on
+encrypted secrets); plain Bearer from a CLI needs `X-MacSide-CLI: 1` or loopback.
+`POST` JSON object; chunked 411; Content-Length ≤128 KB (≤2 MB for
+`/backup/restore`); malformed 400; oversized 413; `OPTIONS` 405. Handled action
+results HTTP200 with `ok`. Panel assets are fixed files only; no arbitrary file
+server.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/status` | online, volume, muted, battery, charging |
+| `GET` | `/now-playing` | Spotify/Music state, title, artist, album, position, duration |
+| `GET` | `/audio-outputs` | current output + exact output names |
+| `GET` | `/system-info` | CPU cores/load, memory, disk, uptime, IP, volume, mute, battery |
+| `GET` | `/clipboard` | saved phone clips (newest first) |
+| `POST` | `/clipboard` | `{text}` save clip, max 10 × 2000 chars |
+| `POST` | `/clipboard/delete` | `{id}` remove one clip |
+| `POST` | `/clipboard/clear` | **admin** clear all clips |
+| `GET` | `/backup` | current backup, timestamp, and older snapshots |
+| `POST` | `/backup/restore` | **admin** restore `{source:"auto"\|"history"\|"previous",name?}` or `{backup:{...}}` |
+| `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
+| `POST` | `/action/<name>` | `{text?}`; secret `enc:"rsa-oaep-sha256"`; admin required for `unlock`, `sleep`, `shutdown`, `restart`, `empty_trash`, `screenshot`, `clipboard_get` |
+| `POST` | `/scene/<name>` | run a whitelisted scene with no admin-only steps; stops on first failure |
+| `POST` | `/scene/save` | `{name,label,icon,note,steps}` save/update a phone-made scene |
+| `POST` | `/scene/delete` | `{name}` delete a phone-made scene (built-ins refused) |
+| `GET` | `/activity` | last 100 runs (no typed text) |
+| `POST` | `/activity/clear` | **admin** clear history |
+| `GET` | `/installed-apps` | installed apps |
+| `GET/POST` | `/custom-apps` | list / add verified app |
+| `POST` | `/custom-apps/delete` | remove `custom_*` |
+| `GET/POST` | `/scripts` | list with normal auth; save requires **admin** |
+| `POST` | `/scripts/delete` | **admin** remove script + metadata |
+| `POST` | `/terminal` | `{mode:"blank"\|"saved",name?}` or `{mode:"command",text,enc}`; command mode is **admin** and requires terminal access |
+| `POST` | `/terminal/enable` | **admin** `{enabled:true\|false}` |
+| `POST` | `/terminal/save` | **admin** save last encrypted command as a script |
+| `POST` | `/layout` | `order`, `hidden`, `pinned` |
+| `POST` | `/reset` | **admin** back up, then clear custom content and reset layout |
+| `GET` | `/devices` | **admin** pending+approved |
+| `POST` | `/pair/approve`, `/pair/deny`, `/pair/revoke` | **admin** `{secret}` (+`name?`) |
+| `GET` | `/screenshot/image` | **admin** staged PNG |
+| `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
+
+`/pair/status` unknown/pending/approved; `/pair/request` `{secret,name}`;
+admin endpoints `POST`; running a scene and screenshot copy/save/delete,
+activity clear, and clipboard clear accept `POST` `{}`. `/scene/save` and
+`/scene/delete` need their named JSON fields. Admin-only buttons are refused for
+approved devices, and scenes cannot chain them. For CLI/older integrations,
+plain `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` must include
+`X-MacSide-CLI: 1` or come from loopback; `?t=<token>` setup links are rejected.

@@ -187,7 +187,7 @@ restore_runtime() {
     [ -n "$BACKUP" ] && [ -d "$BACKUP" ] || return 0
     /usr/bin/find "$RUNTIME_DIR" -mindepth 1 -maxdepth 1 ! -name MacSide.app \
         -exec /bin/rm -rf {} + 2>/dev/null || true
-    for name in core scripts; do
+    for name in core scripts docs; do
         if [ -d "$BACKUP/$name" ]; then
             /usr/bin/ditto "$BACKUP/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 || true
         fi
@@ -219,6 +219,8 @@ fi
     || fail_install "Could not install the updated core files."
 /usr/bin/ditto "$SRC/scripts" "$RUNTIME_DIR/scripts" >/dev/null 2>&1 \
     || fail_install "Could not install the updated helper scripts."
+/usr/bin/ditto "$SRC/docs" "$RUNTIME_DIR/docs" >/dev/null 2>&1 \
+    || fail_install "Could not install the updated docs."
 for name in README.md TLDR.md INSTALL.md Brewfile LICENSE install-helpers.command start.command update.command; do
     if [ -e "$SRC/$name" ]; then
         if [ -L "$RUNTIME_DIR/$name" ]; then fail_install "Refusing to write through a symlink."; fi

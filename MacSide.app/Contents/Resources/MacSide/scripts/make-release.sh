@@ -51,9 +51,10 @@ TMP="$(/usr/bin/mktemp -d /tmp/macside-release.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
 STAGE="$TMP/MacSide"
 /bin/mkdir -p "$STAGE/core" "$STAGE/scripts"
+/usr/bin/ditto "$APP_DIR/docs" "$STAGE/docs"
 
-# Runtime stays in one core/ folder. Docs stay at the top level so they are
-# easy to find in the ZIP, just like on GitHub.
+# Runtime stays in one core/ folder. Docs and topic guides stay at the top
+# level so they are easy to find in the ZIP, just like on GitHub.
 for name in server.py panel.html panel.css panel.js Logo.png manifest.webmanifest sw.js LICENSE; do
     /bin/cp "$APP_DIR/core/$name" "$STAGE/core/$name"
 done
