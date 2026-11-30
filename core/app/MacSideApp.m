@@ -113,6 +113,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSStackView *permissionButtons;
 @property (nonatomic, strong) NSArray<NSString *> *permissionFlowSteps;
 @property (nonatomic) NSInteger permissionFlowIndex;
+@property (nonatomic, strong) NSTimer *permissionWaitTimer;
+@property (nonatomic, copy) NSString *permissionWaitKind;
+@property (nonatomic) NSInteger permissionWaitCount;
+@property (nonatomic, strong) NSTimer *permissionStatusTimer;
+@property (nonatomic) NSInteger lastScreenGranted;
+@property (nonatomic) NSInteger lastAccessibilityGranted;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
 
@@ -236,6 +242,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self applyAppIcon];
     [self buildWindow];
     [self buildStatusBar];
+    self.lastScreenGranted = -1;
+    self.lastAccessibilityGranted = -1;
+    [self refreshPermissionCheckmarks];
+    [self startPermissionStatusPolling];
     [self applyMacTheme];
     [self refreshConnectionInfo];
     [self reloadDevices];
@@ -443,6 +453,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self appendPermissionLog:[NSString stringWithFormat:@"Requesting %@...\n", name]];
         [self triggerPermissionForKind:kind];
         [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:[self permissionSettingsURLForKind:kind]]];
+        if ([kind isEqualToString:@"screenRecording"] ||
+            [kind isEqualToString:@"accessibility"] ||
+            [kind isEqualToString:@"automation"]) {
+            [self waitForPermissionKind:kind];
+            return;
+        }
     } else {
         [self appendPermissionLog:[NSString stringWithFormat:@"Skipped %@.\n", name]];
     }
@@ -456,6 +472,75 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                    dispatch_get_main_queue(), ^{
         [weakSelf showNextPermissionPrompt];
     });
+}
+
+- (void)waitForPermissionKind:(NSString *)kind {
+    [self.permissionWaitTimer invalidate];
+    self.permissionWaitKind = kind;
+    self.permissionWaitCount = 0;
+    __weak typeof(self) weakSelf = self;
+    self.permissionWaitTimer = [NSTimer scheduledTimerWithTimeInterval:1.0
+                                                               repeats:YES
+                                                                 block:^(NSTimer *timer) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            [timer invalidate];
+            return;
+        }
+        [strongSelf checkPermissionWait:timer];
+    }];
+}
+
+- (void)checkPermissionWait:(NSTimer *)timer {
+    NSString *kind = self.permissionWaitKind ?: @"";
+    self.permissionWaitCount += 1;
+    if ([self permissionGrantedForKind:kind]) {
+        [timer invalidate];
+        self.permissionWaitTimer = nil;
+        [self appendPermissionLog:[NSString stringWithFormat:@"%@ granted.\n", [self permissionTitleForKind:kind]]];
+        [self refreshPermissionCheckmarks];
+        [self advancePermissionFlow];
+        return;
+    }
+    if (self.permissionWaitCount < 15) {
+        return;
+    }
+
+    [timer invalidate];
+    self.permissionWaitTimer = nil;
+    NSString *name = [self permissionTitleForKind:kind];
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = [NSString stringWithFormat:@"%@ not granted", name];
+    alert.informativeText = [NSString stringWithFormat:
+        @"macOS is still showing %@ as off. Enable it in Privacy & Security, then try again, or skip this permission.", name];
+    [alert addButtonWithTitle:@"Try again"];
+    [alert addButtonWithTitle:@"Skip"];
+    NSModalResponse response = [self runModalAlert:alert];
+    if (response == NSAlertFirstButtonReturn) {
+        [self triggerPermissionForKind:kind];
+        [self waitForPermissionKind:kind];
+    } else {
+        [self appendPermissionLog:[NSString stringWithFormat:@"Skipped %@.\n", name]];
+        [self advancePermissionFlow];
+    }
+}
+
+- (void)startPermissionStatusPolling {
+    [self.permissionStatusTimer invalidate];
+    __weak typeof(self) weakSelf = self;
+    self.permissionStatusTimer = [NSTimer scheduledTimerWithTimeInterval:2.0
+                                                                  repeats:YES
+                                                                    block:^(NSTimer *timer) {
+        (void)timer;
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.window.isVisible) {
+            return;
+        }
+        NSString *selected = strongSelf.tabs.selectedTabViewItem.identifier;
+        if ([selected isKindOfClass:[NSString class]] && [selected isEqualToString:@"Permissions"]) {
+            [strongSelf refreshPermissionCheckmarks];
+        }
+    }];
 }
 
 - (void)triggerPermissionForKind:(NSString *)kind {
@@ -621,6 +706,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // windows and intercept both clicks and hover. Put the control center above
     // them while it is open so every control stays reachable.
     self.window.level = NSStatusWindowLevel + 5;
+    [self refreshPermissionCheckmarks];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self.window makeKeyAndOrderFront:nil];
     [self.window makeKeyWindow];
@@ -1739,9 +1825,19 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (accessibility) {
         accessibility.title = [NSString stringWithFormat:@"%@ %@", @"Accessibility", accessibilityGranted ? @"✅" : @"❌"];
     }
-    [self appendPermissionLog:[NSString stringWithFormat:@"Screen Recording: %@\nAccessibility: %@\n",
-        screenGranted ? @"granted ✅" : @"not granted ❌",
-        accessibilityGranted ? @"granted ✅" : @"not granted ❌"]];
+
+    NSInteger screenState = screenGranted ? 1 : 0;
+    NSInteger accessibilityState = accessibilityGranted ? 1 : 0;
+    BOOL screenChanged = self.lastScreenGranted != screenState;
+    BOOL accessibilityChanged = self.lastAccessibilityGranted != accessibilityState;
+    self.lastScreenGranted = screenState;
+    self.lastAccessibilityGranted = accessibilityState;
+    if (screenChanged || accessibilityChanged) {
+        [self appendPermissionLog:[NSString stringWithFormat:
+            @"Screen Recording: %@\nAccessibility: %@\n",
+            screenGranted ? @"granted ✅" : @"not granted ❌",
+            accessibilityGranted ? @"granted ✅" : @"not granted ❌"]];
+    }
 }
 
 - (void)setUpdateLog:(NSString *)string {

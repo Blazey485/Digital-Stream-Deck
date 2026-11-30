@@ -75,7 +75,11 @@ if command -v /usr/bin/xattr >/dev/null 2>&1; then
     /usr/bin/xattr -cr "$APP" || true
 fi
 if command -v /usr/bin/codesign >/dev/null 2>&1; then
-    /usr/bin/codesign --force --deep --sign - --timestamp=none "$APP"
+    # Use a stable bundle-identifier requirement so macOS TCC grants survive
+    # rebuilds. The default ad-hoc requirement is a cdhash, which changes every
+    # time the app is rebuilt and wipes Accessibility/Screen Recording access.
+    /usr/bin/codesign --force --deep --sign - --timestamp=none \
+        -r '=designated => identifier "local.macside.app"' "$APP"
     /usr/bin/codesign --verify --deep --strict "$APP"
 fi
 LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister

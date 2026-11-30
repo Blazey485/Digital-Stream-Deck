@@ -34,7 +34,7 @@
 		</data>
 		<key>Resources/MacSide/core/app/MacSideApp.m</key>
 		<data>
-		Vt81gHN9xY6tDsQUxCo9QA739a8=
+		HXpR6EylqedA/SJ3ju0zb/X/dzo=
 		</data>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
 		<data>
@@ -86,7 +86,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/build-app.sh</key>
 		<data>
-		tMOXtFej7VxGCRY/1IsXAOSkOhE=
+		v5EEp1ISPnv9FWOOz/BnIMqIgfU=
 		</data>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
 		<data>
@@ -252,7 +252,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			2QT4MS4PaZnwUWdR+VOsW/nJj3w4KFSQi+yVvW0Bt5k=
+			pLpmNhVveLCchxZfCPK09RaGLAQljkg7znm9zB11Ll4=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
@@ -343,7 +343,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			q0s8nnSeKSW77rGWvBExsb07dUBrt7oT07ebX5IWuFE=
+			TJUaymzo3BxJkFE/Gzi9gtC3ELx1kGulMdEaNoqoius=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
