@@ -479,6 +479,17 @@
     opacity: 0.85;
   }
 
+  .subtab-receive {
+    border-color: color-mix(in srgb, var(--accent, var(--line-strong)) 42%, var(--line));
+    color: color-mix(in srgb, var(--accent, var(--muted)) 72%, var(--text));
+  }
+
+  .subtab-receive.active {
+    color: var(--on-accent);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
   .tab {
     flex: none;
     min-height: 42px;
@@ -1594,6 +1605,70 @@
     min-height: 42px;
     padding: 9px 14px;
     font-size: 13px;
+  }
+
+  .receive-card {
+    border-color: color-mix(in srgb, var(--accent, var(--line-strong)) 30%, var(--line));
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent, var(--surface-2)) 8%, var(--surface)),
+        var(--surface)
+      );
+  }
+
+  .receive-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--accent, var(--muted)) 78%, var(--text));
+    margin-bottom: 10px;
+  }
+
+  .receive-body {
+    min-width: 0;
+  }
+
+  .receive-name {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .receive-meta {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .receive-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .receive-actions .btn {
+    margin: 0;
+    min-height: 42px;
+    padding: 9px 14px;
+    font-size: 13px;
+  }
+
+  .receive-download.btn.primary {
+    background: var(--accent, var(--accent-solid));
+    border-color: var(--accent, var(--accent-solid));
+    color: var(--on-accent, #09110d);
+  }
+
+  .receive-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
   }
 
   .page-card,
