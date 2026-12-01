@@ -167,7 +167,8 @@
 		statusBusy: false,
 		busy: false,
 		receiveBusy: false,
-		outputPickerResolve: null
+		outputPickerResolve: null,
+		pendingConnect: false
 	};
 
 	function $(selector) {
@@ -834,6 +835,16 @@
 		setStatusChip(els.chipReach, els.reachText, "Mac --");
 	}
 
+	// Save battery and Mac CPU: do not poll while the phone screen is off
+	// or the tab is backgrounded; resume when it becomes visible again.
+	document.addEventListener("visibilitychange", function () {
+		if (document.visibilityState === "hidden") {
+			stopStatusPolling();
+		} else if (!els.app.hidden && state.token) {
+			startStatusPolling();
+		}
+	});
+
 	var els = {
 		app: $("#app"),
 		lock: $("#lock"),
@@ -1192,6 +1203,7 @@
 	function showLock(message) {
 		stopPairPolling();
 		stopStatusPolling();
+		state.pendingConnect = false;
 		els.app.hidden = true;
 		els.lock.hidden = false;
 		els.lockError.textContent = message || "";
@@ -1215,6 +1227,7 @@
 	function showWaiting(message) {
 		stopPairPolling();
 		stopStatusPolling();
+		state.pendingConnect = false;
 		els.app.hidden = true;
 		els.lock.hidden = false;
 		els.lockError.textContent = message || "";
@@ -1238,9 +1251,11 @@
 				var data = await api("/pair/status");
 				if (data.status === "approved") {
 					stopPairPolling();
+					state.pendingConnect = true;
 					els.lockError.textContent =
-						"Approved. Connecting...";
-					await loadActions();
+						"Approved on the Mac. Tap Connect to finish.";
+					els.requestBtn.disabled = false;
+					els.requestBtn.textContent = "Connect";
 				} else if (data.status === "unknown") {
 					stopPairPolling();
 					forgetToken();
@@ -2039,6 +2054,21 @@
 	}
 
 	async function requestAccess() {
+		if (state.pendingConnect) {
+			state.pendingConnect = false;
+			els.requestBtn.disabled = true;
+			els.lockError.textContent = "Connecting...";
+			try {
+				await loadActions();
+			} catch (err) {
+				state.pendingConnect = true;
+				els.requestBtn.disabled = false;
+				els.requestBtn.textContent = "Connect";
+				els.lockError.textContent =
+					err.message || "Could not connect.";
+			}
+			return;
+		}
 		var name = els.deviceName.value.trim();
 		if (!name) {
 			els.lockError.textContent =
@@ -2057,8 +2087,11 @@
 			});
 			saveToken(secret);
 			if (data.status === "approved") {
-				els.lockError.textContent = "Connecting...";
-				await loadActions();
+				state.pendingConnect = true;
+				els.lockError.textContent =
+					"Approved. Tap Connect to finish.";
+				els.requestBtn.disabled = false;
+				els.requestBtn.textContent = "Connect";
 				return;
 			}
 			showWaiting(
@@ -2537,6 +2570,7 @@
 	}
 
 	async function renderStatsPage() {
+		clear(els.grid);
 		els.grid.appendChild(
 			pageHero(
 				"Usage",
@@ -3937,6 +3971,7 @@
 	}
 
 	async function renderBackupPage() {
+		clear(els.grid);
 		els.grid.appendChild(
 			pageHero(
 				"Safe copy",

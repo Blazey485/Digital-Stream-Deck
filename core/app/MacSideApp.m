@@ -157,6 +157,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextView *logView;
 @property (nonatomic) BOOL logFollowTail;
 @property (nonatomic, strong) NSButton *logFollowButton;
+// Server output can arrive before the window (and its log view) is built on
+// first open; this keeps the missed lines so the log can start out full.
+@property (nonatomic, strong) NSMutableString *serverLogBuffer;
 
 @property (nonatomic, strong) NSTableView *deviceTable;
 @property (nonatomic, strong) NSButton *approveDeviceButton;
@@ -199,6 +202,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) NSTimeInterval cachedBluetoothAt;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
+// Set when an update check finished before the window existed, so the
+// Updates tab can run a display-only check again when it is finally built.
+@property (nonatomic) BOOL updateCheckFinishedWithoutWindow;
+// Version written by a successful in-place update. The running process keeps
+// reporting the Info.plist it was launched with until it restarts.
+@property (nonatomic, copy) NSString *installedVersionOverride;
 @property (nonatomic, strong) NSButton *installAddonsButton;
 @property (nonatomic, strong) NSButton *uninstallAddonsButton;
 
@@ -240,6 +249,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) BOOL hasResponsiveLayoutNarrow;
 @property (nonatomic) BOOL lastResponsiveLayoutNarrow;
 @property (nonatomic, strong) NSStatusItem *statusItem;
+// Last state rendered into the status item icon; identical updates skip the
+// redraw entirely.
+@property (nonatomic) NSInteger badgePendingCount;
+@property (nonatomic) BOOL badgeRunning;
+@property (nonatomic) BOOL badgeStarting;
+@property (nonatomic) BOOL badgeStateKnown;
 @property (nonatomic, strong) NSPopover *popover;
 @property (nonatomic) id globalEventMonitor;
 @property (nonatomic, strong) NSView *popoverRootView;
@@ -358,7 +373,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self buildMenu];
     [self installQuitShortcut];
     [self applyAppIcon];
-    [self buildWindow];
+    // The control center window is heavy (nine tab views, ~90 label/button
+    // constructions plus hundreds of constraints) and is only shown from the
+    // menu bar, so build it on first openControlCenter instead of here.
+    // ensureControlCenterWindow replays the window-bound refreshes below once
+    // it exists.
     [self buildStatusBar];
     self.logFollowTail = YES;
     self.lastPermissionStates = @{};
@@ -367,7 +386,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                                                             name:@"MacSideOpenControlCenter"
                                                           object:nil];
     [self refreshPermissionCheckmarks];
-    [self startPermissionStatusPolling];
+    // The 2 s permission poll only matters while the Permissions tab is on
+    // screen; it starts when that tab is selected instead of for the whole
+    // life of the app (see tabView:didSelectTabViewItem:).
     [self checkAutomationPermissionOnce];
     [self applyMacTheme];
     [self refreshConnectionInfo];
@@ -774,9 +795,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }];
 }
 
-- (BOOL)permissionsTabIsVisible {
+- (BOOL)permissionsTabSelected {
     NSString *identifier = [[self.tabs selectedTabViewItem].identifier description] ?: @"";
-    return self.window.isVisible && [identifier isEqualToString:@"Permissions"];
+    return [identifier isEqualToString:@"Permissions"];
+}
+
+- (BOOL)permissionsTabIsVisible {
+    return self.window.isVisible && [self permissionsTabSelected];
 }
 
 - (void)startPermissionStatusPolling {
@@ -794,6 +819,23 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         }
         [strongSelf refreshPermissionCheckmarksAsync];
     }];
+}
+
+// The poll exists only to keep the Permissions tab live. Stop it for every
+// other tab and while the window is closed so an idle menu bar app does not
+// wake up every 2 s for the rest of its life. The visibility guard inside the
+// timer block stays as the safety net for missed start/stop transitions.
+- (void)stopPermissionStatusPolling {
+    [self.permissionStatusTimer invalidate];
+    self.permissionStatusTimer = nil;
+}
+
+- (void)updatePermissionStatusPollingForTab:(NSString *)identifier {
+    if ([identifier isEqualToString:@"Permissions"]) {
+        [self startPermissionStatusPolling];
+    } else {
+        [self stopPermissionStatusPolling];
+    }
 }
 
 - (void)refreshPermissionCheckmarksAsync {
@@ -1005,6 +1047,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                 NSInteger index = [key integerValue] - 1;
                 if (index >= 0 && index < (NSInteger)self.tabs.tabViewItems.count) {
                     [self.tabs selectTabViewItem:self.tabs.tabViewItems[(NSUInteger)index]];
+                    // Keep the permission poll in step even if a programmatic
+                    // selection does not reach the tab delegate.
+                    [self updatePermissionStatusPollingForTab:
+                        [[self.tabs selectedTabViewItem].identifier description] ?: @""];
                 }
                 return nil;
             }
@@ -1032,28 +1078,40 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (NSImage *)statusItemImage {
-    NSString *resource = [[NSBundle mainBundle] resourcePath] ?: @"";
-    NSArray *candidates = @[
-        [resource stringByAppendingPathComponent:@"MacSide.icns"],
-        [resource stringByAppendingPathComponent:@"MacSide/core/Logo.png"]
-    ];
-    for (NSString *path in candidates) {
-        if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
-            continue;
+    // MacSide.icns is ~1.4 MB, and this used to decode it on every badge
+    // update. Cache the decoded image once. Callers never draw onto the
+    // returned image: statusItemBadgeImageFromImage: composes a separate
+    // image, so the badge cannot accumulate across calls.
+    static NSImage *cachedImage;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSString *resource = [[NSBundle mainBundle] resourcePath] ?: @"";
+        NSArray *candidates = @[
+            [resource stringByAppendingPathComponent:@"MacSide.icns"],
+            [resource stringByAppendingPathComponent:@"MacSide/core/Logo.png"]
+        ];
+        for (NSString *path in candidates) {
+            if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+                continue;
+            }
+            NSImage *image = [[NSImage alloc] initWithContentsOfFile:path];
+            if (image) {
+                // Keep the real MacSide colors. A template image flattens the
+                // whole logo into a white square in the menu bar.
+                image.size = NSMakeSize(20, 20);
+                [image setTemplate:NO];
+                cachedImage = image;
+                break;
+            }
         }
-        NSImage *image = [[NSImage alloc] initWithContentsOfFile:path];
-        if (image) {
-            // Keep the real MacSide colors. A template image flattens the
-            // whole logo into a white square in the menu bar.
-            image.size = NSMakeSize(20, 20);
-            [image setTemplate:NO];
-            return image;
+        if (!cachedImage) {
+            NSImage *fallback = [NSImage imageNamed:NSImageNameApplicationIcon];
+            fallback.size = NSMakeSize(20, 20);
+            [fallback setTemplate:NO];
+            cachedImage = fallback;
         }
-    }
-    NSImage *fallback = [NSImage imageNamed:NSImageNameApplicationIcon];
-    fallback.size = NSMakeSize(20, 20);
-    [fallback setTemplate:NO];
-    return fallback;
+    });
+    return cachedImage;
 }
 
 // A small badge on the menu-bar icon makes running/pending state visible
@@ -1093,9 +1151,20 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (!button) {
         return;
     }
+    NSInteger pending = [self pendingDeviceCount];
+    BOOL running = self.serverTask != nil && !self.serverStarting;
+    // The icon and the hint are fully derived from these three values, so
+    // skip the redraw when nothing changed since the last render.
+    if (self.badgeStateKnown && pending == self.badgePendingCount
+        && running == self.badgeRunning && self.serverStarting == self.badgeStarting) {
+        return;
+    }
+    self.badgeStateKnown = YES;
+    self.badgePendingCount = pending;
+    self.badgeRunning = running;
+    self.badgeStarting = self.serverStarting;
     NSImage *base = [self statusItemImage];
     button.image = [self statusItemBadgeImageFromImage:base];
-    NSInteger pending = [self pendingDeviceCount];
     NSString *hint = self.serverStarting ? @"MacSide — starting"
         : (self.serverTask ? @"MacSide — running" : @"MacSide — stopped");
     if (pending > 0) {
@@ -1169,7 +1238,39 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
 }
 
+// The control center window is built on first open: the nine tab views cost
+// ~90 label/button constructions plus hundreds of constraints, and most
+// sessions only ever show the menu bar popover. The launch-time refreshes
+// wrote into the not-yet-built window (their messages to nil controls were
+// dropped), so replay the window-bound ones here — the first open must show
+// current state instead of construction defaults.
+- (void)ensureControlCenterWindow {
+    if (self.window) {
+        return;
+    }
+    [self buildWindow];
+    [self applyMacTheme];
+    [self refreshConnectionInfo];
+    [self refreshPermissionCheckmarks];
+    [self updateVersionLabel];
+    [self updateButtons];
+    [self reloadDevices];
+    // Server output that arrived before the log view existed belongs in the log.
+    if (self.serverLogBuffer.length) {
+        [self setTextView:self.logView string:self.serverLogBuffer];
+        self.serverLogBuffer = nil;
+    }
+    // An update check that finished with no window could not render its
+    // results; check again (without auto-install) now that the Updates tab
+    // exists.
+    if (self.updateCheckFinishedWithoutWindow) {
+        self.updateCheckFinishedWithoutWindow = NO;
+        [self runUpdateCheckWithAutoInstall:NO];
+    }
+}
+
 - (void)openControlCenter {
+    [self ensureControlCenterWindow];
     [self.popover close];
     // An accessory app's windows do not reliably become key, so the first click
     // gets swallowed just to focus them. While the optional control center is
@@ -1196,6 +1297,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // Back to a menu bar agent once the optional window is gone.
     self.window.level = NSNormalWindowLevel;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    // Nothing is visible to refresh while the window is closed.
+    [self stopPermissionStatusPolling];
 }
 
 - (void)quitAndReopen {
@@ -1479,7 +1582,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSInteger status = [self runCommand:launchPath arguments:arguments environment:environment output:&output];
     if (status != 0) {
         NSString *line = [self lastOutputLine:output];
-        [self appendTextView:self.logView string:[NSString stringWithFormat:
+        [self appendServerLog:[NSString stringWithFormat:
             @"Command failed (%@): %@\n", [launchPath lastPathComponent], line.length ? line : @"unknown error"]];
     }
     return output ?: @"";
@@ -1875,6 +1978,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     BOOL connectionChanged = ![url isEqualToString:self.lastConnectionURL];
     if (connectionChanged) {
         self.lastConnectionURL = url;
+    }
+    // The QR view exists only once the window is built (lazily on first
+    // open), so fill it when it is still empty even if the URL did not change.
+    if (connectionChanged || (self.qrView && !self.qrView.image)) {
         self.qrView.image = [self qrImageForString:url];
     }
     [self updateSetupURLFields];
@@ -1983,7 +2090,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             strongSelf.tokenVisible = NO;
             strongSelf.cryptoInfo = nil;
             [strongSelf refreshConnectionInfo];
-            [strongSelf appendTextView:strongSelf.logView string:@"Master token and QR code changed. Paired phones must scan the new QR code.\n"];
+            [strongSelf appendServerLog:@"Master token and QR code changed. Paired phones must scan the new QR code.\n"];
             [strongSelf announceStatus:@"Master token changed"];
             if (wasRunning) {
                 [strongSelf performSelector:@selector(startServer) withObject:nil afterDelay:1.0];
@@ -2393,7 +2500,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             [taskOutput appendString:text];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf appendTextView:weakSelf.logView string:text];
+            [weakSelf appendServerLog:text];
         });
     };
     [task setTerminationHandler:^(NSTask *finished) {
@@ -2411,7 +2518,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             strongSelf.serverPipe = nil;
             strongSelf.serverTask = nil;
             strongSelf.serverStarting = NO;
-            [strongSelf appendTextView:strongSelf.logView string:@"\nMacSide server stopped.\n"];
+            [strongSelf appendServerLog:@"\nMacSide server stopped.\n"];
             [strongSelf updateButtons];
             [strongSelf refreshConnectionInfo];
 
@@ -2423,7 +2530,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             if (portInUse) {
                 NSString *message = [NSString stringWithFormat:
                     @"Port %@ is already in use. Stop the other server or use a different port.", port];
-                [strongSelf appendTextView:strongSelf.logView string:[@"\n" stringByAppendingString:message]];
+                [strongSelf appendServerLog:[@"\n" stringByAppendingString:message]];
                 [strongSelf updateServerStatus:message];
                 [strongSelf showAlert:@"Port in use" message:message];
             }
@@ -2439,7 +2546,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.serverTask = task;
     self.serverPipe = pipe;
     self.serverStarting = YES;
-    [self appendTextView:self.logView string:@"Starting MacSide server...\n"];
+    [self appendServerLog:@"Starting MacSide server...\n"];
     [self updateServerStatus:@"Waiting for the server to answer /health..."];
     [self updateButtons];
     [self probeServerHealthForTask:task port:port attempt:0];
@@ -3079,7 +3186,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 #pragma mark - Updates and helpers
 
 - (void)updateVersionLabel {
-    NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"?";
+    NSString *version = self.installedVersionOverride
+        ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
+        ?: @"?";
     self.currentVersionLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", version];
 }
 
@@ -3111,6 +3220,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                    __strong typeof(weakSelf) strongSelf = weakSelf;
                    if (!strongSelf) {
                        return;
+                   }
+                   // If the window does not exist yet (it is built on first
+                   // open), the Updates tab cannot show this result; run a
+                   // display-only check again from ensureControlCenterWindow.
+                   if (!strongSelf.window) {
+                       strongSelf.updateCheckFinishedWithoutWindow = YES;
                    }
                    NSDictionary *json = [strongSelf jsonFromOutput:output];
                    BOOL ok = [json[@"ok"] boolValue] && status == 0;
@@ -3202,6 +3317,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                        return;
                    }
                    if (json[@"version"]) {
+                       // The bundle on disk was replaced, but this process
+                       // still reports the Info.plist it was launched with;
+                       // remember the real version until it restarts.
+                       strongSelf.installedVersionOverride = json[@"version"];
                        strongSelf.currentVersionLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", json[@"version"]];
                    }
                    if (wasRunning) {
@@ -3541,6 +3660,27 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     [view scrollToEndOfDocument:nil];
+}
+
+// Route server log lines through here: the window (and its log view) is
+// built on first open, so lines that arrive earlier are kept in a buffer
+// instead of being dropped, and ensureControlCenterWindow replays them.
+- (void)appendServerLog:(NSString *)string {
+    if (!string) {
+        return;
+    }
+    if (self.logView) {
+        [self appendTextView:self.logView string:string];
+        return;
+    }
+    if (!self.serverLogBuffer) {
+        self.serverLogBuffer = [NSMutableString string];
+    }
+    [self.serverLogBuffer appendString:[self redactedLogString:string]];
+    // Mirror the view's cap so a chatty server cannot grow it forever.
+    if (self.serverLogBuffer.length > 200000) {
+        [self.serverLogBuffer deleteCharactersInRange:NSMakeRange(0, self.serverLogBuffer.length - 160000)];
+    }
 }
 
 - (void)clearServerLog {
@@ -4444,6 +4584,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     } else if ([identifier isEqualToString:@"Wi-Fi"]) {
         [self refreshWiFiState];
     }
+    [self updatePermissionStatusPollingForTab:identifier];
 }
 
 - (void)refreshTabContent {
@@ -4456,6 +4597,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self refreshWiFiState];
     }
     [self updateStatusItemBadge];
+    // The window may have been closed while the Permissions tab was selected;
+    // make sure the poll matches the tab that is about to be shown.
+    [self updatePermissionStatusPollingForTab:identifier];
 }
 
 - (void)addTab:(NSString *)title view:(NSView *)view {

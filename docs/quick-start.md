@@ -258,7 +258,11 @@ its window.
 4. The first time you connect, enter a device name and press **Request access**.
 
    Then select the pending row in the app's **Devices** tab and press
-   **Approve**.
+   **Approve**. The phone shows **Approved on the Mac. Tap Connect to finish.**
+   and the user must tap **Connect** on the phone before it opens.
+
+   Both sides must confirm: the Mac approves the device, and the phone taps
+   **Connect** to complete pairing.
 
 ### Home-screen shortcut
 

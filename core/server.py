@@ -23,6 +23,7 @@ Everything you can change is in the ACTIONS block. Restart after editing.
 import argparse
 import base64
 import errno
+import gzip
 import hashlib
 import hmac
 import ipaddress
@@ -47,7 +48,7 @@ APP_DIR = CORE_DIR.parent
 PANEL_FILE = CORE_DIR / "panel.html"
 PANEL_CSS = CORE_DIR / "panel.css"
 PANEL_JS = CORE_DIR / "panel.js"
-PANEL_LOGO = CORE_DIR / "Logo.png"
+PANEL_LOGO = CORE_DIR / "logo-192.png"
 PANEL_MANIFEST = CORE_DIR / "manifest.webmanifest"
 PANEL_SW = CORE_DIR / "sw.js"
 PANEL_FILES = (
@@ -58,6 +59,46 @@ PANEL_FILES = (
     PANEL_MANIFEST,
     PANEL_SW,
 )
+
+# Shell assets (HTML/CSS/JS/manifest) change only when the project is updated,
+# but they used to be re-read from disk on every request and sent with
+# `Cache-Control: no-store`, so every panel open re-downloaded ~466 KB raw with
+# no compression and no way for the browser to say "I already have this".
+# They are now kept in memory (keyed by mtime), gzipped once, and revalidated
+# with an ETag: a reload costs a few hundred bytes of 304 instead of 466 KB.
+# Live API data keeps `no-store` (see _send_json) -- only static files change.
+ASSET_CACHE_CONTROL = "no-cache"
+_asset_cache = {}
+_asset_lock = threading.Lock()
+_panel_cache = {"key": None, "entry": None}
+
+
+def load_asset(path):
+    """Return a cached {raw, gzip, etag, etag_gz} snapshot of a static file."""
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    key = str(path)
+    with _asset_lock:
+        entry = _asset_cache.get(key)
+        if entry is not None and entry["mtime"] == mtime:
+            return entry
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.sha256(raw).hexdigest()[:32]
+    entry = {
+        "mtime": mtime,
+        "raw": raw,
+        "gzip": gzip.compress(raw, 6),
+        "etag": '"%s"' % digest,
+        "etag_gz": '"%s-gz"' % digest,
+    }
+    with _asset_lock:
+        _asset_cache[key] = entry
+    return entry
 # The bundled Mac app keeps user data outside its writable app bundle. CLI
 # users still get the traditional APP_DIR/.state directory unless they set
 # MACSIDE_STATE_DIR explicitly.
@@ -168,6 +209,9 @@ RSA_E_HEX = ""
 # replayed. Plain Authorization headers still work for scripts and CLI use.
 AUTH_SKEW_SECONDS = 120
 AUTH_NONCE_TTL = 300
+# Minimum gap between /pair/status polls from one IP. The panel polls every
+# 3 s; this only exists to stop a flood (the endpoint needs no token at all).
+_PAIR_STATUS_MIN_GAP = 0.75
 AUTH_HEADER = "X-MacSide-Auth"
 AUTH_CHALLENGE = (
     'Bearer realm="MacSide", error_description="Browsers must send '
@@ -212,7 +256,11 @@ def _rsa_numbers_from_spki(der):
 
 
 def _init_secret_crypto():
-    """Generate an in-memory RSA key pair using the system openssl binary."""
+    """Generate an in-memory RSA key pair using the system openssl binary.
+
+    Called once from main() before the server accepts requests, so --help and
+    --print-token never pay for key generation.
+    """
     global RSA_PRIVATE_PEM, RSA_N_HEX, RSA_E_HEX
     try:
         made = subprocess.run(
@@ -244,9 +292,6 @@ def _init_secret_crypto():
     RSA_PRIVATE_PEM = private
     RSA_N_HEX = format(modulus, "x")
     RSA_E_HEX = format(exponent, "x")
-
-
-_init_secret_crypto()
 
 # A minimal, fixed environment for every whitelisted action or script. Keys
 # such as MACSIDE_TOKEN, MACSIDE_ALLOW_TERMINAL, and REX_SESSION are MacSide's
@@ -283,6 +328,13 @@ def decrypt_secret(encoded):
     if not ciphertext or len(ciphertext) > 2048:
         return None
 
+    # A pure-Python RSA-OAEP implementation was measured against this path:
+    # process spawn costs ~2.6 ms and openssl's RSA math ~3 ms, while Python's
+    # pow() needs ~10 ms for the same CRT exponentiation (Python 3.9, no asm),
+    # so forking openssl is the faster option. The timeout is deliberately
+    # short: a real decrypt takes under 10 ms, and this bounds how long a
+    # flood of junk ciphertexts can pin a handler thread.
+    #
     # Feed the private key through /dev/fd so it never touches the filesystem.
     read_fd, write_fd = os.pipe()
     try:
@@ -298,7 +350,7 @@ def decrypt_secret(encoded):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             pass_fds=(read_fd,),
-            timeout=10,
+            timeout=3,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -1806,10 +1858,21 @@ def save_layout(data):
     os.replace(tmp, LAYOUT_FILE)
 
 
+_ui_prefs_cache = {"mtime": None, "data": None}
+_ui_prefs_lock = threading.Lock()
+
+
 def load_ui_prefs():
     """Read Mac-app-owned UI defaults, ignoring bad or stale values."""
+    try:
+        mtime = UI_FILE.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    with _ui_prefs_lock:
+        if _ui_prefs_cache["mtime"] == mtime and _ui_prefs_cache["data"] is not None:
+            return dict(_ui_prefs_cache["data"])
     data = {}
-    if UI_FILE.exists():
+    if mtime is not None:
         try:
             loaded = json.loads(UI_FILE.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
@@ -1819,7 +1882,11 @@ def load_ui_prefs():
     theme = data.get("phone_theme")
     if not isinstance(theme, str) or theme not in PHONE_THEMES:
         theme = DEFAULT_PHONE_THEME
-    return {"phone_theme": theme}
+    result = {"phone_theme": theme}
+    with _ui_prefs_lock:
+        _ui_prefs_cache["mtime"] = mtime
+        _ui_prefs_cache["data"] = result
+    return dict(result)
 
 
 def load_activity():
@@ -2038,6 +2105,10 @@ def prune_backup_history():
             (BACKUP_HISTORY_DIR / name).unlink()
         except OSError:
             pass
+
+
+# How long a burst of mutations waits before one snapshot is written.
+_SNAPSHOT_DEBOUNCE = 1.5
 
 
 def write_auto_backup():
@@ -2466,9 +2537,46 @@ def load_custom_scripts():
     return actions
 
 
-_STATUS_TTL = 2.5
+def _cached_snapshot(state, lock, gate, ttl, build):
+    """Return a cached snapshot, refreshing it at most once at a time.
+
+    `state` is a dict with "at" (monotonic time) and "data". The phone polls
+    faster than some of these TTLs, so a thread that finds a stale snapshot
+    while another thread is already rebuilding it gets the previous value back
+    instead of spawning a second set of commands (thundering herd with several
+    phones connected).
+    """
+    with lock:
+        cached = state["data"]
+        if cached is not None and time.monotonic() - state["at"] < ttl:
+            return cached
+    if not gate.acquire(blocking=False):
+        with lock:
+            cached = state["data"]
+        if cached is not None:
+            return cached
+        # First refresh ever: wait for the thread that is already doing it.
+        gate.acquire()
+    try:
+        with lock:
+            cached = state["data"]
+            if cached is not None and time.monotonic() - state["at"] < ttl:
+                return cached
+        data = build()
+        with lock:
+            state["at"] = time.monotonic()
+            state["data"] = data
+        return data
+    finally:
+        gate.release()
+
+
+# The phone polls /status every 3 s (panel.js), so a TTL shorter than that
+# means the cache is always stale on arrival and never saves a single command.
+_STATUS_TTL = 4.0
 _status_cache = {"at": 0.0, "data": None}
 _status_lock = threading.Lock()
+_status_gate = threading.Lock()
 
 
 def short_output(cmd, timeout=2):
@@ -2596,16 +2704,8 @@ def stage_transfer(name, file_bytes, kind="file"):
     return _transfer_public(transfer)
 
 
-def system_status():
-    """Cached snapshot for the phone's live badges. No shell, no phone input."""
-    now = time.monotonic()
-    with _status_lock:
-        cached = _status_cache["data"]
-        if cached is not None and now - _status_cache["at"] < _STATUS_TTL:
-            data = dict(cached)
-            data["transfer"] = get_transfer()
-            return data
-
+def _read_status():
+    """Read volume and battery from the Mac. Runs at most once per TTL."""
     volume = None
     muted = None
     audio = short_output(
@@ -2644,9 +2744,16 @@ def system_status():
         "battery": battery,
         "charging": charging,
     }
-    with _status_lock:
-        _status_cache["at"] = now
-        _status_cache["data"] = dict(data)
+    return data
+
+
+def system_status():
+    """Cached snapshot for the phone's live badges. No shell, no phone input."""
+    data = dict(
+        _cached_snapshot(
+            _status_cache, _status_lock, _status_gate, _STATUS_TTL, _read_status
+        )
+    )
     data["transfer"] = get_transfer()
     return data
 
@@ -2661,16 +2768,11 @@ def invalidate_status_cache():
 _NOW_TTL = 5.0
 _now_cache = {"at": 0.0, "data": None}
 _now_lock = threading.Lock()
+_now_gate = threading.Lock()
 
 
-def now_playing():
+def _read_now_playing():
     """Best-effort track card. Reads running players; never launches an app."""
-    now = time.monotonic()
-    with _now_lock:
-        cached = _now_cache["data"]
-        if cached is not None and now - _now_cache["at"] < _NOW_TTL:
-            return dict(cached)
-
     data = {
         "ok": True,
         "playing": False,
@@ -2744,38 +2846,92 @@ def now_playing():
                 }
             )
 
-    with _now_lock:
-        _now_cache["at"] = now
-        _now_cache["data"] = data
-    return dict(data)
+    return data
+
+
+def now_playing():
+    """Cached track card; one refresh at a time no matter how many tabs poll."""
+    return dict(
+        _cached_snapshot(
+            _now_cache, _now_lock, _now_gate, _NOW_TTL, _read_now_playing
+        )
+    )
 
 
 _INFO_TTL = 10.0
 _info_cache = {"at": 0.0, "data": None}
 _info_lock = threading.Lock()
+_info_gate = threading.Lock()
+
+_static_info = None
+_static_info_lock = threading.Lock()
+
+_LAN_IP_TTL = 60.0
+_lan_ip_cache = {"at": 0.0, "ip": ""}
+_lan_ip_lock = threading.Lock()
 
 
-def system_info():
+def _static_system_info():
+    """Machine facts that never change while the server runs.
+
+    Computer name, macOS version, boot time and total RAM are read once and
+    reused; they used to cost four subprocesses on every dashboard refresh.
+    """
+    global _static_info
+    with _static_info_lock:
+        if _static_info is None:
+            computer = (
+                short_output(["/usr/sbin/scutil", "--get", "ComputerName"], timeout=2)
+                or ""
+            ).strip() or socket.gethostname()
+            macos = (
+                short_output(["/usr/bin/sw_vers", "-productVersion"], timeout=2) or ""
+            ).strip()
+            boot = (
+                short_output(["/usr/sbin/sysctl", "-n", "kern.boottime"], timeout=2)
+                or ""
+            )
+            boot_match = re.search(r"sec\s*=\s*(\d+)", boot)
+            memory_raw = (
+                short_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=2) or ""
+            )
+            try:
+                memory_total = int(memory_raw.strip())
+            except ValueError:
+                memory_total = None
+            _static_info = {
+                "computer": computer,
+                "macos": macos,
+                "boot_ts": int(boot_match.group(1)) if boot_match else None,
+                "memory_total": memory_total,
+            }
+        return _static_info
+
+
+def cached_lan_ip():
+    """The LAN address changes with DHCP, not with every 10-second refresh."""
+    with _lan_ip_lock:
+        if _lan_ip_cache["ip"] and (
+            time.monotonic() - _lan_ip_cache["at"] < _LAN_IP_TTL
+        ):
+            return _lan_ip_cache["ip"]
+    ip, _ = detect_lan_ip()
+    ip = ip or ""
+    with _lan_ip_lock:
+        _lan_ip_cache["at"] = time.monotonic()
+        _lan_ip_cache["ip"] = ip
+    return ip
+
+
+def _read_system_info():
     """Read-only dashboard snapshot. No phone input and no writes."""
-    now = time.monotonic()
-    with _info_lock:
-        cached = _info_cache["data"]
-        if cached is not None and now - _info_cache["at"] < _INFO_TTL:
-            return dict(cached)
-
+    static = _static_system_info()
     status = system_status()
-    computer = (
-        short_output(["/usr/sbin/scutil", "--get", "ComputerName"], timeout=2) or ""
-    ).strip() or socket.gethostname()
-    macos = (
-        short_output(["/usr/bin/sw_vers", "-productVersion"], timeout=2) or ""
-    ).strip()
-
-    boot = short_output(["/usr/sbin/sysctl", "-n", "kern.boottime"], timeout=2) or ""
-    boot_match = re.search(r"sec\s*=\s*(\d+)", boot)
+    computer = static["computer"]
+    macos = static["macos"]
     uptime = (
-        max(0, int(time.time()) - int(boot_match.group(1)))
-        if boot_match
+        max(0, int(time.time()) - static["boot_ts"])
+        if static["boot_ts"]
         else None
     )
 
@@ -2801,13 +2957,11 @@ def system_info():
     ):
         found = re.search(re.escape(key) + r"\s+(\d+)", vm)
         pages[name] = int(found.group(1)) if found else 0
-    memory_raw = (
-        short_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=2) or ""
-    )
-    try:
-        memory_total = int(memory_raw.strip())
-    except ValueError:
+    memory_raw = static["memory_total"]
+    if memory_raw is None:
         memory_total = sum(pages.values()) * page_size
+    else:
+        memory_total = memory_raw
     memory_used = (
         pages["active"] + pages["inactive"] + pages["wired"] + pages["speculative"]
     ) * page_size
@@ -2826,7 +2980,7 @@ def system_info():
     except OSError:
         disk_total = disk_used = disk_free = disk_percent = 0
 
-    lan_ip, _ = detect_lan_ip()
+    lan_ip = cached_lan_ip()
     data = {
         "ok": True,
         "computer": clip(computer, 120),
@@ -2849,10 +3003,16 @@ def system_info():
         "volume": status.get("volume"),
         "muted": status.get("muted"),
     }
-    with _info_lock:
-        _info_cache["at"] = now
-        _info_cache["data"] = data
-    return dict(data)
+    return data
+
+
+def system_info():
+    """Cached dashboard snapshot; refreshed by at most one thread at a time."""
+    return dict(
+        _cached_snapshot(
+            _info_cache, _info_lock, _info_gate, _INFO_TTL, _read_system_info
+        )
+    )
 
 
 def audio_output_names():
@@ -2976,6 +3136,10 @@ class MacSideServer(ThreadingHTTPServer):
         self._clip_lock = threading.Lock()
         self._scene_lock = threading.Lock()
         self._backup_lock = threading.Lock()
+        self._snapshot_timer = None
+        self._snapshot_at = 0.0
+        self._pair_status_lock = threading.Lock()
+        self._pair_status_seen = {}
         self._script_sig = script_signature()
         self._failures = {}
         self._pair_requests = {}
@@ -3117,9 +3281,45 @@ class MacSideServer(ThreadingHTTPServer):
             )
 
     def snapshot_backup(self):
-        """Save a fresh private snapshot after user content changes."""
+        """Mark user content dirty and write one snapshot once things settle.
+
+        A single phone action can touch several state files (layout, scenes,
+        scripts, clips), and each hit used to rebuild the entire backup on the
+        spot: read every state file, read every script in full, parse them,
+        dump the JSON, copy the old backup into history and prune it. Bursts
+        are now coalesced into one write 1.5 s later on a daemon thread, so a
+        tap returns immediately and a save of three files costs one snapshot.
+        """
         with self._backup_lock:
-            return write_auto_backup()
+            now = time.monotonic()
+            if self._snapshot_timer is not None:
+                if now < self._snapshot_at:
+                    return None  # a write is already scheduled
+                self._snapshot_timer.cancel()
+            self._snapshot_at = now + _SNAPSHOT_DEBOUNCE
+            timer = threading.Timer(_SNAPSHOT_DEBOUNCE, self._write_snapshot)
+            timer.daemon = True
+            self._snapshot_timer = timer
+            timer.start()
+        return None
+
+    def _write_snapshot(self):
+        try:
+            with self._backup_lock:
+                self._snapshot_timer = None
+                return write_auto_backup()
+        except (OSError, ValueError, TypeError):
+            return None
+
+    def flush_snapshot_backup(self):
+        """Write any pending snapshot now, so a change is never lost on exit."""
+        with self._backup_lock:
+            timer = self._snapshot_timer
+            self._snapshot_timer = None
+            if timer is None:
+                return None
+            timer.cancel()
+        return self._write_snapshot()
 
     def restore_backup(self, clean):
         """Replace user-created content with a validated backup."""
@@ -3429,10 +3629,52 @@ class MacSideHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def _serve_panel(self):
+    def _wants_gzip(self):
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
+    def _send_asset(self, entry, content_type, body=None, gzippable=True):
+        """Send a static file with an ETag, gzip, and a 304 path.
+
+        `body` overrides the cached bytes when the response depends on server
+        state (the panel HTML carries the Mac-side default theme).
+        """
+        gzip_ok = gzippable and self._wants_gzip()
+        if body is None:
+            out = entry["gzip"] if gzip_ok else entry["raw"]
+            etag = entry["etag_gz"] if gzip_ok else entry["etag"]
+        else:
+            # A custom body cannot use the precomputed digest.
+            out = gzip.compress(body, 6) if gzip_ok else body
+            digest = hashlib.sha256(body).hexdigest()[:32]
+            etag = '"%s-gz"' % digest if gzip_ok else '"%s"' % digest
+
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+            self.send_header("Vary", "Accept-Encoding")
+            self.end_headers()
+            return
+
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        if gzip_ok:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(out)))
+        self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+        self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
         try:
-            body = PANEL_FILE.read_bytes()
-        except OSError:
+            self.wfile.write(out)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _serve_panel(self):
+        entry = load_asset(PANEL_FILE)
+        if entry is None:
             self._send_json(
                 500,
                 {"ok": False, "message": "panel.html is missing next to server.py."},
@@ -3440,16 +3682,49 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
         # The Mac app writes ui.json; serve its phone color as the starting
         # theme. Phones with a saved color keep their own choice (panel.js).
-        theme = load_ui_prefs()["phone_theme"].encode("ascii")
-        body = body.replace(
-            PANEL_THEME_MARKER,
-            b'<meta name="macside-default-theme" content="' + theme + b'" />',
-            1,
-        )
+        theme = load_ui_prefs()["phone_theme"]
+        # The themed HTML only changes when the file or the theme changes, so
+        # it is cached instead of rebuilt and re-hashed on every request.
+        key = (entry["mtime"], theme)
+        with _asset_lock:
+            if _panel_cache["key"] != key:
+                body = entry["raw"].replace(
+                    PANEL_THEME_MARKER,
+                    b'<meta name="macside-default-theme" content="'
+                    + theme.encode("ascii")
+                    + b'" />',
+                    1,
+                )
+                gzip_body = gzip.compress(body, 6)
+                digest = hashlib.sha256(body).hexdigest()[:32]
+                _panel_cache["key"] = key
+                _panel_cache["entry"] = {
+                    "body": body,
+                    "gzip": gzip_body,
+                    "etag": '"%s"' % digest,
+                    "etag_gz": '"%s-gz"' % digest,
+                }
+            cached = _panel_cache["entry"]
+
+        gzip_ok = self._wants_gzip()
+        out = cached["gzip"] if gzip_ok else cached["body"]
+        etag = cached["etag_gz"] if gzip_ok else cached["etag"]
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+            self.send_header("Vary", "Accept-Encoding")
+            self.end_headers()
+            return
+
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        if gzip_ok:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(out)))
+        self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+        self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -3465,30 +3740,19 @@ class MacSideHandler(BaseHTTPRequestHandler):
         )
         self.end_headers()
         try:
-            self.wfile.write(body)
+            self.wfile.write(out)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
     def _serve_asset(self, asset, content_type, missing_name):
-        try:
-            body = asset.read_bytes()
-        except OSError:
+        entry = load_asset(asset)
+        if entry is None:
             self._send_json(
                 500,
                 {"ok": False, "message": missing_name + " is missing next to server.py."},
             )
             return
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.end_headers()
-        try:
-            self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        self._send_asset(entry, content_type)
 
     def _origin_ok(self):
         origin = self.headers.get("Origin")
@@ -3787,7 +4051,53 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/pair/status":
-            status = self.server.device_status(self._supplied_token())
+            # Pairing must work before a device has any token, so this path
+            # cannot require auth -- but it still needs the per-IP lockout and
+            # a minimum gap between polls. Every other endpoint gets both
+            # through _auth_level(); this one used to decrypt (one openssl
+            # process) with neither, so an unauthenticated peer could burn CPU
+            # at network speed while the panel polls it every 3 seconds.
+            ip = self._client_ip()
+            wait = self.server.blocked_for(ip)
+            if wait > 0:
+                self._log("%s is rate-limited (%ss left)" % (ip, wait))
+                self._send_json(
+                    429,
+                    {
+                        "ok": False,
+                        "message": "Too many requests. Try again in %d seconds." % wait,
+                    },
+                    {"Retry-After": str(wait)},
+                )
+                return
+            encrypted = self.headers.get(AUTH_HEADER, "")
+            token = self._supplied_token()
+            if encrypted and not token:
+                # A token was sent but did not decrypt or verify: count it
+                # exactly like a failed login so it can reach the lockout.
+                self.server.note_failure(ip)
+                self._log("%s sent an invalid token to /pair/status" % ip)
+            now = time.monotonic()
+            too_fast = False
+            seen = self.server._pair_status_seen
+            with self.server._pair_status_lock:
+                last = seen.get(ip, 0.0)
+                if now - last < _PAIR_STATUS_MIN_GAP:
+                    too_fast = True
+                else:
+                    seen[ip] = now
+                    if len(seen) > 512:
+                        for key, value in list(seen.items()):
+                            if now - value > 60:
+                                seen.pop(key, None)
+            if too_fast:
+                self._send_json(
+                    429,
+                    {"ok": False, "message": "Slow down."},
+                    {"Retry-After": "1"},
+                )
+                return
+            status = self.server.device_status(token)
             self._send_json(200, {"ok": True, "status": status})
             return
 
@@ -4474,7 +4784,8 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
-        self._snapshot_backup()
+        # No snapshot here: received files live outside backup_payload(), so
+        # this change has nothing to record and only churned the history.
         size_text = (
             "%.1f MB" % (len(file_bytes) / 1048576.0)
             if len(file_bytes) >= 1048576
@@ -5193,6 +5504,10 @@ def main():
     url = "http://%s:%d/#t=%s" % (advertise, args.port, token)
     display_url = url.split("#t=", 1)[0] + "#t=<redacted>"
 
+    # Key generation is the slow part of startup (~0.5 s of openssl), and only
+    # the serving path needs it: --help and --print-token return before this.
+    _init_secret_crypto()
+
     try:
         server = MacSideServer(
             (host, args.port),
@@ -5273,6 +5588,12 @@ def main():
     except KeyboardInterrupt:
         print("\n  Stopped.")
     finally:
+        # The auto-backup is debounced; write anything still pending so the
+        # last change before quitting is not dropped.
+        try:
+            server.flush_snapshot_backup()
+        except Exception:
+            pass
         server.server_close()
     return 0
 

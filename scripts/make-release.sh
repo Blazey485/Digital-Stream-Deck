@@ -21,16 +21,18 @@ case "$OUT" in
     *) OUT="$APP_DIR/$OUT" ;;
 esac
 
-# Keep the committed universal app current with its source. Signing sets a
-# newer timestamp, so a signed app is never accidentally rebuilt here.
+# Keep the committed universal app current with its source. The check covers
+# every bundled file (core/, scripts/, docs/, top-level runtime), not just the
+# native sources, so a stale server or panel can never be packaged silently.
+# MACSIDE_SKIP_APP_BUILD=1 is honoured for callers that already built the app
+# (CI builds once and reuses the binary); sign-and-notarize.sh builds before
+# signing and then skips, because touching a signed bundle would break it.
 SKIP_APP_BUILD="${MACSIDE_SKIP_APP_BUILD:-${MACSIDE_SKIP_LAUNCHER_BUILD:-0}}"
-if [ "$SKIP_APP_BUILD" != "1" ] \
-    && { [ ! -x "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/core/app/MacSideApp.m" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/core/Logo.png" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/scripts/build-app.sh" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/scripts/make-icon.py" -nt "$APP_DIR/MacSide.app/Contents/MacOS/MacSide" ]; }; then
-    /bin/zsh "$APP_DIR/scripts/build-app.sh"
+if [ "$SKIP_APP_BUILD" != "1" ]; then
+    . "$APP_DIR/scripts/lib/app-stale.sh"
+    if macside_app_is_stale "$APP_DIR"; then
+        /bin/zsh "$APP_DIR/scripts/build-app.sh"
+    fi
 fi
 
 # Optional signature gate. Unsigned releases are allowed when explicitly
@@ -55,7 +57,7 @@ STAGE="$TMP/MacSide"
 
 # Runtime stays in one core/ folder. Docs and topic guides stay at the top
 # level so they are easy to find in the ZIP, just like on GitHub.
-for name in server.py panel.html panel.css panel.js Logo.png manifest.webmanifest sw.js LICENSE; do
+for name in server.py panel.html panel.css panel.js Logo.png logo-192.png manifest.webmanifest sw.js LICENSE; do
     /bin/cp "$APP_DIR/core/$name" "$STAGE/core/$name"
 done
 for name in README.md TLDR.md INSTALL.md Brewfile install-helpers.command; do

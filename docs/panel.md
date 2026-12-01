@@ -72,7 +72,14 @@ The status chips show:
 
 - battery and charging
 
-The UI polls every 3 seconds. The server caches for 2.5 seconds.
+The UI polls every 3 seconds. The server caches status for 4 seconds, now-playing
+for 5 seconds, and system info for 10 seconds, so repeated polls do not spawn
+duplicate commands.
+
+Static panel assets (HTML, CSS, JS, logo, manifest, service worker) are cached in
+memory keyed by file mtime, gzipped once, and revalidated with an ETag, so a
+reload costs a small 304 instead of re-downloading the full bundle. Live API
+data keeps `no-store`.
 
 A successful action clears the cache and refreshes the chips right away, so
 Mute/unmute and volume changes stay in sync.
