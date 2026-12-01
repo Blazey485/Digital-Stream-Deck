@@ -92,18 +92,21 @@ activity stats, clips, screenshot staging, and Run in Terminal.
 
 ## Guides
 
+Guides are split for **App users** (MacSide.app/DMG) and **Developers/ZIP/terminal** workflows in the **[Docs index](docs/README.md)**.
+
 | | Guide | What it covers |
 |---|---|---|
-| 📚 | **[Docs index](docs/README.md)** | **All topic guides** in one place. |
-| 🚀 | **[Quick start](docs/quick-start.md)** | **Install**, start the server, and **pair your phone**. |
-| 🎛️ | **[Using the panel](docs/panel.md)** | **Buttons**, groups, and extra pages. |
-| 🧩 | **[Add your own buttons](docs/customization.md)** | **Apps**, custom scripts, and **Run in Terminal**. |
-| 🔐 | **[Security](docs/security.md)** | **Auth**, encryption, and runtime state. |
-| 🌐 | **[HTTP API](docs/http-api.md)** | **Endpoints** and auth rules. |
-| 🛡️ | **[Permissions](docs/permissions.md)** | **macOS permissions** and fixes. |
-| 🔄 | **[Updates and releases](docs/updates-and-releases.md)** | **Releases**, downloads, and updates. |
-| ⌨️ | **[Commands](docs/commands.md)** | **Scripts** and what they do. |
-| 📁 | **[Project files](docs/project-files.md)** | **Repo** and bundle layout. |
+| 📚 | **[Docs index](docs/README.md)** | All guides, split by audience. |
+| 🚀 | **[Quick start](docs/quick-start.md)** | Install, start the server, pair your phone (App users). |
+| 🎛️ | **[Using the panel](docs/panel.md)** | Buttons, groups, themes, view options. |
+| 🧩 | **[Add your own buttons](docs/customization.md)** | Apps, custom scripts, Run in Terminal. |
+| 🛡️ | **[Permissions](docs/permissions.md)** | macOS permissions and fixes. |
+| 🔄 | **[Updates and releases](docs/updates-and-releases.md)** | Releases, downloads, in-app updates (incl. unverified toggle). |
+| 🧰 | **[Debugging](docs/debugging.md)** | Common problems and fixes. |
+| 🔐 | **[Security](docs/security.md)** | Auth, encryption, runtime state. |
+| 🌐 | **[HTTP API](docs/http-api.md)** | Endpoints and auth rules (Developers/ZIP). |
+| ⌨️ | **[Commands](docs/commands.md)** | Scripts and CLI commands (Developers/ZIP). |
+| 📁 | **[Project files](docs/project-files.md)** | Repo and bundle layout (Developers/ZIP). |
 
 <a id="quick-start"></a>
 <a id="requirements"></a>

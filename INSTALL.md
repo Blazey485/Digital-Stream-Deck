@@ -167,7 +167,7 @@ Those need a MacSide restart. See [README.md](README.md#run-in-terminal).
 
 ## More help
 
-Open the **Help** button in the phone panel, or read [README.md](README.md), [TLDR.md](TLDR.md), and the [docs index](docs/README.md). To show only pinned buttons and Mac status, use **Settings → Customize view → Only pinned + status** on the phone.
+Open the **Help** button in the phone panel, or read [README.md](README.md), [TLDR.md](TLDR.md), and the [docs index](docs/README.md). For common problems, see **[Debugging](docs/debugging.md)**. To show only pinned buttons and Mac status, use **Settings → Customize view → Only pinned + status** on the phone.
 
 ---
 

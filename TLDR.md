@@ -256,11 +256,9 @@ the same tab.
 ## 7. 🛑 Stop or fix
 
 - Press **Stop** in the menu bar popover, or use **Ctrl+C** if you launched manually.
-- If the phone says **Offline**, the app server stopped, the Mac slept, or the
-  network changed. Press **Start** again and reload the page.
-- If startup reports an RSA key error, MacSide could not generate its ephemeral
-  key and refuses to run rather than fall back to cleartext.
-- If you need the full explanations, go back to [README.md](README.md) or the [docs index](docs/README.md).
+- If the phone says **Offline**, the app server stopped, the Mac slept, or the network changed. Press **Start** again and reload the page.
+- If startup reports an RSA key error, MacSide could not generate its ephemeral key and refuses to run rather than fall back to cleartext.
+- For step-by-step fixes, see [Debugging](docs/debugging.md). More detail: [README.md](README.md) or the [docs index](docs/README.md).
 
 ---
 

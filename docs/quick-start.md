@@ -132,8 +132,7 @@ Changes apply to the running server right away.
 
 #### Updates tab
 
-Check GitHub for a newer release and install it, or turn on automatic checks
-when the app opens.
+Check GitHub for a newer release and install it, or turn on automatic checks when the app opens. You can enable **Allow unverified updates** for unsigned/community builds if you accept the risks (runtime files update in place; app bundle swapping may be limited in unverified mode depending on version).
 
 Token and device approvals are preserved across updates.
 

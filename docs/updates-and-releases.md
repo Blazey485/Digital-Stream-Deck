@@ -5,19 +5,17 @@
 MacSide can update itself, or you can update it from a terminal. Both paths are
 safe to run offline.
 
-## Updating from the app
+## Updating from the app (recommended for App users)
 
-The **Updates** tab checks the GitHub releases API for a newer release.
+The **Updates** tab checks GitHub for a newer release and can install updates.
 
-It can install automatically at launch, and it stages a full app replacement for
-the next launch.
+- **Check for updates** fetches release info only (no download). **Install update** downloads the release assets and applies them.
+- State lives outside the app bundle (`~/Library/Application Support/MacSide/state`), so tokens and device approvals survive updates.
+- If you use unsigned/community builds (no Apple Developer account), enable **Allow unverified updates** in the **Updates** tab to allow installing when no Team ID verification is possible. With unverified installs, runtime files are updated in place; the app bundle swap may be skipped depending on your MacSide version (recent releases handle this safely). After a major app-shell change you may need to reinstall from the latest DMG/ZIP manually.
 
-State lives outside the app bundle, so tokens and device approvals survive an
-update.
+## Updating from a terminal (Developers / ZIP workflow)
 
-## Updating from a terminal
-
-The manual path still works:
+Manual update script:
 
 ```bash
 zsh scripts/update.sh
@@ -25,72 +23,36 @@ zsh scripts/update.sh
 
 Or double-click `update.command`.
 
-An offline check never blocks. Here is what the updater does:
+Behavior (high level):
 
 - A clean Git checkout fast-forwards with `git pull --ff-only`.
-
 - A ZIP install checks the ETag and downloads `MacSide.zip`.
-
 - ZIP entries that are symlinks or try path traversal are rejected.
+- For verified installs, the expected Team ID (`MACSIDE_TEAM_ID`) is used when configured; release assets may include `SHA256SUMS` for manifest verification in supported flows.
+- `.state/` and app state (`~/Library/Application Support/MacSide/state`) are preserved.
+- Runtime files, scripts, and docs are replaced as appropriate.
 
-- The Developer ID signature and notarization are verified against the expected
-  Team ID in `MACSIDE_TEAM_ID`.
+An offline/network failure during check should not crash your setup; the updater reports errors and avoids replacing files on failure.
 
-- `.state` is preserved.
-
-- Runtime files, scripts, and the app are replaced.
-
-- `release-etag` is saved.
-
-A failed check stops the update before anything is replaced.
-
-## Environment overrides
-
-These variables change the update behavior:
+## Environment overrides (advanced)
 
 - `MACSIDE_UPDATE_API`
-
 - `MACSIDE_RELEASE_URL`
-
 - `MACSIDE_TEAM_ID`
+- `MACSIDE_MANIFEST_URL` — HTTPS SHA-256 manifest (if used)
+- `MACSIDE_TOKEN`, `MACSIDE_PORT`, `MACSIDE_STATE_DIR`
+- `MACSIDE_SKIP_APP_BUILD` (also accepts `MACSIDE_SKIP_LAUNCHER_BUILD`)
 
-- `MACSIDE_MANIFEST_URL` — an HTTPS SHA-256 manifest
+## What a release contains (current)
 
-- `MACSIDE_TOKEN`
+Tagged releases typically publish:
 
-- `MACSIDE_PORT`
+- **MacSide.dmg** — drag-to-Applications app (recommended for most users).
+- **MacSide.zip** — app bundle plus full runtime/scripts/docs layout (scriptable/advanced).
+- **SHA256SUMS** — checksums for verifying downloads (when provided).
 
-- `MACSIDE_STATE_DIR`
-
-- `MACSIDE_SKIP_APP_BUILD` — also accepts `MACSIDE_SKIP_LAUNCHER_BUILD`
-
-## What a release contains
-
-Tagged releases publish three files:
-
-- **MacSide.zip** — recommended. A single drag-to-Applications app.
-
-- **MacSide.zip** — the scriptable full layout.
-
-- **SHA256SUMS** — checksums for verifying downloads.
-
-The DMG contains only `MacSide.app` and an Applications shortcut.
-
-`.github/workflows/release.yml` builds on `v*` tags through
-`scripts/make-release.sh` and `scripts/make-dmg.sh` with `MACSIDE_ALLOW_UNSIGNED=1`.
-That lets releases publish without an Apple Developer account.
-
-Verify your download with `SHA256SUMS`.
-
-`curl` downloads avoid browser quarantine. Apps downloaded through a browser may
-need a one-time
-`xattr -dr com.apple.quarantine /Applications/MacSide.app`, or you can
-right-click → **Open**.
+Verify downloads with `SHA256SUMS` when available. `curl` downloads help avoid some browser quarantine behavior; if macOS blocks a browser download, use **Open** via right-click or remove quarantine once as described in Quick start.
 
 ## Signed distribution
 
-For signed and notarized distribution, provide Apple credentials and run
-`scripts/sign-and-notarize.sh`.
-
-In-app auto-updates enforce signature and Team ID checks when `MACSIDE_TEAM_ID`
-is configured.
+Signed/notarized distribution requires Apple credentials and the repo’s signing scripts (see repo tooling). In-app verified updates require `MACSIDE_TEAM_ID` to be set/configured for strict checks.

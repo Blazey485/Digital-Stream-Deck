@@ -2,29 +2,40 @@
 
 [← Back to README](../README.md)
 
-These are the detailed guides, split up by topic.
+These are the detailed guides, split by topic and audience.
 
-The main [README](../README.md) stays short. It keeps the original section
-anchors so older links still work.
+The main [README](../README.md) stays short and keeps legacy section anchors.
 
-## Pick a guide
+## App users (MacSide.app)
+
+Use these if you installed the app (DMG/ZIP app bundle) and control your Mac from the phone panel.
 
 | Topic | Guide |
 |---|---|
 | 🚀 Install, start, pair | [Quick start](quick-start.md) |
 | 🎛️ Buttons and pages | [Using the panel](panel.md) |
-| 🧩 Apps, scripts, terminal | [Add your own buttons](customization.md) |
-| 🔐 Auth and runtime state | [Security](security.md) |
-| 🌐 Endpoints | [HTTP API](http-api.md) |
+| 🧩 Apps, scripts, terminal (from phone) | [Add your own buttons](customization.md) |
 | 🛡️ macOS permissions | [Permissions](permissions.md) |
-| 🔄 Releases and updates | [Updates and releases](updates-and-releases.md) |
-| ⌨️ Script commands | [Commands](commands.md) |
+| 🔄 Updates (in-app + terminal notes) | [Updates and releases](updates-and-releases.md) |
+| 🧰 Troubleshooting | [Debugging](debugging.md) |
+| 🔐 Security overview | [Security](security.md) |
+
+## Developers / ZIP / terminal workflow
+
+Use these if you run from source, use the manual scripts, or contribute/build releases.
+
+| Topic | Guide |
+|---|---|
+| ⌨️ Script commands (launch, update, build) | [Commands](commands.md) |
 | 📁 Repo and bundle layout | [Project files](project-files.md) |
+| 🌐 HTTP API | [HTTP API](http-api.md) |
+| 🔐 Auth and runtime state (deep dive) | [Security](security.md) |
+| 🧰 Troubleshooting | [Debugging](debugging.md) |
 
 ## Where to start
 
-New to MacSide? Read [Quick start](quick-start.md) first. It walks through the
-install, the first launch, and pairing your phone.
+New to MacSide? Start with **[Quick start](quick-start.md)**.
 
-Everything else is reference material. Dip into it when you need a specific
-answer.
+- **App users:** follow Quick start → Using the panel → Permissions → Debugging if something breaks.
+- **Developers/ZIP users:** also read Commands and Project files; HTTP API is there if you automate.
+
