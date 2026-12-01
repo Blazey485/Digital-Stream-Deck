@@ -72,8 +72,8 @@ internet. macOS only; Windows is unsupported.
 
 ## What you can do
 
-MacSide ships **40 phone buttons** + **4 built-in scenes** + a full Mac control
-center. Grouped by category:
+MacSide ships **41 built-in actions** + **4 built-in scenes** + a full native Mac control
+center — **50+ features** across phone controls, Mac-to-phone/phone-to-Mac file transfer, scenes, clips, backup, themes, and device management. Grouped by category:
 
 | Category | Count | Examples |
 |---|---:|---|
@@ -86,7 +86,7 @@ center. Grouped by category:
 | 🧩 Custom | ∞ | Your own apps, scripts, scenes, clips |
 
 Plus on the Mac side: **7 control-center tabs** (Server, Devices, Updates,
-Helpers, Permissions, Themes, Wi-Fi), menu-bar popover, QR + token reveal,
+Helpers, Permissions, Themes, Wi-Fi), menu-bar popover, **Send to phone** (file/folder picker, drag-drop, zip), QR + token reveal,
 device approval, auto-start on safe Wi-Fi, 6 themes, backup/restore with history,
 activity stats, clips, screenshot staging, and Run in Terminal.
 

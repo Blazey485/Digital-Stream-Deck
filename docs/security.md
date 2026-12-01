@@ -37,6 +37,8 @@ Keep these private:
 
 Clip notes are plain text on the Mac. Never store passwords or codes there.
 
+File transfers: phone uploads (`/file`) are saved to `~/Downloads/sent from phone/` (10 MB max, sanitized names). Mac→phone transfers are staged as tokenized files with a short TTL, require auth, and are cleared after download.
+
 Backups exclude the token and device approvals. Allow the server through the
 firewall and local-network settings.
 

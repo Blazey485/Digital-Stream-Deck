@@ -18,11 +18,11 @@
 		</data>
 		<key>Resources/MacSide/README.md</key>
 		<data>
-		vwYXKEhIwNdllX8bpJXMiBsHr5M=
+		eeA/Y6PL+k2h+vrCNl6NbJ9PNV8=
 		</data>
 		<key>Resources/MacSide/TLDR.md</key>
 		<data>
-		5raouut4LjqSrAEqfu4qBYdq81Y=
+		FEM0Nf3l8jeZ6It7NBG6ExQUxwo=
 		</data>
 		<key>Resources/MacSide/core/LICENSE</key>
 		<data>
@@ -98,7 +98,7 @@
 		</data>
 		<key>Resources/MacSide/docs/security.md</key>
 		<data>
-		WE0DdFeWoat3Cp+t/Q80LvRzLWg=
+		okGIk/qkmNNrDd50N1D8QKJ4xLc=
 		</data>
 		<key>Resources/MacSide/docs/updates-and-releases.md</key>
 		<data>
@@ -126,7 +126,7 @@
 		</data>
 		<key>Resources/MacSide/scripts/build-app.sh</key>
 		<data>
-		AvsAnosAyBVtusgwVyEiNROFmbQ=
+		49p8CQdgs8i7IOLGD7yjureKe4U=
 		</data>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>
 		<data>
@@ -276,14 +276,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			nWUJeitpkorKA/wKkz2IssHTlOzo/KGQ+s2zAwH4jf8=
+			m04LAV9L0sdZXQ3jKnEC70O5/RZdfSjVkmQ59wodkhc=
 			</data>
 		</dict>
 		<key>Resources/MacSide/TLDR.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			GZiPFDoI/pltJDbYgH0+1SGZ9dW7UJXGxUoKH3j8aDc=
+			jd7H8vjfuxR1plCHqnjDr3ohEukVke3VLoKp3I4Iv0M=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/LICENSE</key>
@@ -416,7 +416,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			nWZbjTZblWXOBJe6sS1qPYQhoGNlud/bdBxCLmBnRPc=
+			aK5juvam3DSj4rXlS5xDo8EBcnRhucfufxHRI5ki3Bo=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/updates-and-releases.md</key>
@@ -465,7 +465,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			HRds4ufAn84LB+C8lBStZ3zPiU/45wDxYwL9jPjqTQ8=
+			qcMNabp5rUXXXfWCqZxvBpPc2wacCJ+Qhgtud/mMS9I=
 			</data>
 		</dict>
 		<key>Resources/MacSide/scripts/build-launcher.sh</key>

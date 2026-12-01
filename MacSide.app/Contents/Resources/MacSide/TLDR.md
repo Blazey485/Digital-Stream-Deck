@@ -13,7 +13,7 @@
 
 </div>
 
-A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi.
+A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi. **41 built-in actions, 4 scenes, 7 Mac control-center tabs, two-way file transfer, themes, backups, and more — all local.**
 
 > [!TIP]
 > **Fast path:** download the DMG → drag `MacSide.app` to Applications → press
@@ -231,6 +231,7 @@ the same tab.
 - In **Actions → Media**, **Set volume** sits right after Next/Previous track.
   Tap the now-playing card for a popup with Play/pause, Next, and Previous.
 - **Choose output** shows a button for each detected device; tap one to switch.
+- **Send to Mac / Receive from Mac**: upload files from your phone to the Mac's `sent from phone` Downloads folder, or download files/folders the Mac staged for your phone (10 MB limit). On the Mac app, **Send to phone** lets you pick or drag-drop a file/folder to stage it for the phone.
 - The bottom **More** tab keeps **Scenes** (routines built from safe buttons;
   admin-only actions cannot be included) and **Backup** (a private copy after
   every change) up front. **All panels**
