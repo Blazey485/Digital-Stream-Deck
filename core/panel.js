@@ -132,6 +132,7 @@
 		actions: [],
 		groups: [],
 		group: "",
+		subgroup: "",
 		lastGroup: "",
 		scenes: [],
 		installedApps: [],
@@ -165,6 +166,7 @@
 		shotUrl: "",
 		statusBusy: false,
 		busy: false,
+		receiveBusy: false,
 		outputPickerResolve: null
 	};
 
@@ -741,7 +743,19 @@
 		state.statusBusy = true;
 		try {
 			var data = await api("/status");
+			var prevTransfer = state.status && state.status.transfer;
+			var prevToken = prevTransfer ? prevTransfer.token : "";
 			state.status = data;
+			var nextTransfer = data && data.transfer;
+			var nextToken = nextTransfer ? nextTransfer.token : "";
+			if (
+				!state.receiveBusy &&
+				state.group === "Send to Mac" &&
+				state.subgroup === "Receive from Mac" &&
+				prevToken !== nextToken
+			) {
+				renderReceiveFromMac();
+			}
 			setStatusChip(
 				els.chipReach,
 				els.reachText,
@@ -826,7 +840,7 @@
 		quick: $("#quick"),
 		statusStrip: $("#statusStrip"),
 		tabs: $("#tabs"),
-		grid: $("#grid"),
+		subtabs: $("#subtabs"),		grid: $("#grid"),
 		statusText: $("#statusText"),
 		statusTime: $("#statusTime"),
 		chipReach: $("#chipReach"),
@@ -2290,11 +2304,13 @@
 		els.filterCount.hidden = true;
 		els.filterClear.hidden = true;
 		if (state.group === id) {
+			renderSubtabs();
 			renderGrid();
 			renderNav();
 			return;
 		}
 		state.group = id;
+		state.subgroup = "";
 		if (!isSpecialPage(id)) {
 			state.lastGroup = id;
 		}
@@ -3471,6 +3487,247 @@
 		}
 	}
 
+	function formatTransferBytes(bytes) {
+		var n = Number(bytes);
+		if (!isFinite(n) || n < 0) {
+			return "";
+		}
+		if (n >= 1048576) {
+			return (n / 1048576).toFixed(1) + " MB";
+		}
+		if (n >= 1024) {
+			return (n / 1024).toFixed(1) + " KB";
+		}
+		return n + " B";
+	}
+
+	async function renderReceiveFromMac() {
+		var targetGroup = state.group;
+		var targetSubgroup = state.subgroup;
+		clear(els.grid);
+
+		var card = makeNode("div", "page-card receive-card");
+		card.style.setProperty("--accent", groupColor("Send to Mac"));
+		var title = makeNode("div", "receive-title", "Receive from Mac");
+		var body = makeNode("div", "receive-body");
+		var actions = makeNode("div", "receive-actions");
+		card.appendChild(title);
+		card.appendChild(body);
+		card.appendChild(actions);
+		els.grid.appendChild(card);
+
+		function stale() {
+			return (
+				state.group !== targetGroup ||
+				state.subgroup !== targetSubgroup
+			);
+		}
+
+		function renderWaiting() {
+			body.textContent = "Waiting for a file from your Mac...";
+			clear(actions);
+			var note = makeNode(
+				"p",
+				"receive-note",
+				"Files/folders up to 10 MB. For larger files, use AirDrop (Mac/iPhone) or LocalSend (Android/Windows/Linux)."
+			);
+			actions.appendChild(note);
+		}
+
+		function renderTransfer(transfer) {
+			clear(body);
+			clear(actions);
+			var name = makeNode(
+				"div",
+				"receive-name",
+				transfer.name || "File"
+			);
+			var meta = makeNode("div", "receive-meta");
+			var kind =
+				transfer.kind === "folder" ? "Folder" : "File";
+			var size = formatTransferBytes(transfer.size);
+			meta.textContent = size ? kind + " \u00b7 " + size : kind;
+			body.appendChild(name);
+			body.appendChild(meta);
+
+			var downloadBtn = pageButton(
+				"Download",
+				"primary receive-download",
+				async function () {
+					if (downloadBtn.disabled) {
+						return;
+					}
+					downloadBtn.disabled = true;
+					clearBtn.disabled = true;
+					state.receiveBusy = true;
+					setStatus("busy", "Downloading...");
+					try {
+						var response = await fetch(
+							"/transfer/download/" +
+								encodeURIComponent(transfer.token),
+							{
+								headers: await authHeaders(),
+								cache: "no-store"
+							}
+						);
+						if (!response.ok) {
+							var errData = await response
+								.json()
+								.catch(function () {
+									return null;
+								});
+							throw new Error(
+								(errData && errData.message) ||
+									"Download failed."
+							);
+						}
+						var blob = await response.blob();
+						var filename =
+							transfer.name || "download";
+						var file = new File([blob], filename, {
+							type:
+								blob.type ||
+								"application/octet-stream"
+						});
+						var shared = false;
+						if (
+							navigator.canShare &&
+							navigator.share
+						) {
+							try {
+								if (
+									navigator.canShare({
+										files: [file]
+									})
+								) {
+									await navigator.share({
+										files: [file],
+										title: filename
+									});
+									shared = true;
+								}
+							} catch (shareErr) {
+								if (
+									shareErr &&
+									shareErr.name === "AbortError"
+								) {
+									shared = true;
+								}
+							}
+						}
+						if (!shared) {
+							var url = URL.createObjectURL(blob);
+							var a = document.createElement("a");
+							a.href = url;
+							a.download = filename;
+							a.rel = "noopener";
+							document.body.appendChild(a);
+							a.click();
+							a.remove();
+							setTimeout(function () {
+								URL.revokeObjectURL(url);
+							}, 60000);
+						}
+						setStatus("ok", "Downloaded.");
+						await refreshReceiveTransfer();
+					} catch (err) {
+						if (!stale()) {
+							setStatus(
+								"err",
+								err.message || "Download failed."
+							);
+						}
+					} finally {
+						state.receiveBusy = false;
+						if (!stale()) {
+							downloadBtn.disabled = false;
+							clearBtn.disabled = false;
+						}
+					}
+				}
+			);
+
+			var clearBtn = pageButton(
+				"Clear",
+				"ghost receive-clear",
+				async function () {
+					if (clearBtn.disabled) {
+						return;
+					}
+					clearBtn.disabled = true;
+					downloadBtn.disabled = true;
+					state.receiveBusy = true;
+					try {
+						await api("/transfer/clear", {
+							method: "POST",
+							body: "{}"
+						});
+						setStatus("ok", "Transfer cleared.");
+						await refreshReceiveTransfer();
+					} catch (err) {
+						if (!stale()) {
+							setStatus(
+								"err",
+								err.message || "Could not clear."
+							);
+						}
+					} finally {
+						state.receiveBusy = false;
+						if (!stale()) {
+							clearBtn.disabled = false;
+							downloadBtn.disabled = false;
+						}
+					}
+				}
+			);
+
+			actions.appendChild(downloadBtn);
+			actions.appendChild(clearBtn);
+		}
+
+		async function refreshReceiveTransfer() {
+			try {
+				var data = await api("/transfer");
+				if (stale()) {
+					return;
+				}
+				var transfer =
+					data && data.transfer ? data.transfer : null;
+				if (state.status) {
+					state.status.transfer = transfer;
+				}
+				if (transfer) {
+					renderTransfer(transfer);
+				} else {
+					renderWaiting();
+				}
+			} catch (err) {
+				if (stale()) {
+					return;
+				}
+				clear(body);
+				clear(actions);
+				body.textContent =
+					"Could not check for transfers.";
+				var retry = pageButton("Retry", "ghost", function () {
+					refreshReceiveTransfer();
+				});
+				actions.appendChild(retry);
+			}
+		}
+
+		var current =
+			state.status && state.status.transfer
+				? state.status.transfer
+				: null;
+		if (current) {
+			renderTransfer(current);
+		} else {
+			renderWaiting();
+		}
+		refreshReceiveTransfer();
+	}
+
 	async function renderClipboardPage() {
 		clear(els.grid);
 		var buttons = [];
@@ -4263,6 +4520,7 @@
 		});
 		scrollActiveTabIntoView();
 		renderNav();
+		renderSubtabs();
 	}
 
 	function scrollActiveTabIntoView() {
@@ -4282,6 +4540,71 @@
 			target = max;
 		}
 		els.tabs.scrollLeft = target;
+	}
+
+	function visibleSubgroups(group) {
+		var set = {};
+		var list = [];
+		state.actions.forEach(function (action) {
+			if (action.group !== group) {
+				return;
+			}
+			if (!action.subgroup) {
+				return;
+			}
+			if (set[action.subgroup]) {
+				return;
+			}
+			set[action.subgroup] = true;
+			list.push(action.subgroup);
+		});
+		if (group === "Send to Mac" && !set["Receive from Mac"]) {
+			list.push("Receive from Mac");
+		}
+		return list;
+	}
+
+	function renderSubtabs() {
+		if (!els.subtabs) {
+			return;
+		}
+		clear(els.subtabs);
+		var subs = state.group && !isSpecialPage(state.group)
+			? visibleSubgroups(state.group)
+			: [];
+		if (subs.length < 2) {
+			els.subtabs.hidden = true;
+			state.subgroup = "";
+			return;
+		}
+		els.subtabs.hidden = false;
+		if (!state.subgroup || subs.indexOf(state.subgroup) < 0) {
+			state.subgroup = subs[0];
+		}
+		subs.forEach(function (sub) {
+			var tab = document.createElement("button");
+			tab.type = "button";
+			var isReceive = sub === "Receive from Mac";
+			tab.className =
+				"subtab" +
+				(isReceive ? " subtab-receive" : "") +
+				(sub === state.subgroup ? " active" : "");
+			tab.textContent = sub;
+			if (state.group === "Send to Mac") {
+				tab.style.setProperty("--accent", groupColor("Send to Mac"));
+			}
+			tab.setAttribute("role", "tab");
+			tab.setAttribute(
+				"aria-selected",
+				sub === state.subgroup ? "true" : "false"
+			);
+			tab.addEventListener("click", function () {
+				state.subgroup = sub;
+				renderSubtabs();
+				renderGrid();
+			});
+			els.subtabs.appendChild(tab);
+		});
 	}
 
 	function setFilter(value) {
@@ -4316,6 +4639,14 @@
 		els.filterbar.hidden = false;
 		renderNav();
 		var query = state.filter.trim().toLowerCase();
+		if (
+			!query &&
+			state.group === "Send to Mac" &&
+			state.subgroup === "Receive from Mac"
+		) {
+			renderReceiveFromMac();
+			return;
+		}
 		var actions;
 		if (query) {
 			// Search every group, including pinned buttons, but never hidden ones.
@@ -4343,12 +4674,26 @@
 			els.filterClear.hidden = false;
 		} else {
 			actions = state.actions.filter(function (action) {
-				return (
-					action.group === state.group &&
-					!isHidden(action.name) &&
-					!isPinned(action.name) &&
-					(state.showAll || !isMenuAction(action.name))
-				);
+				if (action.group !== state.group) {
+					return false;
+				}
+				if (isHidden(action.name)) {
+					return false;
+				}
+				if (isPinned(action.name)) {
+					return false;
+				}
+				if (!state.showAll && isMenuAction(action.name)) {
+					return false;
+				}
+				if (
+					state.subgroup &&
+					action.subgroup &&
+					action.subgroup !== state.subgroup
+				) {
+					return false;
+				}
+				return true;
 			});
 			els.filterCount.hidden = true;
 			els.filterClear.hidden = true;
@@ -4386,6 +4731,12 @@
 
 			button.appendChild(icon);
 			button.appendChild(label);
+			if (action.note) {
+				var note = document.createElement("span");
+				note.className = "action-note";
+				note.textContent = action.note;
+				button.appendChild(note);
+			}
 			if (query) {
 				var tag = document.createElement("span");
 				tag.className = "group-tag";
@@ -4686,6 +5037,156 @@
 		}
 	}
 
+	async function sendFilesToMac() {
+		if (state.busy) {
+			return;
+		}
+		state.busy = true;
+		var input = document.createElement("input");
+		input.type = "file";
+		input.multiple = true;
+		input.accept = "*/*";
+		input.style.display = "none";
+		document.body.appendChild(input);
+
+		var files = await new Promise(function (resolve) {
+			input.addEventListener("change", function () {
+				var selected = input.files
+					? Array.prototype.slice.call(input.files)
+					: [];
+				input.remove();
+				resolve(selected);
+			});
+			input.addEventListener("cancel", function () {
+				input.remove();
+				resolve([]);
+			});
+			input.click();
+		});
+
+		if (!files.length) {
+			setStatus("info", "No files selected.");
+			state.busy = false;
+			return;
+		}
+
+		var total = files.length;
+		var results = new Array(total);
+		var completed = 0;
+
+		function formatSize(bytes) {
+			if (bytes >= 1048576) {
+				return (bytes / 1048576).toFixed(1) + " MB";
+			}
+			return (bytes / 1024).toFixed(1) + " KB";
+		}
+
+		function renderProgress() {
+			var ok = 0;
+			var fail = 0;
+			var lines = [];
+			for (var i = 0; i < results.length; i++) {
+				var r = results[i];
+				if (!r) {
+					continue;
+				}
+				lines.push(r.line);
+				if (r.ok) {
+					ok++;
+				} else {
+					fail++;
+				}
+			}
+			var summary =
+				ok +
+				" of " +
+				total +
+				" file" +
+				(total === 1 ? "" : "s") +
+				" sent";
+			if (fail) {
+				summary += ", " + fail + " failed";
+			}
+			summary += ".";
+			var text = lines.join("\n");
+			if (total > 1 || completed === total) {
+				text = text ? text + "\n" + summary : summary;
+			}
+			setStatus(fail ? "err" : completed === total ? "ok" : "busy", text);
+		}
+
+		function readFileAsBase64(file) {
+			return new Promise(function (resolve, reject) {
+				var reader = new FileReader();
+				reader.onload = function () {
+					var result = String(reader.result || "");
+					var comma = result.indexOf(",");
+					resolve(comma >= 0 ? result.slice(comma + 1) : result);
+				};
+				reader.onerror = function () {
+					reject(new Error("Could not read file."));
+				};
+				reader.readAsDataURL(file);
+			});
+		}
+
+		async function uploadOne(index) {
+			var file = files[index];
+			if (file.size > 10 * 1024 * 1024) {
+				results[index] = {
+					ok: false,
+					line: "Failed: " + file.name + " (too large, max 10 MB)"
+				};
+				completed++;
+				renderProgress();
+				return;
+			}
+			try {
+				var base64 = await readFileAsBase64(file);
+				await api("/file", {
+					method: "POST",
+					body: JSON.stringify({ name: file.name, data: base64 })
+				});
+				results[index] = {
+					ok: true,
+					line: "Sent \u2713 " + file.name + " (" + formatSize(file.size) + ")"
+				};
+			} catch (err) {
+				results[index] = {
+					ok: false,
+					line:
+						"Failed: " +
+						file.name +
+						" (" +
+						(err.message || "failed") +
+						")"
+				};
+			}
+			completed++;
+			renderProgress();
+		}
+
+		setStatus(
+			"busy",
+			"Sending " + total + " file" + (total === 1 ? "" : "s") + "\u2026"
+		);
+
+		var limit = Math.min(4, total);
+		var next = 0;
+		async function worker() {
+			while (next < total) {
+				var index = next++;
+				await uploadOne(index);
+			}
+		}
+		var workers = [];
+		for (var w = 0; w < limit; w++) {
+			workers.push(worker());
+		}
+		await Promise.all(workers);
+		state.busy = false;
+	}
+
 	async function copyShotToPhone() {
 		try {
 			if (!state.shotUrl) {
@@ -4960,7 +5461,10 @@
 		}
 
 		var text = null;
-		if (action.name === "audio_output_select") {
+		if (action.name === "send_file") {
+			await sendFilesToMac();
+			return;
+		} else if (action.name === "audio_output_select") {
 			text = await openOutputPicker();
 			if (text === null) {
 				return;

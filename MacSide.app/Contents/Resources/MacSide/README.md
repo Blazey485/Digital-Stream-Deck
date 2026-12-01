@@ -81,7 +81,7 @@ center. Grouped by category:
 | ⚙️ System | 21 | Lock, Wake, Unlock, Wi-Fi, Dark/light, Brightness, Screenshot, Sleep, Empty trash, Eject, Quiet + lock, Restart, Shut down, … |
 | 🪟 Spaces | 3 | Previous, Next, Mission Control |
 | 🎵 Media | 9 | Play/pause, Next/Prev track, Set volume, Mute, output switching |
-| 📋 Clipboard | 2 | Read clipboard, Send to clipboard |
+| 📤 Send to Mac | 4 | Read clipboard, Send to clipboard, Send files, Receive from Mac |
 | 🎬 Scenes | 4 built-in | Movie time, Focus mode, Presenting, Leave desk (+ up to 12 of your own) |
 | 🧩 Custom | ∞ | Your own apps, scripts, scenes, clips |
 

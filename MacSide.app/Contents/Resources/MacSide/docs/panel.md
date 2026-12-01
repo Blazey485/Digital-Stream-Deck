@@ -129,7 +129,7 @@ Favorite more from **i** or Arrange. Saved layouts keep your choices.
 
 ## Built-in actions
 
-The shipped `ACTIONS` list has **40 buttons**.
+The shipped `ACTIONS` list has **41 buttons**.
 
 Restart the server after editing `core/server.py`, then reload the page. The
 internal names are in `GET /actions`.
@@ -177,9 +177,11 @@ keys.
 
 Audio output needs `switchaudio-osx`. Exact volume runs 0–100 through a slider.
 
-### Clipboard (2)
+### Send to Mac (4)
 
-Read clipboard and Send to clipboard, both under the menu.
+Read clipboard, Send to clipboard (both under the menu), Send files
+(upload files from the phone to the Mac's `sent from phone` Downloads folder),
+and Receive from Mac (download a file/folder the Mac staged for the phone).
 
 Clipboard contents may include secrets, and **Send to clipboard** replaces what
 is there. Nothing is passed through a shell.

@@ -18,7 +18,7 @@
 		</data>
 		<key>Resources/MacSide/README.md</key>
 		<data>
-		rp92Odvd/tEQ90pVaxITpnZcH5M=
+		vwYXKEhIwNdllX8bpJXMiBsHr5M=
 		</data>
 		<key>Resources/MacSide/TLDR.md</key>
 		<data>
@@ -34,7 +34,7 @@
 		</data>
 		<key>Resources/MacSide/core/app/MacSideApp.m</key>
 		<data>
-		mQSG9l5KufRQhFRtblVOWDWq08I=
+		PLry7b3vX6luJyFjvj8P36zz8rk=
 		</data>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
 		<data>
@@ -46,19 +46,19 @@
 		</data>
 		<key>Resources/MacSide/core/panel.css</key>
 		<data>
-		QrCnjRTyytAOnK2nJ0ZqYcxA8Ks=
+		4l99aCi9PjHLkfpzIChGFQYw3c4=
 		</data>
 		<key>Resources/MacSide/core/panel.html</key>
 		<data>
-		sfaDOVirH+ek3AGv6PPSZn7yf8k=
+		Zd3LvOu45IU+UD3hYdsRMzakZnU=
 		</data>
 		<key>Resources/MacSide/core/panel.js</key>
 		<data>
-		Hlhdl2VzrXrX16HQpxS81wuoEVY=
+		tqFh+rS3SJh1iz7BtycbAErrhso=
 		</data>
 		<key>Resources/MacSide/core/server.py</key>
 		<data>
-		C7z2Nf6TCmcl7Xh92A5HxpKcxm8=
+		FN+k5JbxFuYe8g4opIvKpFOR4vM=
 		</data>
 		<key>Resources/MacSide/core/sw.js</key>
 		<data>
@@ -78,11 +78,11 @@
 		</data>
 		<key>Resources/MacSide/docs/http-api.md</key>
 		<data>
-		t5W8s6OUh5fldkd0/PeFjkJ7VAM=
+		BC9Fl43YDb2+GKl1q8un2GfSQMU=
 		</data>
 		<key>Resources/MacSide/docs/panel.md</key>
 		<data>
-		shoLDujJdr6sUTZLpvoBedGQ0zI=
+		ZDnxvKJhB9KmSB+mMDZKOVzbCL4=
 		</data>
 		<key>Resources/MacSide/docs/permissions.md</key>
 		<data>
@@ -276,7 +276,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			hWypeOdlNNKKX1NrFS17hVQ2DXqd2HXO9izyWwAEVIs=
+			nWUJeitpkorKA/wKkz2IssHTlOzo/KGQ+s2zAwH4jf8=
 			</data>
 		</dict>
 		<key>Resources/MacSide/TLDR.md</key>
@@ -304,7 +304,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			sjEpyYGj05fZZaomN5DUbrx39GHPpH/nYUotaUxmjNU=
+			KHG7jEidQfWgs8SWleA7pJVNWu+oh9M0cbkfZBtgWcY=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/launcher/MacSideLauncher.m</key>
@@ -325,28 +325,28 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			8+ymZ8KOHl1z9NreojWLUGNFkeXcBwEXkO0eSWLZHhA=
+			QIvs1CXmRHyzk5Mvgl88lo9YTA0CA4Ftzgx3uIazEOY=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/panel.html</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			EGRxd8R5hqW7AZA8/tU1tb9EPMkNAtSjDoUsMZPeGNg=
+			AB3AM+bqbmbH/694m6oXlVg3d3PgWkyOlLnItKecg2U=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/panel.js</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			ZD0XpVa79H4uo1NY/2uBopOL4F8BIgZ5gQPm1dRGRUU=
+			AJuuq4/mywtoOaJFVYqMn1AjFqR+V9h6YhTIzPIpC90=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/server.py</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			oiw4+MFqXRqAVbcupnHOk+kmeTYUqH8OC5nSBcRXah8=
+			xn6RuWutxlau/px4uaWm0kbaTte0vl6+7TZ1WyH4BYw=
 			</data>
 		</dict>
 		<key>Resources/MacSide/core/sw.js</key>
@@ -381,14 +381,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			habxYXj4dFNXSor1j/7PQA5TMQ4ZJk1i4UwMcBqNA6k=
+			zjkOzKKfUC6NH+WMweZjmwmzfwwtywH+n9wXrEX4Hzo=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/panel.md</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			JJg0m/Gmh6twu2mOcIopU9TOR7JGLci/hr0JcJrO5sI=
+			nSuL4/VkrJ2kray+D5fBW+0su2n2nhDoPh5ApPn5XCQ=
 			</data>
 		</dict>
 		<key>Resources/MacSide/docs/permissions.md</key>

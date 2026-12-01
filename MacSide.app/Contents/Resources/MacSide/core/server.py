@@ -115,6 +115,11 @@ DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 128 * 1024
 MAX_BACKUP_BODY_BYTES = 2 * 1024 * 1024
+MAX_FILE_BODY_BYTES = 14 * 1024 * 1024
+MAX_TRANSFER_BYTES = 10 * 1024 * 1024
+MAX_TRANSFER_BODY_BYTES = 14 * 1024 * 1024
+TRANSFER_TTL_SECONDS = 15 * 60
+TRANSFER_DIR = STATE_DIR / "transfers"
 MAX_TEXT_CHARS = 4000
 MAX_ACTIVITY_ENTRIES = 100
 MAX_CLIPS = 10
@@ -603,7 +608,8 @@ ACTIONS = {
     # ---------------------------------------------------------- Clipboard --
     "clipboard_get": {
         "label": "Read clipboard",
-        "group": "Clipboard",
+        "group": "Send to Mac",
+        "subgroup": "Clipboard",
         "icon": "\U0001f4cb",
         "cmd": ["/usr/bin/pbpaste"],
         "show_output": True,
@@ -611,7 +617,8 @@ ACTIONS = {
     },
     "clipboard_set": {
         "label": "Send to clipboard",
-        "group": "Clipboard",
+        "group": "Send to Mac",
+        "subgroup": "Clipboard",
         "icon": "\U0001f4e5",
         "cmd": ["/bin/zsh", "{app}/scripts/set-clipboard.sh"],
         "input": {
@@ -621,6 +628,18 @@ ACTIONS = {
             "multiline": True,
         },
         "done": "Copied text to the Mac clipboard.",
+    },
+    "send_file": {
+        "label": "Send files",
+        "group": "Send to Mac",
+        "subgroup": "Send files",
+        "icon": "\U0001f4e4",
+        "cmd": ["/bin/zsh", "-c", "echo 'Use the Send files button in the panel.'"],
+        "timeout": 20,
+        "confirm": False,
+        "show_output": False,
+        "note": "Files save to a folder named \"sent from phone\" in your Downloads (up to 10 MB each). For larger files use AirDrop (Mac/iPhone) or LocalSend (Android/Windows/Linux).",
+        "done": "Files sent to the Mac.",
     },
 
     "volume_mute": {
@@ -2472,13 +2491,120 @@ def short_output(cmd, timeout=2):
     return proc.stdout or ""
 
 
+_transfer_lock = threading.Lock()
+_transfer = None
+
+
+def _transfer_dir():
+    TRANSFER_DIR.mkdir(parents=True, exist_ok=True)
+    return TRANSFER_DIR
+
+
+def _transfer_public(transfer):
+    if not transfer:
+        return None
+    return {
+        "ok": True,
+        "token": transfer["token"],
+        "name": transfer["name"],
+        "size": transfer["size"],
+        "kind": transfer.get("kind", "file"),
+        "created_at": transfer["created_at"],
+        "expires_at": transfer["expires_at"],
+    }
+
+
+def _transfer_clear_locked():
+    global _transfer
+    if not _transfer:
+        return
+    path = _transfer.get("path")
+    if path:
+        try:
+            Path(path).unlink(missing_ok=True)
+        except Exception:
+            pass
+        try:
+            parent = Path(path).parent
+            if parent != TRANSFER_DIR and parent.exists():
+                parent.rmdir()
+        except Exception:
+            pass
+    _transfer = None
+
+
+def clear_transfer():
+    with _transfer_lock:
+        _transfer_clear_locked()
+
+
+def get_transfer():
+    now = time.time()
+    with _transfer_lock:
+        global _transfer
+        if not _transfer:
+            return None
+        if now >= _transfer.get("expires_at", 0):
+            _transfer_clear_locked()
+            return None
+        path = Path(_transfer.get("path", ""))
+        if not path.exists():
+            _transfer_clear_locked()
+            return None
+        return _transfer_public(_transfer)
+
+
+def stage_transfer(name, file_bytes, kind="file"):
+    if not isinstance(file_bytes, (bytes, bytearray)):
+        raise ValueError("Missing file data.")
+    if len(file_bytes) > MAX_TRANSFER_BYTES:
+        raise ValueError("File too large (max 10 MB).")
+    safe_name = os.path.basename(str(name or "").strip())
+    if not safe_name:
+        raise ValueError("Missing file name.")
+    if "/" in safe_name or "\\" in safe_name or ".." in safe_name or safe_name.startswith("."):
+        raise ValueError("Invalid file name.")
+    stem, suffix = os.path.splitext(safe_name)
+    stem = re.sub(r"[^A-Za-z0-9 _().-]", "_", stem).strip(" ._-") or "file"
+    suffix = re.sub(r"[^A-Za-z0-9.]", "", suffix).strip(".")
+    if suffix:
+        suffix = "." + suffix[:16]
+    max_stem = 80 - len(suffix)
+    stem = stem[:max_stem].rstrip(" ._-") or "file"
+    safe_name = stem + suffix
+
+    token = secrets.token_urlsafe(24)
+    now = time.time()
+    folder = _transfer_dir() / token
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / safe_name
+    path.write_bytes(file_bytes)
+
+    transfer = {
+        "token": token,
+        "name": safe_name,
+        "size": len(file_bytes),
+        "kind": "folder" if kind == "folder" else "file",
+        "path": str(path),
+        "created_at": now,
+        "expires_at": now + TRANSFER_TTL_SECONDS,
+    }
+    with _transfer_lock:
+        _transfer_clear_locked()
+        global _transfer
+        _transfer = transfer
+    return _transfer_public(transfer)
+
+
 def system_status():
     """Cached snapshot for the phone's live badges. No shell, no phone input."""
     now = time.monotonic()
     with _status_lock:
         cached = _status_cache["data"]
         if cached is not None and now - _status_cache["at"] < _STATUS_TTL:
-            return dict(cached)
+            data = dict(cached)
+            data["transfer"] = get_transfer()
+            return data
 
     volume = None
     muted = None
@@ -2520,8 +2646,9 @@ def system_status():
     }
     with _status_lock:
         _status_cache["at"] = now
-        _status_cache["data"] = data
-    return dict(data)
+        _status_cache["data"] = dict(data)
+    data["transfer"] = get_transfer()
+    return data
 
 
 def invalidate_status_cache():
@@ -2769,6 +2896,7 @@ def public_action(name, spec):
         "name": name,
         "label": spec["label"],
         "group": spec["group"],
+        "subgroup": spec.get("subgroup", ""),
         "icon": spec.get("icon", "\u2022"),
         "confirm": bool(spec.get("confirm", False)),
         "confirm_text": spec.get("confirm_text") or "",
@@ -3626,6 +3754,19 @@ class MacSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "clips": load_clips()})
             return
 
+        if path == "/transfer":
+            if not self._require_auth():
+                return
+            self._send_json(200, {"ok": True, "transfer": get_transfer()})
+            return
+
+        if path.startswith("/transfer/download/"):
+            if not self._require_auth():
+                return
+            token = path.rsplit("/", 1)[-1]
+            self._handle_transfer_download(token)
+            return
+
         if path == "/backup":
             if not self._require_auth():
                 return
@@ -3741,6 +3882,8 @@ class MacSideHandler(BaseHTTPRequestHandler):
             "/screenshot/save",
             "/screenshot/delete",
         )
+        is_file = path == "/file"
+        is_transfer = path in ("/transfer", "/transfer/clear")
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
         if (
             not is_action
@@ -3757,6 +3900,8 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_clip_clear
             and not is_backup
             and not is_shot
+            and not is_file
+            and not is_transfer
             and path != "/pair/request"
             and not is_pair_admin
         ):
@@ -3789,7 +3934,14 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
-        body_limit = MAX_BACKUP_BODY_BYTES if is_backup else MAX_BODY_BYTES
+        if is_backup:
+            body_limit = MAX_BACKUP_BODY_BYTES
+        elif is_file:
+            body_limit = MAX_FILE_BODY_BYTES
+        elif is_transfer:
+            body_limit = MAX_TRANSFER_BODY_BYTES
+        else:
+            body_limit = MAX_BODY_BYTES
         if length < 0 or length > body_limit:
             self._send_json(
                 413, {"ok": False, "message": "Request body too large."}, close=True
@@ -3833,6 +3985,25 @@ class MacSideHandler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             self._handle_backup_post(raw)
+            return
+
+        if is_file:
+            if not self._require_auth():
+                return
+            self._handle_file_post(raw)
+            return
+
+        if is_transfer:
+            if not self._require_auth():
+                return
+            if path == "/transfer/clear":
+                clear_transfer()
+                self._send_json(
+                    200,
+                    {"ok": True, "message": "Transfer cleared.", "transfer": None},
+                )
+                return
+            self._handle_transfer_post(raw)
             return
 
         if is_scripts:
@@ -4217,6 +4388,188 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._send_json(
             200, {"ok": True, "clips": clips, "message": "Saved to the clip list."}
         )
+
+    def _handle_file_post(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        name = str(payload.get("name") or "").strip()
+        data_b64 = payload.get("data")
+        if not name:
+            self._send_json(400, {"ok": False, "message": "Missing file name."})
+            return
+        if not isinstance(data_b64, str):
+            self._send_json(400, {"ok": False, "message": "Missing file data."})
+            return
+        # Safe filename: no path separators, no traversal, no hidden names.
+        if "/" in name or "\\" in name or ".." in name:
+            self._send_json(400, {"ok": False, "message": "Invalid file name."})
+            return
+        name = os.path.basename(name)
+        # Sanitize weird/unicode characters to safe ASCII-ish characters.
+        stem, suffix = os.path.splitext(name)
+        stem = re.sub(r"[^A-Za-z0-9 _().-]", "_", stem)
+        suffix = re.sub(r"[^A-Za-z0-9.]", "", suffix)
+        stem = re.sub(r"[ _.-]+", lambda m: m.group(0)[0], stem).strip(" ._-")
+        suffix = suffix.strip(".")
+        if not stem:
+            stem = "file"
+        if suffix:
+            suffix = "." + suffix[:16]
+        max_stem = 64 - len(suffix)
+        if max_stem < 1:
+            suffix = ""
+            max_stem = 64
+        stem = stem[:max_stem].rstrip(" ._-") or "file"
+        name = stem + suffix
+        if name.startswith(".") or len(name) > 64:
+            self._send_json(400, {"ok": False, "message": "Invalid file name."})
+            return
+
+        try:
+            file_bytes = base64.b64decode(data_b64, validate=True)
+        except Exception:
+            self._send_json(400, {"ok": False, "message": "Invalid base64 data."})
+            return
+
+        if len(file_bytes) > 10 * 1024 * 1024:
+            self._send_json(
+                413, {"ok": False, "message": "File too large (max 10 MB)."}
+            )
+            return
+
+        dest_dir = Path.home() / "Downloads" / "sent from phone"
+        try:
+            dest_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self._send_json(
+                500, {"ok": False, "message": "Could not create destination folder."}
+            )
+            return
+
+        # Avoid overwriting: append (1), (2), ... if needed.
+        dest = dest_dir / name
+        if dest.exists():
+            stem = dest.stem
+            suffix = dest.suffix
+            i = 1
+            while True:
+                candidate = dest_dir / ("%s (%d)%s" % (stem, i, suffix))
+                if not candidate.exists():
+                    dest = candidate
+                    break
+                i += 1
+                if i > 999:
+                    self._send_json(
+                        500, {"ok": False, "message": "Too many files with that name."}
+                    )
+                    return
+
+        try:
+            dest.write_bytes(file_bytes)
+        except OSError as exc:
+            self._send_json(
+                500, {"ok": False, "message": "Could not save file: %s" % exc}
+            )
+            return
+
+        self._snapshot_backup()
+        size_text = (
+            "%.1f MB" % (len(file_bytes) / 1048576.0)
+            if len(file_bytes) >= 1048576
+            else "%.1f KB" % (len(file_bytes) / 1024.0)
+        )
+        try:
+            subprocess.Popen(
+                [
+                    "/usr/bin/osascript",
+                    "-e",
+                    'display notification "%s" with title "MacSide" subtitle "File received"'
+                    % ("%s (%s)" % (dest.name, size_text)).replace("\\", "").replace('"', ""),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            pass
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "message": "Saved %s (%s)." % (dest.name, size_text),
+                "path": str(dest),
+                "size": len(file_bytes),
+            },
+        )
+
+    def _handle_transfer_post(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        name = str(payload.get("name") or "").strip()
+        data_b64 = payload.get("data")
+        kind = str(payload.get("kind") or "file").strip().lower()
+        if kind not in ("file", "folder"):
+            kind = "file"
+        if not name:
+            self._send_json(400, {"ok": False, "message": "Missing file name."})
+            return
+        if not isinstance(data_b64, str):
+            self._send_json(400, {"ok": False, "message": "Missing file data."})
+            return
+        try:
+            file_bytes = base64.b64decode(data_b64, validate=True)
+        except Exception:
+            self._send_json(400, {"ok": False, "message": "Invalid base64 data."})
+            return
+        try:
+            transfer = stage_transfer(name, file_bytes, kind=kind)
+        except ValueError as exc:
+            msg = str(exc)
+            status = 413 if "too large" in msg.lower() else 400
+            self._send_json(status, {"ok": False, "message": msg})
+            return
+        except OSError:
+            self._send_json(
+                500, {"ok": False, "message": "Could not stage transfer on the Mac."}
+            )
+            return
+        self._send_json(200, {"ok": True, "transfer": transfer, "message": "Transfer ready."})
+
+    def _handle_transfer_download(self, token):
+        transfer = get_transfer()
+        if not transfer or not token or token != transfer.get("token"):
+            self._send_json(404, {"ok": False, "message": "No transfer available."})
+            return
+        with _transfer_lock:
+            current = dict(_transfer) if _transfer else None
+        if not current or current.get("token") != token:
+            self._send_json(404, {"ok": False, "message": "No transfer available."})
+            return
+        path = Path(current.get("path", ""))
+        try:
+            body = path.read_bytes()
+        except OSError:
+            clear_transfer()
+            self._send_json(404, {"ok": False, "message": "Transfer file is missing."})
+            return
+        name = current.get("name") or "download"
+        safe_name = name.replace('"', "").replace("\\", "")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition", 'attachment; filename="%s"' % safe_name)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        clear_transfer()
 
     def _handle_custom_post(self, path, raw):
         payload, error = self._parse_json_object(raw)

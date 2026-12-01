@@ -47,6 +47,11 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 | `GET` | `/system-info` | CPU cores/load, memory, disk, uptime, IP, volume, mute, battery |
 | `GET` | `/clipboard` | saved phone clips (newest first) |
 | `POST` | `/clipboard` | `{text}` save clip, max 10 × 2000 chars |
+| `POST` | `/file` | `{name,data}` (base64) save a file to `~/Downloads/sent from phone/`, max 10 MB |
+| `GET` | `/transfer` | current Mac→phone transfer, or `null` |
+| `POST` | `/transfer` | `{name,data,kind}` (base64) stage a file/folder zip for phone download, max 10 MB |
+| `POST` | `/transfer/clear` | clear the current Mac→phone transfer |
+| `GET` | `/transfer/download/<token>` | download the staged transfer (auth required) |
 | `POST` | `/clipboard/delete` | `{id}` remove one clip |
 | `POST` | `/clipboard/clear` | **admin** clear all clips |
 | `GET` | `/backup` | current backup, timestamp, and older snapshots |
