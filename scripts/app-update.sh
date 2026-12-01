@@ -249,11 +249,12 @@ if [ -d "$SRC/MacSide.app" ]; then
     /bin/rm -rf "$STAGED" || fail_install "Could not clear the staged app bundle."
     /usr/bin/ditto "$SRC/MacSide.app" "$STAGED" >/dev/null 2>&1 \
         || fail_install "Could not stage the updated app bundle."
-    if ! /bin/zsh "$HELPER" verify-app "$STAGED" "$TEAM_ID"; then
-        /bin/rm -rf "$STAGED" || true
-        fail_install "Staged app bundle failed signature verification."
-    fi
-    if ! "$PY" - "$STAGED" "$LATEST" "$TEAM_ID" > "$STATE_DIR/update/app-update.json" <<'PY'
+    if [ "$ALLOW_UNSIGNED_UPDATES" != "1" ] || [ -n "$TEAM_ID" ]; then
+        if ! /bin/zsh "$HELPER" verify-app "$STAGED" "$TEAM_ID"; then
+            /bin/rm -rf "$STAGED" || true
+            fail_install "Staged app bundle failed signature verification."
+        fi
+        if ! "$PY" - "$STAGED" "$LATEST" "$TEAM_ID" > "$STATE_DIR/update/app-update.json" <<'PY'
 import json
 import sys
 print(json.dumps({
@@ -264,11 +265,16 @@ print(json.dumps({
     "verified": True,
 }))
 PY
-    then
-        fail_install "Could not record the staged app update."
+        then
+            fail_install "Could not record the staged app update."
+        fi
+        printf '%s\n' "$TEAM_ID" > "$STATE_DIR/update/expected-team-id" \
+            || fail_install "Could not record the expected Team ID."
+    else
+        # Unverified: stage app bundle but do not verify; do not set app-update.json swap.
+        print -r -- "Unverified update: staged app bundle without signature verification; app bundle swap will be skipped." >&2
+        /bin/rm -rf "$STAGED" || true
     fi
-    printf '%s\n' "$TEAM_ID" > "$STATE_DIR/update/expected-team-id" \
-        || fail_install "Could not record the expected Team ID."
 fi
 
 if ! "$PY" - "$LATEST" > "$STATE_DIR/update/installed.json" <<'PY'
