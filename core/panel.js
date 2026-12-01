@@ -2340,6 +2340,12 @@
 			renderSubtabs();
 			renderGrid();
 			renderNav();
+			requestAnimationFrame(function () {
+				var scroller = document.querySelector("main");
+				if (scroller) {
+					scroller.scrollTop = 0;
+				}
+			});
 			return;
 		}
 		state.group = id;
@@ -2352,10 +2358,12 @@
 		} catch (err) {}
 		renderTabs();
 		renderGrid();
-		var scroller = document.querySelector("main");
-		if (scroller) {
-			scroller.scrollTop = 0;
-		}
+		requestAnimationFrame(function () {
+			var scroller = document.querySelector("main");
+			if (scroller) {
+				scroller.scrollTop = 0;
+			}
+		});
 	}
 
 	function renderSpecialPage(id) {
