@@ -179,6 +179,13 @@ if [ "$ALLOW_UNSIGNED_UPDATES" != "1" ] || [ -n "$TEAM_ID" ]; then
     fi
 else
     print -r -- "Unverified update: skipping signature/Team ID verification." >&2
+    /bin/mkdir -p "$TMP/unpacked" || exit 1
+    if ! /usr/bin/ditto -x -k "$TMP/MacSide.zip" "$TMP/unpacked" >/dev/null 2>&1; then
+        if ! /usr/bin/unzip -q "$TMP/MacSide.zip" -d "$TMP/unpacked" >/dev/null 2>&1; then
+            print -r -- '{"ok":false,"message":"Could not extract the update package."}'
+            exit 1
+        fi
+    fi
 fi
 
 SRC="$TMP/unpacked/MacSide"
