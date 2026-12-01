@@ -23,6 +23,7 @@ Everything you can change is in the ACTIONS block. Restart after editing.
 import argparse
 import base64
 import errno
+import gzip
 import hashlib
 import hmac
 import ipaddress
@@ -47,7 +48,7 @@ APP_DIR = CORE_DIR.parent
 PANEL_FILE = CORE_DIR / "panel.html"
 PANEL_CSS = CORE_DIR / "panel.css"
 PANEL_JS = CORE_DIR / "panel.js"
-PANEL_LOGO = CORE_DIR / "Logo.png"
+PANEL_LOGO = CORE_DIR / "logo-192.png"
 PANEL_MANIFEST = CORE_DIR / "manifest.webmanifest"
 PANEL_SW = CORE_DIR / "sw.js"
 PANEL_FILES = (
@@ -58,6 +59,46 @@ PANEL_FILES = (
     PANEL_MANIFEST,
     PANEL_SW,
 )
+
+# Shell assets (HTML/CSS/JS/manifest) change only when the project is updated,
+# but they used to be re-read from disk on every request and sent with
+# `Cache-Control: no-store`, so every panel open re-downloaded ~466 KB raw with
+# no compression and no way for the browser to say "I already have this".
+# They are now kept in memory (keyed by mtime), gzipped once, and revalidated
+# with an ETag: a reload costs a few hundred bytes of 304 instead of 466 KB.
+# Live API data keeps `no-store` (see _send_json) -- only static files change.
+ASSET_CACHE_CONTROL = "no-cache"
+_asset_cache = {}
+_asset_lock = threading.Lock()
+_panel_cache = {"key": None, "entry": None}
+
+
+def load_asset(path):
+    """Return a cached {raw, gzip, etag, etag_gz} snapshot of a static file."""
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    key = str(path)
+    with _asset_lock:
+        entry = _asset_cache.get(key)
+        if entry is not None and entry["mtime"] == mtime:
+            return entry
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.sha256(raw).hexdigest()[:32]
+    entry = {
+        "mtime": mtime,
+        "raw": raw,
+        "gzip": gzip.compress(raw, 6),
+        "etag": '"%s"' % digest,
+        "etag_gz": '"%s-gz"' % digest,
+    }
+    with _asset_lock:
+        _asset_cache[key] = entry
+    return entry
 # The bundled Mac app keeps user data outside its writable app bundle. CLI
 # users still get the traditional APP_DIR/.state directory unless they set
 # MACSIDE_STATE_DIR explicitly.
@@ -1817,10 +1858,21 @@ def save_layout(data):
     os.replace(tmp, LAYOUT_FILE)
 
 
+_ui_prefs_cache = {"mtime": None, "data": None}
+_ui_prefs_lock = threading.Lock()
+
+
 def load_ui_prefs():
     """Read Mac-app-owned UI defaults, ignoring bad or stale values."""
+    try:
+        mtime = UI_FILE.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    with _ui_prefs_lock:
+        if _ui_prefs_cache["mtime"] == mtime and _ui_prefs_cache["data"] is not None:
+            return dict(_ui_prefs_cache["data"])
     data = {}
-    if UI_FILE.exists():
+    if mtime is not None:
         try:
             loaded = json.loads(UI_FILE.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
@@ -1830,7 +1882,11 @@ def load_ui_prefs():
     theme = data.get("phone_theme")
     if not isinstance(theme, str) or theme not in PHONE_THEMES:
         theme = DEFAULT_PHONE_THEME
-    return {"phone_theme": theme}
+    result = {"phone_theme": theme}
+    with _ui_prefs_lock:
+        _ui_prefs_cache["mtime"] = mtime
+        _ui_prefs_cache["data"] = result
+    return dict(result)
 
 
 def load_activity():
@@ -3573,10 +3629,52 @@ class MacSideHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def _serve_panel(self):
+    def _wants_gzip(self):
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
+    def _send_asset(self, entry, content_type, body=None, gzippable=True):
+        """Send a static file with an ETag, gzip, and a 304 path.
+
+        `body` overrides the cached bytes when the response depends on server
+        state (the panel HTML carries the Mac-side default theme).
+        """
+        gzip_ok = gzippable and self._wants_gzip()
+        if body is None:
+            out = entry["gzip"] if gzip_ok else entry["raw"]
+            etag = entry["etag_gz"] if gzip_ok else entry["etag"]
+        else:
+            # A custom body cannot use the precomputed digest.
+            out = gzip.compress(body, 6) if gzip_ok else body
+            digest = hashlib.sha256(body).hexdigest()[:32]
+            etag = '"%s-gz"' % digest if gzip_ok else '"%s"' % digest
+
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+            self.send_header("Vary", "Accept-Encoding")
+            self.end_headers()
+            return
+
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        if gzip_ok:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(out)))
+        self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+        self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
         try:
-            body = PANEL_FILE.read_bytes()
-        except OSError:
+            self.wfile.write(out)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _serve_panel(self):
+        entry = load_asset(PANEL_FILE)
+        if entry is None:
             self._send_json(
                 500,
                 {"ok": False, "message": "panel.html is missing next to server.py."},
@@ -3584,16 +3682,49 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
         # The Mac app writes ui.json; serve its phone color as the starting
         # theme. Phones with a saved color keep their own choice (panel.js).
-        theme = load_ui_prefs()["phone_theme"].encode("ascii")
-        body = body.replace(
-            PANEL_THEME_MARKER,
-            b'<meta name="macside-default-theme" content="' + theme + b'" />',
-            1,
-        )
+        theme = load_ui_prefs()["phone_theme"]
+        # The themed HTML only changes when the file or the theme changes, so
+        # it is cached instead of rebuilt and re-hashed on every request.
+        key = (entry["mtime"], theme)
+        with _asset_lock:
+            if _panel_cache["key"] != key:
+                body = entry["raw"].replace(
+                    PANEL_THEME_MARKER,
+                    b'<meta name="macside-default-theme" content="'
+                    + theme.encode("ascii")
+                    + b'" />',
+                    1,
+                )
+                gzip_body = gzip.compress(body, 6)
+                digest = hashlib.sha256(body).hexdigest()[:32]
+                _panel_cache["key"] = key
+                _panel_cache["entry"] = {
+                    "body": body,
+                    "gzip": gzip_body,
+                    "etag": '"%s"' % digest,
+                    "etag_gz": '"%s-gz"' % digest,
+                }
+            cached = _panel_cache["entry"]
+
+        gzip_ok = self._wants_gzip()
+        out = cached["gzip"] if gzip_ok else cached["body"]
+        etag = cached["etag_gz"] if gzip_ok else cached["etag"]
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+            self.send_header("Vary", "Accept-Encoding")
+            self.end_headers()
+            return
+
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        if gzip_ok:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(out)))
+        self.send_header("Cache-Control", ASSET_CACHE_CONTROL)
+        self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -3609,30 +3740,19 @@ class MacSideHandler(BaseHTTPRequestHandler):
         )
         self.end_headers()
         try:
-            self.wfile.write(body)
+            self.wfile.write(out)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
     def _serve_asset(self, asset, content_type, missing_name):
-        try:
-            body = asset.read_bytes()
-        except OSError:
+        entry = load_asset(asset)
+        if entry is None:
             self._send_json(
                 500,
                 {"ok": False, "message": missing_name + " is missing next to server.py."},
             )
             return
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.end_headers()
-        try:
-            self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        self._send_asset(entry, content_type)
 
     def _origin_ok(self):
         origin = self.headers.get("Origin")

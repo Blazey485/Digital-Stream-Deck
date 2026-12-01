@@ -41,7 +41,7 @@ if [ "${1:-}" = "--apply" ]; then
     fi
 
     /bin/mkdir -p "$DST/core" || exit 1
-    for name in server.py panel.html panel.css panel.js Logo.png manifest.webmanifest sw.js LICENSE; do
+    for name in server.py panel.html panel.css panel.js Logo.png logo-192.png manifest.webmanifest sw.js LICENSE; do
         if [ -f "$SRC/core/$name" ]; then
             if [ -L "$DST/core/$name" ]; then exit 1; fi
             /bin/cp "$SRC/core/$name" "$DST/core/$name" || exit 1
@@ -163,14 +163,26 @@ MANIFEST_REQUIRED=0
 [ -z "$MANIFEST_URL" ] || MANIFEST_REQUIRED=1
 [ -n "$MANIFEST_URL" ] || MANIFEST_URL="${RELEASE_URL%/*}/SHA256SUMS"
 
-ETAG="$(/usr/bin/curl -fsSLI --connect-timeout 5 --max-time 15 "$RELEASE_URL" 2>/dev/null \
-    | /usr/bin/awk 'tolower($1) == "etag:" { gsub(/\r/, ""); print $2 }' \
+# Fail fast when the check itself cannot run: offline must skip the download
+# entirely instead of falling through to a full fetch below (up to 60 s before
+# the server can start). The 2 s connect timeout caps what a blackholed
+# network costs. An empty ETag has nothing to compare either, so it must not
+# trigger a re-download on every launch.
+HEAD_HEADERS="$(/usr/bin/curl -fsSLI --connect-timeout 2 --max-time 15 "$RELEASE_URL" 2>/dev/null)" || {
+    echo "MacSide update check skipped (offline)."
+    exit 0
+}
+ETAG="$(printf '%s\n' "$HEAD_HEADERS" | /usr/bin/awk 'tolower($1) == "etag:" { gsub(/\r/, ""); print $2 }' \
     | /usr/bin/tail -1)"
+if [ -z "$ETAG" ]; then
+    echo "MacSide update check skipped (release has no ETag)."
+    exit 0
+fi
 SAVED=""
 if [ -f "$APP_DIR/.state/release-etag" ]; then
     SAVED="$(/bin/cat "$APP_DIR/.state/release-etag")" || exit 1
 fi
-if [ -n "$ETAG" ] && [ "$ETAG" = "$SAVED" ]; then
+if [ "$ETAG" = "$SAVED" ]; then
     exit 0
 fi
 
