@@ -33,7 +33,7 @@ A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi. **41 bu
 ## 1. 📥 Download
 
 > [!IMPORTANT]
-> **Recommended (single app):** download [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip), open it, drag **MacSide.app** to **Applications**, and launch it. The DMG contains only the app and an Applications shortcut.
+> **Recommended (single app):** download [MacSide.dmg](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg), open it, drag **MacSide.app** to **Applications**, and launch it. The DMG contains only the app and an Applications shortcut.
 
 **One-line Terminal download:**
 

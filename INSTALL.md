@@ -5,7 +5,7 @@
 <img src="core/Logo.png" alt="MacSide logo" width="170" />
 
 <p>
-  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip"><img src="https://img.shields.io/badge/Download-MacSide.zip-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.zip" /></a>
+  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Full-guide-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
   <a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge&amp;logo=rocket" alt="TLDR" /></a>
   <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
