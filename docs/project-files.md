@@ -26,7 +26,7 @@ MacSide/
     ├── panel.html                        # phone UI markup
     ├── panel.css                         # phone UI styles
     ├── panel.js                          # phone UI behavior
-    ├── Logo.png                          # brand mark served to the phone panel; app icon source
+    ├── logo-192.png                     # brand mark served to the phone panel; app icon source
     ├── app/                              # MacSideApp.m source (build-time only)
     ├── launcher/                         # legacy launcher source (build-time only)
     └── LICENSE

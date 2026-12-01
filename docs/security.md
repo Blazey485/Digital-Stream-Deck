@@ -142,7 +142,9 @@ preflight gets `405`.
 Optional IPv4 allowlisting uses `--allow-ip`. Loopback plus bind is allowed
 automatically. Anything else gets `403`.
 
-Responses set CSP, `no-frame`, `no-referrer`, `no-store`, and `nosniff` headers.
+Live API responses set CSP, `no-frame`, `no-referrer`, `no-store`, and `nosniff`
+headers. Static panel assets use `no-cache` with an ETag and may be gzipped, so
+the browser revalidates cheaply instead of downloading them again.
 
 `.state` and the app state folder are Git-ignored, and no secrets are committed.
 

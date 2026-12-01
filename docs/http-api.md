@@ -35,7 +35,8 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 
 - An action that ran successfully returns HTTP `200` with `ok`.
 
-- Panel assets are fixed files only. There is no arbitrary file server.
+- Panel assets are fixed files only. There is no arbitrary file server. They are
+  served with ETag revalidation and gzip when the client accepts it.
 
 ## Endpoints
 
