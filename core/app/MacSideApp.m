@@ -203,6 +203,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) NSTimeInterval cachedBluetoothAt;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
+@property (nonatomic, strong) NSButton *allowUnverifiedUpdatesButton;
 // Set when an update check finished before the window existed, so the
 // Updates tab can run a display-only check again when it is finally built.
 @property (nonatomic) BOOL updateCheckFinishedWithoutWindow;
@@ -1510,6 +1511,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *teamID = [self configuredTeamID];
     if (teamID.length) {
         env[@"MACSIDE_TEAM_ID"] = teamID;
+    }
+    if ([self allowUnverifiedUpdates]) {
+        env[@"MACSIDE_ALLOW_UNSIGNED_UPDATES"] = @"1";
     }
     return env;
 }
@@ -3278,7 +3282,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                            [strongSelf appendUpdateLog:@"Automatic install skipped: no Developer Team ID is configured, so the update cannot be verified.\n"];
                        }
                    } else {
-                       strongSelf.installUpdateButton.enabled = ok && available && teamID.length > 0;
+                       strongSelf.installUpdateButton.enabled = ok && available && ([strongSelf configuredTeamID].length > 0 || [strongSelf allowUnverifiedUpdates]);
                    }
                }];
 }
@@ -3366,6 +3370,20 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (enabled) {
         [self autoUpdate];
     }
+}
+
+- (BOOL)allowUnverifiedUpdates {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAllowUnverifiedUpdates"];
+}
+
+- (void)toggleAllowUnverifiedUpdates {
+    BOOL enabled = self.allowUnverifiedUpdatesButton.state == NSControlStateValueOn;
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"MacSideAllowUnverifiedUpdates"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+- (BOOL)canInstallUpdates {
+    return [self configuredTeamID].length > 0 || [self allowUnverifiedUpdates];
 }
 
 - (NSString *)shellQuote:(NSString *)value {
@@ -4810,7 +4828,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.autoUpdateButton.target = self;
     self.autoUpdateButton.action = @selector(toggleAutoUpdate);
 
+    self.allowUnverifiedUpdatesButton = [[MacSideButton alloc] init];
+    self.allowUnverifiedUpdatesButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.allowUnverifiedUpdatesButton.title = @"Allow unverified updates (no Apple Team ID)";
+    self.allowUnverifiedUpdatesButton.buttonType = NSButtonTypeSwitch;
+    self.allowUnverifiedUpdatesButton.target = self;
+    self.allowUnverifiedUpdatesButton.action = @selector(toggleAllowUnverifiedUpdates);
+    self.allowUnverifiedUpdatesButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAllowUnverifiedUpdates"] ? NSControlStateValueOn : NSControlStateValueOff;
+
     NSStackView *buttons = [NSStackView stackViewWithViews:@[self.checkUpdateButton, self.installUpdateButton, self.autoUpdateButton]];
+    NSStackView *unverifiedRow = [NSStackView stackViewWithViews:@[self.allowUnverifiedUpdatesButton]];
+    unverifiedRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    unverifiedRow.spacing = 8;
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing = 12;
     [self markWrappableRow:buttons];
@@ -4823,7 +4852,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSStackView *stack = [NSStackView stackViewWithViews:@[
         self.currentVersionLabel, self.latestVersionLabel, self.lastCheckedLabel,
         teamRow, self.verificationStatusLabel, self.releaseNotesLabel, notes,
-        buttons, self.installedVersionUnderCheckLabel, logLabel, logScroll
+        buttons, unverifiedRow, self.installedVersionUnderCheckLabel, logLabel, logScroll
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;

@@ -154,8 +154,9 @@ if [ "$HAS_UPDATE" -ne 1 ]; then
     exit 0
 fi
 
-if [ -z "$TEAM_ID" ]; then
-    print -r -- '{"ok":false,"message":"MACSIDE_TEAM_ID must be set to install verified updates."}'
+ALLOW_UNSIGNED_UPDATES="${MACSIDE_ALLOW_UNSIGNED_UPDATES:-0}"
+if [ -z "$TEAM_ID" ] && [ "$ALLOW_UNSIGNED_UPDATES" != "1" ]; then
+    print -r -- '{"ok":false,"message":"MACSIDE_TEAM_ID must be set to install verified updates (or enable unverified updates)."}'
     exit 1
 fi
 [ -f "$HELPER" ] || {
@@ -171,9 +172,13 @@ fi
 
 # Verify before extraction or execution: SHA-256 manifest when provided, ZIP
 # entry safety, code signature, Team ID, and notarization assessment.
-if ! /bin/zsh "$HELPER" verify-release "$TMP/MacSide.zip" "$TMP/unpacked" "$MANIFEST_URL" "$MANIFEST_REQUIRED"; then
-    print -r -- '{"ok":false,"message":"Update refused: signature, Team ID, notarization, or SHA-256 manifest verification failed."}'
-    exit 1
+if [ "$ALLOW_UNSIGNED_UPDATES" != "1" ] || [ -n "$TEAM_ID" ]; then
+    if ! /bin/zsh "$HELPER" verify-release "$TMP/MacSide.zip" "$TMP/unpacked" "$MANIFEST_URL" "$MANIFEST_REQUIRED"; then
+        print -r -- '{"ok":false,"message":"Update refused: signature, Team ID, notarization, or SHA-256 manifest verification failed."}'
+        exit 1
+    fi
+else
+    print -r -- "Unverified update: skipping signature/Team ID verification." >&2
 fi
 
 SRC="$TMP/unpacked/MacSide"
