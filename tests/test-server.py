@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Server-level regression tests for the optimization pass.
+
+Covers the three behavioural changes made in core/server.py:
+  1. status/info caches refresh once at a time (no thundering herd),
+  2. auto-backups are debounced into a single write,
+  3. /pair/status is rate-limited and counts bad tokens as failures.
+"""
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
+import server  # noqa: E402
+
+TOKEN = "integration-test-token"
+failures = []
+
+
+def check(label, condition, detail=""):
+    if condition:
+        print("  ok   %s" % label)
+    else:
+        failures.append(label)
+        print("  FAIL %s %s" % (label, detail))
+
+
+# ---------------------------------------------------------------------------
+# 1. Single-flight caches
+# ---------------------------------------------------------------------------
+print("1. cache single-flight")
+
+# Patch the readers so we can count real subprocess work.
+spawned = []
+spawn_lock = threading.Lock()
+original_short_output = server.short_output
+
+
+def counting_short_output(cmd, timeout=2):
+    with spawn_lock:
+        spawned.append(cmd[0])
+    return original_short_output(cmd, timeout=timeout)
+
+
+server.short_output = counting_short_output
+
+# Cold cache, N threads at once -> exactly one refresh.
+server.invalidate_status_cache()
+server._status_cache["data"] = None
+threads = [
+    threading.Thread(target=server.system_status) for _ in range(8)
+]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+with spawn_lock:
+    cold_spawns = len(spawned)
+    spawned.clear()
+check("8 concurrent cold /status calls cause one refresh",
+      cold_spawns == 2, "spawned %d commands" % cold_spawns)
+
+# Warm cache -> no refresh at all.
+for _ in range(5):
+    server.system_status()
+with spawn_lock:
+    warm_spawns = len(spawned)
+    spawned.clear()
+check("warm /status causes no subprocess", warm_spawns == 0,
+      "spawned %d commands" % warm_spawns)
+
+# A refresh in flight serves the previous snapshot instead of duplicating work.
+server._status_cache["data"] = {"ok": True, "reachable": True, "volume": 50}
+server._status_cache["at"] = time.monotonic() - 100  # expired
+started = threading.Event()
+release = threading.Event()
+
+
+def slow_build():
+    started.set()
+    release.wait(2)
+    return {"ok": True, "reachable": True, "volume": 75}
+
+
+def run_slow():
+    server._cached_snapshot(
+        server._status_cache, server._status_lock, server._status_gate,
+        server._STATUS_TTL, slow_build)
+
+
+owner = threading.Thread(target=run_slow)
+owner.start()
+started.wait(2)
+other = []
+t2 = threading.Thread(target=lambda: other.append(server.system_status()))
+t2.start()
+t2.join(2)
+release.set()
+owner.join(2)
+check("stale snapshot served while a refresh is in flight",
+      other and other[0].get("volume") == 50, "got %r" % (other,))
+
+server.short_output = original_short_output
+
+# ---------------------------------------------------------------------------
+# 2. Debounced auto-backup
+# ---------------------------------------------------------------------------
+print("2. debounced auto-backup")
+writes = []
+original_write_backup = server.write_auto_backup
+
+
+def counting_backup():
+    writes.append(time.monotonic())
+    return original_write_backup()
+
+
+server.write_auto_backup = counting_backup
+
+
+class FakeServer(object):
+    _backup_lock = threading.Lock()
+    _snapshot_timer = None
+    _snapshot_at = 0.0
+    snapshot_backup = server.MacSideServer.snapshot_backup
+    _write_snapshot = server.MacSideServer._write_snapshot
+    flush_snapshot_backup = server.MacSideServer.flush_snapshot_backup
+
+
+fake = FakeServer()
+for _ in range(6):  # a burst: layout + scenes + scripts + clips
+    fake.snapshot_backup()
+time.sleep(server._SNAPSHOT_DEBOUNCE + 1.0)
+check("6 rapid mutations produce 1 snapshot write", len(writes) == 1,
+      "wrote %d times" % len(writes))
+
+fake.snapshot_backup()
+fake.flush_snapshot_backup()
+check("flush on shutdown writes the pending snapshot", len(writes) == 2,
+      "wrote %d times" % len(writes))
+server.write_auto_backup = original_write_backup
+
+# ---------------------------------------------------------------------------
+# 3. /pair/status over real HTTP
+# ---------------------------------------------------------------------------
+print("3. /pair/status rate limiting")
+srv = server.MacSideServer(
+    ("127.0.0.1", 0),
+    TOKEN,
+    server.ACTIONS,
+    {},
+    devices={"approved": {}, "pending": {}},
+    allowed_ips=set(),
+    layout=server.load_layout(),
+    allow_terminal=False,
+)
+port = srv.server_address[1]
+thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.1})
+thread.daemon = True
+thread.start()
+base = "http://127.0.0.1:%d" % port
+
+
+def get(path, headers=None):
+    request = urllib.request.Request(base + path, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode())
+
+
+try:
+    status, body = get("/pair/status")
+    check("first poll succeeds", status == 200 and body.get("status") == "unknown",
+          "%s %r" % (status, body))
+
+    status, body = get("/pair/status")
+    check("immediate second poll is throttled", status == 429,
+          "%s %r" % (status, body))
+
+    time.sleep(1.0)
+    status, body = get("/pair/status")
+    check("poll after the gap succeeds again", status == 200,
+          "%s %r" % (status, body))
+
+    status, body = get("/actions")
+    check("unauthenticated /actions is rejected", status == 401,
+          "%s %r" % (status, body))
+
+    status, body = get(
+        "/actions",
+        headers={"Authorization": "Bearer " + TOKEN, "X-MacSide-CLI": "1"},
+    )
+    check("loopback CLI bearer is accepted", status == 200 and body.get("ok"),
+          "%s %r" % (status, body))
+
+    # A supplied-but-garbage encrypted token must count as a failure and
+    # eventually trip the per-IP lockout (FAIL_LIMIT = 5).
+    garbage = {"X-MacSide-Enc": "rsa-oaep-sha256",
+               "X-MacSide-Auth": "bm90IGEgY2lwaGVydGV4dA=="}
+    seen_block = False
+    for _ in range(6):
+        time.sleep(0.8)
+        status, body = get("/pair/status", headers=garbage)
+        if status == 429:
+            seen_block = True
+            break
+    check("garbage tokens on /pair/status trip the lockout", seen_block,
+          "last status %s %r" % (status, body))
+
+    status, body = get("/pair/status")
+    check("locked-out IP is refused even with a clean request",
+          status == 429, "%s %r" % (status, body))
+finally:
+    srv.shutdown()
+    srv.server_close()
+    thread.join(5)
+
+print()
+if failures:
+    print("FAILED: %s" % ", ".join(failures))
+    sys.exit(1)
+print("ALL SERVER TESTS PASSED")
