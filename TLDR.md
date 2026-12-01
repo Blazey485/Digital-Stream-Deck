@@ -5,7 +5,7 @@
 <img src="core/Logo.png" alt="MacSide logo" width="130" />
 
 <p>
-  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip"><img src="https://img.shields.io/badge/Download-MacSide.zip-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.zip" /></a>
+  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Full-docs-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
   <a href="INSTALL.md"><img src="https://img.shields.io/badge/Install-guide-0ea5e9?style=for-the-badge&amp;logo=download" alt="Install guide" /></a>
   <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
@@ -38,7 +38,7 @@ A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi. **41 bu
 **One-line Terminal download:**
 
 ```bash
-curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && open MacSide.zip
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
 ```
 
 For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip) is also published. Releases are unsigned community builds (no Apple Developer account). Use `curl` to avoid browser quarantine; if needed, run `xattr -dr com.apple.quarantine /Applications/MacSide.app` or right-click → Open once.

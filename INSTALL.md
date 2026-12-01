@@ -35,7 +35,7 @@
 ### Recommended: single-app DMG
 
 ```bash
-curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && open MacSide.zip
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
 ```
 
 When the DMG opens, drag **`MacSide.app`** to **Applications**, then open it from Applications. The DMG contains only the app and an Applications shortcut — no folders to manage.

@@ -52,7 +52,7 @@ Homebrew is present.
 **One-line install from Terminal:**
 
 ```bash
-curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && open MacSide.zip
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
 ```
 
 When the DMG opens, drag **MacSide.app** into **Applications** and launch it from
