@@ -399,6 +399,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self updateButtons];
     [self startWiFiMonitor];
 
+    // Show the control center on launch so a freshly opened app is visible
+    // instead of appearing to do nothing in the menu bar.
+    [self openControlCenter];
+
     if ([[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"]) {
         [self performSelector:@selector(autoUpdate) withObject:nil afterDelay:1.5];
     }
