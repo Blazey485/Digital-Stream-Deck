@@ -834,6 +834,16 @@
 		setStatusChip(els.chipReach, els.reachText, "Mac --");
 	}
 
+	// Save battery and Mac CPU: do not poll while the phone screen is off
+	// or the tab is backgrounded; resume when it becomes visible again.
+	document.addEventListener("visibilitychange", function () {
+		if (document.visibilityState === "hidden") {
+			stopStatusPolling();
+		} else if (!els.app.hidden && state.token) {
+			startStatusPolling();
+		}
+	});
+
 	var els = {
 		app: $("#app"),
 		lock: $("#lock"),
