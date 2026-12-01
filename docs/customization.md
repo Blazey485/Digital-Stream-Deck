@@ -9,8 +9,8 @@ Run in Terminal.
 
 Use **⋯ → Add or remove apps** on the phone.
 
-MacSide scans the standard app folders and checks each app with
-`/usr/bin/open -Ra`.
+You can add an installed Mac app or a website URL (`http://` or `https://`).
+Apps are checked with `/usr/bin/open -Ra`; URLs open in your default browser.
 
 It supports partial matching and resolves one exact match for you.
 

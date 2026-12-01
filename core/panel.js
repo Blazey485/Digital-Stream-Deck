@@ -1465,7 +1465,7 @@
 	async function openAppsManager() {
 		els.appsModal.hidden = false;
 		setAppsMessage(
-			"Only installed apps can be added. Type part of a name to see matches.",
+			"Add an installed app or a website URL (http/https). Type part of an app name to see matches.",
 			""
 		);
 		try {

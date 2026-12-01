@@ -1769,6 +1769,21 @@ def custom_action_id(app):
     return CUSTOM_ID_PREFIX + (slug or "app")
 
 
+def is_website(value):
+    """Return True if value is an http(s) URL meant to open in the browser."""
+    if not isinstance(value, str):
+        return False
+    try:
+        parsed = urlparse(value.strip())
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in ("http", "https")
+        and bool(parsed.netloc)
+        and not any(ch.isspace() for ch in value)
+    )
+
+
 def normalize_custom_entry(entry, verify_app=False):
     """Validate one saved custom-app entry."""
     if not isinstance(entry, dict):
@@ -1776,7 +1791,11 @@ def normalize_custom_entry(entry, verify_app=False):
     app = clean_custom_text(entry.get("app"), None, MAX_APP_NAME_CHARS)
     if not app:
         return None
-    if verify_app and not app_exists(app):
+    if is_website(app):
+        if verify_app:
+            # URLs are not installed apps; accept them without launching open -Ra.
+            pass
+    elif verify_app and not app_exists(app):
         return None
     label = clean_custom_text(entry.get("label"), app, MAX_CUSTOM_LABEL_CHARS)
     group = clean_custom_text(entry.get("group"), "Apps", MAX_CUSTOM_GROUP_CHARS)
@@ -2347,13 +2366,23 @@ def mask_secret(secret):
 
 def custom_app_action(entry):
     """Turn a stored app entry into a fixed, whitelist-safe action."""
+    app = entry["app"]
+    if is_website(app):
+        return {
+            "label": entry["label"],
+            "group": entry["group"],
+            "icon": entry["icon"],
+            "cmd": ["/usr/bin/open", app],
+            "done": "Opened %s." % entry["label"],
+            "note": "Opens %s in your default browser." % app,
+        }
     return {
         "label": entry["label"],
         "group": entry["group"],
         "icon": entry["icon"],
-        "cmd": ["/usr/bin/open", "-a", entry["app"]],
+        "cmd": ["/usr/bin/open", "-a", app],
         "done": "Opened %s." % entry["label"],
-        "note": "Opens the installed app %s on the Mac." % entry["app"],
+        "note": "Opens the installed app %s on the Mac." % app,
     }
 
 
@@ -5218,7 +5247,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
     def _custom_add(self, payload):
         name = payload.get("app")
-        if isinstance(name, str) and name.strip() and not app_exists(name.strip()):
+        if isinstance(name, str) and name.strip() and not is_website(name.strip()) and not app_exists(name.strip()):
             matches = fuzzy_app_matches(name.strip())
             if len(matches) == 1:
                 payload = dict(payload)
@@ -5227,13 +5256,18 @@ class MacSideHandler(BaseHTTPRequestHandler):
         entry = normalize_custom_entry(payload, verify_app=True)
         if not entry:
             name = payload.get("app")
-            if isinstance(name, str) and name.strip() and not app_exists(name.strip()):
-                matches = fuzzy_app_matches(name.strip())
-                if matches:
-                    suggestion = "; ".join(matches[:5])
-                    message = "App not found: %s. Did you mean: %s?" % (name.strip(), suggestion)
+            if isinstance(name, str) and name.strip():
+                if is_website(name.strip()):
+                    message = "Invalid URL. Use http:// or https:// with a host."
+                elif not app_exists(name.strip()):
+                    matches = fuzzy_app_matches(name.strip())
+                    if matches:
+                        suggestion = "; ".join(matches[:5])
+                        message = "App not found: %s. Did you mean: %s?" % (name.strip(), suggestion)
+                    else:
+                        message = "App not found: %s. Pick one from the list." % name.strip()
                 else:
-                    message = "App not found: %s. Pick one from the list." % name.strip()
+                    message = "Invalid app details. Check the name, label, tab, and icon."
             else:
                 message = "Invalid app details. Check the name, label, tab, and icon."
             self._send_json(400, {"ok": False, "message": message})
