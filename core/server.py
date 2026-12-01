@@ -1770,18 +1770,20 @@ def custom_action_id(app):
 
 
 def is_website(value):
-    """Return True if value is an http(s) URL meant to open in the browser."""
-    if not isinstance(value, str):
+    """Return True if value is a URL or bare host meant to open in the browser."""
+    if not isinstance(value, str) or any(ch.isspace() for ch in value):
         return False
+    value = value.strip()
     try:
-        parsed = urlparse(value.strip())
+        parsed = urlparse(value if "://" in value else "https://" + value)
     except ValueError:
         return False
-    return (
-        parsed.scheme in ("http", "https")
-        and bool(parsed.netloc)
-        and not any(ch.isspace() for ch in value)
-    )
+    if parsed.scheme in ("http", "https") and bool(parsed.netloc):
+        # Reject things that are clearly local app names with dots, e.g. "My.App".
+        host = parsed.netloc.split(":")[0]
+        if "." in host and not host.replace(".", "").isdigit():
+            return True
+    return False
 
 
 def normalize_custom_entry(entry, verify_app=False):
@@ -2372,9 +2374,9 @@ def custom_app_action(entry):
             "label": entry["label"],
             "group": entry["group"],
             "icon": entry["icon"],
-            "cmd": ["/usr/bin/open", app],
+            "cmd": ["/bin/zsh", "{app}/scripts/open-url.sh", app],
             "done": "Opened %s." % entry["label"],
-            "note": "Opens %s in your default browser." % app,
+            "note": "Opens %s in your default browser (https, then http)." % app,
         }
     return {
         "label": entry["label"],
