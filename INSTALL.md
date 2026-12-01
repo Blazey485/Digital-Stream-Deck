@@ -5,7 +5,7 @@
 <img src="core/Logo.png" alt="MacSide logo" width="170" />
 
 <p>
-  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
+  <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip"><img src="https://img.shields.io/badge/Download-MacSide.zip-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.zip" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Full-guide-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
   <a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge&amp;logo=rocket" alt="TLDR" /></a>
   <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
@@ -35,7 +35,7 @@
 ### Recommended: single-app DMG
 
 ```bash
-curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && open MacSide.zip
 ```
 
 When the DMG opens, drag **`MacSide.app`** to **Applications**, then open it from Applications. The DMG contains only the app and an Applications shortcut — no folders to manage.
@@ -43,12 +43,12 @@ When the DMG opens, drag **`MacSide.app`** to **Applications**, then open it fro
 ### Verify the download
 
 ```bash
-curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip
 curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/SHA256SUMS' -o SHA256SUMS
 shasum -a 256 -c SHA256SUMS
 ```
 
-`shasum` should report **OK** for `MacSide.dmg` (and the ZIP if present).
+`shasum` should report **OK** for `MacSide.zip` (and the ZIP if present).
 
 ### Scriptable ZIP option
 

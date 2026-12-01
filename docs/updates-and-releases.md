@@ -68,7 +68,7 @@ These variables change the update behavior:
 
 Tagged releases publish three files:
 
-- **MacSide.dmg** — recommended. A single drag-to-Applications app.
+- **MacSide.zip** — recommended. A single drag-to-Applications app.
 
 - **MacSide.zip** — the scriptable full layout.
 

@@ -43,7 +43,7 @@ Homebrew is present.
 
 > [!IMPORTANT]
 > **Recommended:** download
-> [**MacSide.dmg**](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg),
+> [**MacSide.zip**](https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip),
 > open it, drag **MacSide.app** into **Applications**, then open **MacSide**.
 >
 > The DMG holds only the app, plus the Applications shortcut. There are no extra
@@ -52,7 +52,7 @@ Homebrew is present.
 **One-line install from Terminal:**
 
 ```bash
-curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg' -o MacSide.dmg && open MacSide.dmg
+curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip && open MacSide.zip
 ```
 
 When the DMG opens, drag **MacSide.app** into **Applications** and launch it from
