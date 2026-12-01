@@ -180,6 +180,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) NSInteger authGeneration;
 
 @property (nonatomic, strong) NSTextField *currentVersionLabel;
+@property (nonatomic, strong) NSTextField *installedVersionUnderCheckLabel;
 @property (nonatomic, strong) NSTextField *latestVersionLabel;
 @property (nonatomic, strong) NSTextField *lastCheckedLabel;
 @property (nonatomic, strong) NSTextField *teamIDField;
@@ -3199,6 +3200,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
         ?: @"?";
     self.currentVersionLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", version];
+    if (self.installedVersionUnderCheckLabel) {
+        self.installedVersionUnderCheckLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", version];
+    }
 }
 
 - (NSDictionary *)jsonFromOutput:(NSString *)output {
@@ -3714,6 +3718,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     view.string = string ?: @"";
+    [view setNeedsDisplay:YES];
     [view scrollToEndOfDocument:nil];
 }
 
@@ -4791,6 +4796,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.releaseNotesLabel = [self label:@"Release notes: not checked" size:12 bold:NO];
     NSButton *notes = [self button:@"Open release notes" action:@selector(openReleaseNotes)];
     self.checkUpdateButton = [self button:@"Check for updates" action:@selector(checkForUpdates)];
+    self.installedVersionUnderCheckLabel = [self label:@"Installed version: ?" size:12 bold:NO];
     self.installUpdateButton = [self button:@"Install update" action:@selector(installUpdateButtonPressed)];
     self.installUpdateButton.enabled = NO;
     self.autoUpdateButton = [[MacSideButton alloc] init];
@@ -4813,7 +4819,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSStackView *stack = [NSStackView stackViewWithViews:@[
         self.currentVersionLabel, self.latestVersionLabel, self.lastCheckedLabel,
         teamRow, self.verificationStatusLabel, self.releaseNotesLabel, notes,
-        buttons, logLabel, logScroll
+        buttons, self.installedVersionUnderCheckLabel, logLabel, logScroll
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
