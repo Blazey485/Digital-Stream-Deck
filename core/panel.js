@@ -2537,6 +2537,7 @@
 	}
 
 	async function renderStatsPage() {
+		clear(els.grid);
 		els.grid.appendChild(
 			pageHero(
 				"Usage",
@@ -3937,6 +3938,7 @@
 	}
 
 	async function renderBackupPage() {
+		clear(els.grid);
 		els.grid.appendChild(
 			pageHero(
 				"Safe copy",

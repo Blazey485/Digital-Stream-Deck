@@ -20,14 +20,14 @@ case "$OUT" in
     *) OUT="$APP_DIR/$OUT" ;;
 esac
 
+# Same staleness rule as make-release.sh (shared in scripts/lib/app-stale.sh):
+# any bundled source newer than the compiled binary triggers a rebuild.
 SKIP_APP_BUILD="${MACSIDE_SKIP_APP_BUILD:-${MACSIDE_SKIP_LAUNCHER_BUILD:-0}}"
-if [ "$SKIP_APP_BUILD" != "1" ] \
-    && { [ ! -x "$APP/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/core/app/MacSideApp.m" -nt "$APP/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/core/Logo.png" -nt "$APP/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/scripts/build-app.sh" -nt "$APP/Contents/MacOS/MacSide" ] \
-         || [ "$APP_DIR/scripts/make-icon.py" -nt "$APP/Contents/MacOS/MacSide" ]; }; then
-    /bin/zsh "$APP_DIR/scripts/build-app.sh"
+if [ "$SKIP_APP_BUILD" != "1" ]; then
+    . "$APP_DIR/scripts/lib/app-stale.sh"
+    if macside_app_is_stale "$APP_DIR"; then
+        /bin/zsh "$APP_DIR/scripts/build-app.sh"
+    fi
 fi
 
 if [ "$ALLOW_UNSIGNED" != "1" ]; then

@@ -29,6 +29,15 @@ die() {
     exit 1
 }
 
+# Rebuild before signing. Once the bundle is signed we must not touch it, so
+# freshness is guaranteed up front here instead of inside make-dmg/make-release
+# (which therefore skip their own rebuild below).
+. "$APP_DIR/scripts/lib/app-stale.sh"
+if macside_app_is_stale "$APP_DIR"; then
+    echo "sign-and-notarize: MacSide.app is out of date with its sources, rebuilding"
+    /bin/zsh "$APP_DIR/scripts/build-app.sh" || die "could not rebuild MacSide.app before signing"
+fi
+
 : "${MACOS_CERTIFICATE:?MACOS_CERTIFICATE is required}"
 : "${MACOS_CERTIFICATE_PASSWORD:?MACOS_CERTIFICATE_PASSWORD is required}"
 : "${APPLE_TEAM_ID:?APPLE_TEAM_ID is required}"
@@ -300,7 +309,8 @@ fi
 /usr/bin/xcrun stapler validate "$APP" || die "stapled ticket validation failed"
 /bin/zsh "$HELPER" verify-app "$APP" "$TEAM_ID" || die "signed/notarized app failed verification"
 
-# Build a drag-to-Applications DMG from the signed, stapled app.
+# Build a drag-to-Applications DMG from the signed, stapled app. Freshness was
+# already guaranteed before signing, so no rebuild is allowed here.
 MACSIDE_TEAM_ID="$TEAM_ID" MACSIDE_SKIP_APP_BUILD=1 MACSIDE_ALLOW_UNSIGNED=0 \
     /bin/zsh "$APP_DIR/scripts/make-dmg.sh" "$APP_DIR/MacSide.dmg" || die "could not build DMG"
 
@@ -322,7 +332,8 @@ fi
 /usr/bin/xcrun stapler validate "$DMG" || die "DMG stapled ticket validation failed"
 
 # Rebuild the download with the signed, stapled app inside. The gate in
-# make-release.sh now passes because the app is signed and notarized.
+# make-release.sh now passes because the app is signed and notarized, and the
+# skip flag keeps it from rebuilding (which would invalidate the signature).
 MACSIDE_TEAM_ID="$TEAM_ID" MACSIDE_SKIP_LAUNCHER_BUILD=1 \
     /bin/zsh "$APP_DIR/scripts/make-release.sh" || die "could not rebuild release ZIP"
 echo "Signed and notarized release is ready (ZIP + DMG)."

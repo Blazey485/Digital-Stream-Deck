@@ -6,6 +6,9 @@ __pycache__/
 *.py[cod]
 *.pyo
 
+# Dev tooling (lint only; the app ships no dependencies)
+node_modules/
+
 # macOS
 .DS_Store
 
