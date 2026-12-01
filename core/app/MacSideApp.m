@@ -796,12 +796,21 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (BOOL)permissionsTabSelected {
-    NSString *identifier = [[self.tabs selectedTabViewItem].identifier description] ?: @"";
-    return [identifier isEqualToString:@"Permissions"];
+    NSTabView *tabs = self.tabs;
+    if (!tabs) {
+        return NO;
+    }
+    NSTabViewItem *item = tabs.selectedTabViewItem;
+    if (!item) {
+        return NO;
+    }
+    NSString *identifier = [item.identifier description];
+    return identifier ? [identifier isEqualToString:@"Permissions"] : NO;
 }
 
 - (BOOL)permissionsTabIsVisible {
-    return self.window.isVisible && [self permissionsTabSelected];
+    NSWindow *window = self.window;
+    return window != nil && window.isVisible && [self permissionsTabSelected];
 }
 
 - (void)startPermissionStatusPolling {
