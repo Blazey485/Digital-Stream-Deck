@@ -1218,6 +1218,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self.popover close];
         return;
     }
+    // Make sure the menu-bar click actually focuses MacSide; otherwise the
+    // popover can appear but ignore the first click.
+    [NSApp activateIgnoringOtherApps:YES];
     [self refreshConnectionInfo];
     [self reloadDevices];
     [self refreshSafeNetworkUI];
@@ -3719,7 +3722,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     view.string = string ?: @"";
     [view setNeedsDisplay:YES];
-    [view scrollToEndOfDocument:nil];
+    // Keep the view at the top instead of jumping to the bottom.
+    [view scrollToBeginningOfDocument:nil];
 }
 
 - (void)setPermissionLog:(NSString *)string {
