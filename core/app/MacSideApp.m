@@ -4464,9 +4464,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     window.minSize = NSMakeSize(480, 420);
     window.maxSize = NSMakeSize(760, 760);
     window.delegate = self;
-    // Keep MacSide on the space where it was opened instead of following
-    // the user into a full-screen app's space.
-    window.collectionBehavior = NSWindowCollectionBehaviorStationary;
+    // Normal movable window (do not pin to a space).
+    window.collectionBehavior = NSWindowCollectionBehaviorManaged;
     self.window = window;
 
     NSView *content = window.contentView;
