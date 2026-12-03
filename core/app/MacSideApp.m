@@ -245,6 +245,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, copy) NSString *wifiLastError;
 @property (nonatomic, strong) NSTimer *wifiTimer;
 @property (nonatomic) BOOL wifiRefreshInFlight;
+// Event-driven network-change detection so auto-start fires promptly when the
+// Mac joins a trusted network (instead of waiting up to the 10 s poll).
+@property (nonatomic, strong) id wifiPathMonitor;
+// Re-polls devices.json while the Devices tab is visible so a newly-pending
+// pairing request (e.g. after scanning the QR) appears without a manual refresh.
+@property (nonatomic, strong) NSTimer *devicesRefreshTimer;
 @property (nonatomic, strong) NSTask *keepAwakeTask;
 @property (nonatomic, strong) NSTextField *keepAwakeStatus;
 @property (nonatomic) BOOL responsiveLayoutPending;
@@ -414,6 +420,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.manualStopSSID = self.currentSSID;
     [self.wifiTimer invalidate];
     self.wifiTimer = nil;
+    [self stopWiFiPathMonitor];
+    [self stopDevicesRefreshTimer];
     [self cancelPendingAuth];
     [self stopServer];
     return NSTerminateNow;
@@ -424,6 +432,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self stopKeepAwake];
     [self.wifiTimer invalidate];
     self.wifiTimer = nil;
+    [self stopWiFiPathMonitor];
+    [self stopDevicesRefreshTimer];
     [self cancelPendingAuth];
     [self stopServer];
 }
@@ -1836,13 +1846,62 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)startWiFiMonitor {
     [self refreshWiFiState];
+    [self startWiFiPathMonitor];
     __weak typeof(self) weakSelf = self;
-    self.wifiTimer = [NSTimer scheduledTimerWithTimeInterval:10.0
+    // Poll faster while the SSID is unknown (e.g. awaiting Location Services)
+    // so it is picked up promptly once readable; fall back to 10 s otherwise.
+    NSTimeInterval interval = self.currentSSID.length ? 10.0 : 2.0;
+    self.wifiTimer = [NSTimer scheduledTimerWithTimeInterval:interval
                                                     repeats:YES
                                                       block:^(NSTimer *timer) {
         (void)timer;
         [weakSelf refreshWiFiState];
+        __strong typeof(weakSelf) s = weakSelf;
+        if (!s) return;
+        // Adapt interval: faster while SSID still unknown.
+        s.wifiTimer.fireDate = [NSDate dateWithTimeIntervalSinceNow:
+            s.currentSSID.length ? 10.0 : 2.0];
     }];
+}
+
+- (void)startWiFiPathMonitor {
+    Class monitorClass = NSClassFromString(@"NWPathMonitor");
+    if (!monitorClass) {
+        return;
+    }
+    id monitor = [monitorClass new];
+    if (!monitor) {
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    void (^handler)(id) = ^(id path) {
+        __strong typeof(weakSelf) s = weakSelf;
+        if (!s) {
+            return;
+        }
+        // A path change (interface up/down, SSID change) means the current
+        // network may have changed; re-read the SSID and re-evaluate auto-start.
+        [s refreshWiFiState];
+    };
+    NSMethodSignature *sig = [monitorClass methodSignatureForSelector:@selector(setPathUpdateHandler:)];
+    if (sig) {
+        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+        inv.target = monitor;
+        inv.selector = @selector(setPathUpdateHandler:);
+        [inv setArgument:&handler atIndex:2];
+        [inv invoke];
+    }
+    if ([monitor respondsToSelector:@selector(start)]) {
+        [monitor performSelector:@selector(start)];
+    }
+    self.wifiPathMonitor = monitor;
+}
+
+- (void)stopWiFiPathMonitor {
+    if (self.wifiPathMonitor && [self.wifiPathMonitor respondsToSelector:@selector(cancel)]) {
+        [self.wifiPathMonitor performSelector:@selector(cancel)];
+    }
+    self.wifiPathMonitor = nil;
 }
 
 - (void)refreshWiFiState {
@@ -2780,6 +2839,34 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     [self updateDeviceButtons];
     [self updateDeviceSummary];
+}
+
+- (void)startDevicesRefreshTimer {
+    [self stopDevicesRefreshTimer];
+    self.devicesRefreshTimer = [NSTimer scheduledTimerWithTimeInterval:2.0
+                                                                repeats:YES
+                                                              block:^(NSTimer * _Nonnull timer) {
+        (void)timer;
+        [self pollDevices];
+    }];
+}
+
+- (void)stopDevicesRefreshTimer {
+    [self.devicesRefreshTimer invalidate];
+    self.devicesRefreshTimer = nil;
+}
+
+- (void)pollDevices {
+    // Only refresh while the Devices tab is actually visible.
+    if (!self.tabs) {
+        return;
+    }
+    NSString *identifier = [[self.tabs selectedTabViewItem].identifier description] ?: @"";
+    if (![identifier isEqualToString:@"Devices"]) {
+        [self stopDevicesRefreshTimer];
+        return;
+    }
+    [self reloadDevices];
 }
 
 - (void)approveFirstPendingDevice {
@@ -4623,10 +4710,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *identifier = [[tabViewItem identifier] description] ?: @"";
     if ([identifier isEqualToString:@"Devices"]) {
         [self reloadDevices];
+        [self startDevicesRefreshTimer];
     } else if ([identifier isEqualToString:@"Permissions"]) {
         [self refreshPermissionCheckmarksAsync];
     } else if ([identifier isEqualToString:@"Wi-Fi"]) {
         [self refreshWiFiState];
+    } else {
+        [self stopDevicesRefreshTimer];
     }
     [self updatePermissionStatusPollingForTab:identifier];
     // Always show the top of the newly selected tab.
@@ -4665,10 +4755,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *identifier = [[self.tabs selectedTabViewItem].identifier description] ?: @"";
     if ([identifier isEqualToString:@"Devices"]) {
         [self reloadDevices];
+        [self startDevicesRefreshTimer];
     } else if ([identifier isEqualToString:@"Permissions"]) {
         [self refreshPermissionCheckmarksAsync];
     } else if ([identifier isEqualToString:@"Wi-Fi"]) {
         [self refreshWiFiState];
+    } else {
+        [self stopDevicesRefreshTimer];
     }
     [self updateStatusItemBadge];
     // The window may have been closed while the Permissions tab was selected;
@@ -4766,7 +4859,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSView *)devicesTabView {
     NSView *view = [[NSView alloc] init];
 
-    NSTextField *intro = [self label:@"Devices with approved access can control this Mac. Pending requests wait here. If a phone was just paired, check Server tab → Server output for a pairing request." size:13 bold:NO];
+    NSTextField *intro = [self label:@"Devices with approved access can control this Mac. Pending requests wait here. Devices are read from ~/Library/Application Support/MacSide/state/devices.json. If a phone was just paired, check Server tab → Server output for a pairing request." size:12 bold:NO];
     self.approveDeviceButton = [self button:@"Approve device" action:@selector(approveSelectedDevice)];
     self.removeDeviceButton = [self button:@"Remove device" action:@selector(removeSelectedDevice)];
     NSButton *refresh = [self button:@"Refresh" action:@selector(reloadDevices)];
