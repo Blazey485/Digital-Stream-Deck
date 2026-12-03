@@ -778,7 +778,7 @@ ACTIONS = {
         "label": "Sleep Mac",
         "group": "System",
         "icon": "\U0001f4a4",
-        "cmd": ["/usr/bin/osascript", "-e", 'tell application "System Events" to sleep'],
+        "cmd": ["/usr/bin/pmset", "sleepnow"],
         "confirm": True,
         "confirm_text": "Put the Mac to sleep? The panel is unreachable until the Mac wakes.",
         "confirm_ok": "Sleep",
@@ -862,8 +862,8 @@ ACTION_NOTES = {
     "lock": "Locks the Mac screen immediately. Needs Accessibility permission for System Events.",
     "wake": "Wakes the Mac display without bypassing the lock screen. Touch ID or Apple Watch unlock can still work.",
     "unlock": "Wakes the display and types a one-time password at the lock screen. Needs Accessibility permission. The password is encrypted before it leaves the phone and is never saved.",
-    "space_prev": "Moves to the Space on the left using the Move left a space shortcut. Needs Accessibility permission.",
-    "space_next": "Moves to the Space on the right using the Move right a space shortcut. Needs Accessibility permission.",
+    "space_prev": "Moves left one Space (Control+Left). Needs Accessibility permission and the default Mission Control shortcut enabled in System Settings → Keyboard → Keyboard Shortcuts → Mission Control.",
+    "space_next": "Moves right one Space (Control+Right). Needs Accessibility permission and the default Mission Control shortcut enabled in System Settings → Keyboard → Keyboard Shortcuts → Mission Control.",
     "mission_control": "Opens Mission Control so you can pick any Space or window. No Accessibility permission needed.",
     "wifi_toggle": "Turns Wi-Fi on or off. If Wi-Fi is the only network path, it restores itself after about 45 seconds.",
     "bluetooth_toggle": "Turns Bluetooth on or off using blueutil. Bluetooth permission may be needed.",
@@ -873,7 +873,7 @@ ACTION_NOTES = {
     "battery_status": "Shows charge percentage, power source, and estimated time remaining.",
     "lan_ip": "Shows the Mac's current private LAN IPv4 address.",
     "screenshot": "Captures the Mac screen to a temporary file, then offers Copy to clipboard, Save to Downloads, Copy to phone, or Delete. Needs Screen Recording permission.",
-    "sleep": "Puts the Mac to sleep. The server is unreachable until the Mac wakes.",
+    "sleep": "Puts the Mac to sleep (pmset). The server is unreachable until the Mac wakes.",
     "empty_trash": "Permanently empties the Finder Trash. This cannot be undone.",
     "eject_disks": "Ejects all ejectable disks and volumes.",
     "privacy_mode": "Mutes audio, turns Bluetooth off, and locks the screen. Wi-Fi stays on so the panel stays reachable.",
@@ -1264,9 +1264,13 @@ def execute_action(spec, text):
             "action %s failed (status %d): %s"
             % (cmd[0], proc.returncode, clip(detail, 1000))
         )
+        short = clip(detail, 160).replace("\n", " ").strip()
+        msg = "The action failed on the Mac. Open MacSide → Server tab → Server output for details."
+        if short:
+            msg = "The action failed on the Mac: %s. See Server tab → Server output." % short
         return {
             "ok": False,
-            "message": "The action failed on the Mac. Check the server log.",
+            "message": msg,
             "output": None,
             "duration_ms": elapsed,
         }

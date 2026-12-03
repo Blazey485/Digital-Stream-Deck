@@ -5582,9 +5582,17 @@
 					"err",
 					action.label + " - " + (data.message || "Failed")
 				);
+				var msg = data.message || "The action failed.";
+				if (
+					typeof msg === "string" &&
+					msg.indexOf("Server tab") === -1 &&
+					msg.toLowerCase().indexOf("server log") !== -1
+				) {
+					msg += " Open MacSide → Server tab → Server output.";
+				}
 				openDialog({
 					title: action.label,
-					message: data.message || "The action failed.",
+					message: msg,
 					ok: "OK",
 					cancel: false
 				});

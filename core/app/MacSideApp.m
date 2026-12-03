@@ -4702,6 +4702,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     qrColumn.spacing = 8;
 
     NSTextField *logLabel = [self label:@"Server output" size:12 bold:YES];
+    NSTextField *logHint = [self label:@"Shown here when actions run from your phone. If something fails, scroll up for the error line." size:11 bold:NO];
+    logHint.textColor = [NSColor secondaryLabelColor];
     self.logView = [self textView:@"" editable:NO];
     NSScrollView *logScroll = [self scrollForTextView:self.logView];
     [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:110].active = YES;
@@ -4715,7 +4717,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[
         self.serverStatus, self.serverStatusDetail, urlRow, tokenRow, rotateRow,
-        qrColumn, logLabel, logButtons, logScroll
+        qrColumn, logLabel, logHint, logButtons, logScroll
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
