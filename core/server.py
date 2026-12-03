@@ -4609,17 +4609,16 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         supplied = self._supplied_token()
-        # A phone opened from the Mac's QR has the master token. Treat that
-        # explicit QR/setup-link flow as approval; manual name-only pairing
-        # still waits in Pending.
+        # Always require Mac approval first (Pending), even when the request
+        # came from the QR/setup link that includes the master token.
         via_qr = bool(supplied) and hmac.compare_digest(supplied, self.server.token)
-        status, created = self.server.pair_request(secret, name, auto_approve=via_qr)
+        status, created = self.server.pair_request(secret, name, auto_approve=False)
         if created:
             self._log(
                 "*** Pairing request from %s (%s) at %s%s"
-                % (name, mask_secret(secret), ip, " (QR auto-approved)" if via_qr else "")
+                % (name, mask_secret(secret), ip, " (from QR/setup link)" if via_qr else "")
             )
-            self._log("    Approval requires the master token.")
+            self._log("    Approve it in MacSide → Devices tab (or from the phone if admin).")
         self._send_json(
             200,
             {"ok": True, "status": status, "message": "Pairing status: %s." % status},
