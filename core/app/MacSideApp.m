@@ -3852,25 +3852,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSModalResponse)runModalAlert:(NSAlert *)alert {
     // Popovers float above normal windows; if one is open while a modal alert
     // runs, the alert can be hidden behind it. Close it first.
-    if (self.popover.isShown) {
+    if (self.popover && self.popover.isShown) {
         [self.popover close];
     }
     [NSApp activateIgnoringOtherApps:YES];
-
-    // When the control center window is visible, attach the alert as a sheet so
-    // it is guaranteed to sit on top of that window instead of behind it.
-    // Run a nested run loop (instead of blocking the main thread) so the sheet's
-    // completion handler can fire and the app does not freeze.
-    // runModal runs its own modal event loop, so it never blocks the main
-    // thread the way a hand-rolled sheet wait loop did (which froze the app and
-    // prevented other alerts like Reset from working). The alert panel sits at
-    // NSModalPanelWindowLevel (above the normal window), and the popover is
-    // closed first so it cannot cover the alert.
     if (self.window) {
         [self.window makeKeyAndOrderFront:nil];
     }
-    [NSApp activateIgnoringOtherApps:YES];
-    return [alert runModal];
     return [alert runModal];
 }
 
@@ -3969,8 +3957,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)copySetupURL {
-    NSString *url = self.lastConnectionURL ?: self.setupURLField.stringValue;
+    NSString *url = self.lastConnectionURL;
+    if (!url.length && self.setupURLField) {
+        url = self.setupURLField.stringValue;
+    }
     if (!url.length) {
+        [self refreshConnectionInfo];
+        url = self.lastConnectionURL ?: (self.setupURLField ? self.setupURLField.stringValue : nil);
+    }
+    if (!url.length) {
+        [self showAlert:@"Copy setup link" message:@"No setup URL is available yet. Start the server and try again."];
         return;
     }
     if (![self confirm:@"Copy setup link?"
@@ -3984,6 +3980,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (void)copyToken {
     NSString *token = [self token];
     if (!token.length) {
+        [self showAlert:@"Copy token" message:@"No token is available yet. Start setup and try again."];
         return;
     }
     if (![self confirm:@"Copy master token?"
