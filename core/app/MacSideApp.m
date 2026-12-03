@@ -4647,9 +4647,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         }
     }
     if (foundScroll) {
-        NSClipView *clip = foundScroll.contentView;
-        NSView *doc = foundScroll.documentView;
-        if (doc) {
+        NSScrollView *sv = foundScroll;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSClipView *clip = sv.contentView;
+            NSView *doc = sv.documentView;
+            if (!doc) return;
+            [doc layoutSubtreeIfNeeded];
             NSPoint top = NSMakePoint(0, 0);
             if (!doc.isFlipped) {
                 CGFloat maxY = NSMaxY(doc.bounds) - NSHeight(clip.bounds);
@@ -4657,8 +4660,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                 top = NSMakePoint(0, maxY);
             }
             [clip scrollToPoint:top];
-            [foundScroll reflectScrolledClipView:clip];
-        }
+            [sv reflectScrolledClipView:clip];
+        });
     }
 }
 
