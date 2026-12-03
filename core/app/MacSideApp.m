@@ -4769,7 +4769,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSView *)devicesTabView {
     NSView *view = [[NSView alloc] init];
 
-    NSTextField *intro = [self label:@"Devices with approved access can control this Mac. Pending requests wait here." size:13 bold:NO];
+    NSTextField *intro = [self label:@"Devices with approved access can control this Mac. Pending requests wait here. If a phone was just paired, check Server tab → Server output for a pairing request." size:13 bold:NO];
     self.approveDeviceButton = [self button:@"Approve device" action:@selector(approveSelectedDevice)];
     self.removeDeviceButton = [self button:@"Remove device" action:@selector(removeSelectedDevice)];
     NSButton *refresh = [self button:@"Refresh" action:@selector(reloadDevices)];
