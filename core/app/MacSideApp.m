@@ -886,32 +886,36 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     Class managerClass = NSClassFromString(@"CLLocationManager");
     if (!managerClass) {
-        // Fall back to persisted state so a reboot does not wipe the checkmark.
         return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
     }
     if (!self.locationManager) {
         self.locationManager = [[managerClass alloc] init];
     }
     id manager = self.locationManager;
-    NSInteger status = 0;
-    // Prefer the instance property (macOS 11+), fall back to the class method.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+#pragma clang diagnostic ignored "-Wundeclared-selector"
     if ([manager respondsToSelector:@selector(authorizationStatus)]) {
-        status = (NSInteger)[manager performSelector:@selector(authorizationStatus)];
-    } else if ([managerClass respondsToSelector:@selector(authorizationStatus)]) {
-        status = (NSInteger)[managerClass performSelector:@selector(authorizationStatus)];
-    }
-    // 3 = Authorized (Always), 4 = WhenInUse (macOS returns 3/4).
-    // Some builds report 2 for "authorized when in use"; accept 2/3/4.
-    BOOL granted = (status == 2 || status == 3 || status == 4);
-    if (granted) {
-        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:MacSideLocationGrantedKey];
-    } else {
-        // Do not clobber a previously granted permission on a transient failure.
-        if (![[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey]) {
+        NSInteger status = (NSInteger)[manager performSelector:@selector(authorizationStatus)];
+        BOOL granted = (status == 3 || status == 4);
+        if (granted) {
+            [[NSUserDefaults standardUserDefaults] setBool:YES forKey:MacSideLocationGrantedKey];
+        } else if (status == 1 || status == 2) {
             [[NSUserDefaults standardUserDefaults] setBool:NO forKey:MacSideLocationGrantedKey];
         }
+        return granted || [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
+    } else if ([managerClass respondsToSelector:@selector(authorizationStatus)]) {
+        NSInteger status = (NSInteger)[managerClass performSelector:@selector(authorizationStatus)];
+        BOOL granted = (status == 3 || status == 4);
+        if (granted) {
+            [[NSUserDefaults standardUserDefaults] setBool:YES forKey:MacSideLocationGrantedKey];
+        } else if (status == 1 || status == 2) {
+            [[NSUserDefaults standardUserDefaults] setBool:NO forKey:MacSideLocationGrantedKey];
+        }
+        return granted || [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
     }
-    return granted || [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
+#pragma clang diagnostic pop
+    return [[NSUserDefaults standardUserDefaults] boolForKey:MacSideLocationGrantedKey];
 }
 
 - (void)triggerPermissionForKind:(NSString *)kind {
@@ -927,16 +931,17 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             [[NSUserDefaults standardUserDefaults] setBool:(status == 0) forKey:MacSideAutomationGrantedKey];
         }];
     } else if ([kind isEqualToString:@"location"]) {
-        // CoreWLAN needs real Location Services authorization to expose the
-        // current SSID. Ask for it first, then offer Settings as fallback.
         Class managerClass = NSClassFromString(@"CLLocationManager");
         if (managerClass) {
             if (!self.locationManager) {
                 self.locationManager = [[managerClass alloc] init];
             }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
             if ([self.locationManager respondsToSelector:@selector(requestWhenInUseAuthorization)]) {
                 [self.locationManager performSelector:@selector(requestWhenInUseAuthorization)];
             }
+#pragma clang diagnostic pop
         }
         [self openLocationSettings];
         [self realLocationAuthorized];
@@ -4628,6 +4633,33 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self refreshWiFiState];
     }
     [self updatePermissionStatusPollingForTab:identifier];
+    // Always show the top of the newly selected tab.
+    NSView *content = tabViewItem.view;
+    __block NSScrollView *foundScroll = nil;
+    if ([content isKindOfClass:[NSScrollView class]]) {
+        foundScroll = (NSScrollView *)content;
+    } else {
+        for (NSView *sub in content.subviews) {
+            if ([sub isKindOfClass:[NSScrollView class]]) {
+                foundScroll = (NSScrollView *)sub;
+                break;
+            }
+        }
+    }
+    if (foundScroll) {
+        NSClipView *clip = foundScroll.contentView;
+        NSView *doc = foundScroll.documentView;
+        if (doc) {
+            NSPoint top = NSMakePoint(0, 0);
+            if (!doc.isFlipped) {
+                CGFloat maxY = NSMaxY(doc.bounds) - NSHeight(clip.bounds);
+                if (maxY < 0) maxY = 0;
+                top = NSMakePoint(0, maxY);
+            }
+            [clip scrollToPoint:top];
+            [foundScroll reflectScrolledClipView:clip];
+        }
+    }
 }
 
 - (void)refreshTabContent {
