@@ -2215,13 +2215,18 @@
 	async function boot() {
 		var fromUrl = tokenFromUrl();
 		if (fromUrl) {
-			saveToken(fromUrl);
-		} else {
-			try {
-				state.token = localStorage.getItem(TOKEN_KEY) || "";
-			} catch (err) {
-				state.token = "";
-			}
+			// QR/setup link: never auto-authenticate as admin. Require an
+			// explicit pairing request that the Mac must approve.
+			forgetToken();
+			showLock(
+				"Enter a name for this device, then tap Request access. Approve it on the Mac to finish pairing."
+			);
+			return;
+		}
+		try {
+			state.token = localStorage.getItem(TOKEN_KEY) || "";
+		} catch (err) {
+			state.token = "";
 		}
 		if (!state.token) {
 			showLock("");
