@@ -911,7 +911,7 @@ SCENES = {
         "label": "Focus mode",
         "group": "Scenes",
         "icon": "\U0001f3af",
-        "note": "Turns Bluetooth off and dims the display.",
+        "note": "Toggles Bluetooth and dims the display.",
         "steps": ["bluetooth_toggle", "brightness_down"],
         "confirm": True,
         "confirm_text": "Start Focus mode? Bluetooth will be toggled and the display dimmed.",

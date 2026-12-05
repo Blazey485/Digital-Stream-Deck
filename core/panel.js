@@ -2958,7 +2958,7 @@
 			pageHero(
 				"One tap",
 				"Scenes",
-				"A scene runs a short list of already-approved buttons. Nothing arbitrary is sent from the phone.",
+				"A scene chains buttons already on this Mac into one tap. Every step is checked on the Mac, so the phone cannot send arbitrary commands.",
 				[
 					pageButton(
 						"\u2795 Make a scene",
