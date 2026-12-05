@@ -1324,6 +1324,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self refreshTabContent];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self.window makeKeyAndOrderFront:nil];
+    [self.window orderFrontRegardless];
     [self.window makeKeyWindow];
     [NSApp activateIgnoringOtherApps:YES];
     __weak typeof(self) weakSelf = self;
@@ -1331,6 +1332,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                    dispatch_get_main_queue(), ^{
         [NSApp activateIgnoringOtherApps:YES];
         [weakSelf.window makeKeyAndOrderFront:nil];
+        [weakSelf.window orderFrontRegardless];
     });
 }
 
@@ -1348,10 +1350,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     pid_t pid = getpid();
     NSString *quoted = [@"'" stringByAppendingString:[appPath stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
     quoted = [quoted stringByAppendingString:@"'"];
+    // Launch a fresh instance, then send a second open event. A menu bar agent
+    // can start hidden, so the reopen is what brings the control center
+    // forward even when the launch itself was not user-initiated.
     NSString *script = [NSString stringWithFormat:
         @"while kill -0 %d 2>/dev/null; do /bin/sleep 0.1; done; "
-        @"/bin/sleep 0.2; /usr/bin/open %@ >/dev/null 2>&1",
-        (int)pid, quoted];
+        @"/bin/sleep 0.2; /usr/bin/open -n %@ >/dev/null 2>&1; "
+        @"/bin/sleep 1.2; /usr/bin/open %@ >/dev/null 2>&1",
+        (int)pid, quoted, quoted];
     NSTask *relaunch = [[NSTask alloc] init];
     relaunch.launchPath = @"/bin/zsh";
     relaunch.arguments = @[@"-c", script];
