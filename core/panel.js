@@ -874,6 +874,9 @@
 		topFullscreen: $("#topFullscreen"),
 		topTerminal: $("#topTerminal"),
 		lockError: $("#lockError"),
+		lockIntro: $("#lockIntro"),
+		lockDivider: $("#lockDivider"),
+		lockHint: $("#lockHint"),
 		tokenInput: $("#tokenInput"),
 		unlockBtn: $("#unlockBtn"),
 		deviceName: $("#deviceName"),
@@ -1042,6 +1045,39 @@
 		} catch (err) {}
 	}
 
+	function suggestedDeviceName() {
+		try {
+			var saved = (localStorage.getItem(DEVICE_NAME_KEY) || "").trim();
+			if (saved) {
+				return saved;
+			}
+		} catch (err) {}
+		var ua = navigator.userAgent || "";
+		if (/iPad/i.test(ua)) {
+			return "iPad";
+		}
+		if (/iPhone|iPod/i.test(ua)) {
+			return "iPhone";
+		}
+		if (
+			/Macintosh/i.test(ua) &&
+			(navigator.maxTouchPoints || 0) > 1
+		) {
+			// iPadOS reports a desktop Mac user agent.
+			return "iPad";
+		}
+		if (/Android/i.test(ua)) {
+			return "Android phone";
+		}
+		if (/Macintosh|Mac OS X/i.test(ua)) {
+			return "Mac browser";
+		}
+		if (/Windows/i.test(ua)) {
+			return "Windows browser";
+		}
+		return "Phone";
+	}
+
 	function tokenFromUrl() {
 		var url = new URL(window.location.href);
 		// Only the #t= fragment is trusted. A ?t= query string would put the
@@ -1206,6 +1242,14 @@
 		state.pendingConnect = false;
 		els.app.hidden = true;
 		els.lock.hidden = false;
+		els.lockIntro.textContent =
+			"Enter the token printed in the Terminal on your Mac.";
+		els.lockIntro.hidden = false;
+		els.lockHint.hidden = false;
+		els.lockDivider.hidden = false;
+		els.tokenInput.hidden = false;
+		els.unlockBtn.hidden = false;
+		els.deviceName.hidden = false;
 		els.lockError.textContent = message || "";
 		els.tokenInput.value = state.token || "";
 		els.requestBtn.disabled = false;
@@ -1230,6 +1274,14 @@
 		state.pendingConnect = false;
 		els.app.hidden = true;
 		els.lock.hidden = false;
+		els.lockIntro.textContent =
+			"Check your Mac to approve this phone.";
+		els.lockIntro.hidden = false;
+		els.lockHint.hidden = true;
+		els.lockDivider.hidden = true;
+		els.tokenInput.hidden = true;
+		els.unlockBtn.hidden = true;
+		els.deviceName.hidden = true;
 		els.lockError.textContent = message || "";
 		els.tokenInput.value = "";
 		els.deviceName.value = "";
@@ -1253,14 +1305,15 @@
 					stopPairPolling();
 					state.pendingConnect = true;
 					els.lockError.textContent =
-						"Approved on the Mac. Tap Connect to finish.";
-					els.requestBtn.disabled = false;
-					els.requestBtn.textContent = "Connect";
+						"Approved on the Mac. Connecting...";
+					// Open the panel immediately; the Connect button stays as a
+					// fallback if this attempt fails.
+					await requestAccess();
 				} else if (data.status === "unknown") {
 					stopPairPolling();
 					forgetToken();
-					showWaiting(
-						"Access was denied or revoked. Request again if you still need it."
+					showLock(
+						"Access was denied or revoked. Request access again if you still need it."
 					);
 				}
 			} catch (err) {
@@ -2069,13 +2122,8 @@
 			}
 			return;
 		}
-		var name = els.deviceName.value.trim();
-		if (!name) {
-			els.lockError.textContent =
-				"Enter a name for this device.";
-			els.deviceName.focus();
-			return;
-		}
+		var name = els.deviceName.value.trim() || suggestedDeviceName();
+		els.deviceName.value = name;
 		var secret = getDeviceSecret();
 		saveDeviceName(name);
 		els.requestBtn.disabled = true;
@@ -2212,15 +2260,49 @@
 		}
 	}
 
+	async function startQrPairing(masterToken) {
+		// The QR carries the master token, but it is only used to prove the
+		// scan and to send this pairing request. The Mac still has to approve
+		// it, and the phone keeps only its own device secret afterwards.
+		var secret = getDeviceSecret();
+		var name = suggestedDeviceName();
+		saveDeviceName(name);
+		forgetToken();
+		state.token = masterToken;
+		showWaiting("Sending the pairing request to your Mac...");
+		els.requestBtn.disabled = true;
+		els.requestBtn.textContent = "Waiting for Mac...";
+		try {
+			var data = await api("/pair/request", {
+				method: "POST",
+				body: JSON.stringify({ secret: secret, name: name })
+			});
+			forgetToken();
+			saveToken(secret);
+			if (data.status === "approved") {
+				state.pendingConnect = true;
+				await requestAccess();
+				return;
+			}
+			showWaiting(
+				"Pairing request sent. Approve it on your Mac and this page will open by itself."
+			);
+			els.requestBtn.disabled = true;
+			els.requestBtn.textContent = "Waiting for Mac...";
+			startPairPolling();
+		} catch (err) {
+			forgetToken();
+			showLock(err.message || "Could not send the pairing request.");
+			els.deviceName.value = name;
+		}
+	}
+
 	async function boot() {
 		var fromUrl = tokenFromUrl();
 		if (fromUrl) {
-			// QR/setup link: never auto-authenticate as admin. Require an
-			// explicit pairing request that the Mac must approve.
-			forgetToken();
-			showLock(
-				"Enter a name for this device, then tap Request access. Approve it on the Mac to finish pairing."
-			);
+			// QR/setup link: pair automatically, but never log in as admin.
+			// The Mac still has to approve the request.
+			await startQrPairing(fromUrl);
 			return;
 		}
 		try {

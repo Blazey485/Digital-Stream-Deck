@@ -115,8 +115,9 @@ You can also use **Install addons** in the app's **Helpers** tab or double-click
 1. Join the **same Wi-Fi/LAN** as the Mac.
 2. Scan the QR in MacSide, or open the copied `http://...` address.
 3. The link uses `#t=<token>`; old `?t=<token>` links are no longer accepted.
-4. Enter a device name and tap **Request access**.
-5. In MacSide, open **Devices**, select the pending request, and press **Approve device**. The phone opens by itself.
+4. The phone sends a pairing request automatically. On the Mac, approve the
+   prompt (or open **Devices**, select the pending request, and press
+   **Approve device**). The phone opens by itself.
 
 > [!WARNING]
 > Keep the QR code, address, and token private. Anyone on the trusted LAN with that link can control the Mac.

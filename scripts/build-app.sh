@@ -51,8 +51,8 @@ resample_icon 1024 icon_512x512@2x
 # menu bar popover.
 /usr/bin/plutil -replace LSUIElement -bool YES "$PLIST"
 /usr/bin/plutil -replace CFBundleIdentifier -string local.macside.app "$PLIST"
-/usr/bin/plutil -replace CFBundleShortVersionString -string 2.9.12 "$PLIST"
-/usr/bin/plutil -replace CFBundleVersion -string 2.9.12 "$PLIST"
+/usr/bin/plutil -replace CFBundleShortVersionString -string 2.9.13 "$PLIST"
+/usr/bin/plutil -replace CFBundleVersion -string 2.9.13 "$PLIST"
 /usr/bin/plutil -replace LSMinimumSystemVersion -string 11.0 "$PLIST"
 /usr/bin/plutil -replace NSHighResolutionCapable -bool YES "$PLIST"
 /usr/bin/plutil -replace CFBundleIconFile -string MacSide.icns "$PLIST"

@@ -46,7 +46,8 @@ Stop the other process or pick a different port in the app (**Server** tab) or v
 ## `401` / device stuck / need to re-pair
 
 - **401**: rescan the QR or copy a fresh setup URL from the app (**Server** tab). Tokens in `#t=...` must be current.
-- If a device shows **pending** in the app, open **Devices** tab and **Approve** it.
+- Scanning the QR sends a pairing request automatically. If the Mac was not running, open **Devices** and **Approve** the pending row.
+- If no approval prompt appeared, check that **MacSide.app** is running, then open **Devices** and approve the pending row.
 - If you revoked access, the phone must request access again.
 - Clearing browser data on the phone removes local saved credentials; the Mac side approval may still exist until revoked in **Devices**.
 

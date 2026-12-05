@@ -80,6 +80,11 @@ secret, and the device name, group, and theme.
 Clearing browser data forgets the local credentials, but the server approval
 stays until you revoke it.
 
+Scanning the QR code sends a pairing request automatically, but it is never
+approved automatically. The Mac asks for confirmation (or shows the pending row
+in **Devices**), and the phone waits until you approve it. The QR token is only
+used for that request; the phone then keeps its own device secret.
+
 A device moves from pending to approved, and revoking removes it. Approved
 devices are saved in `devices.json`, in the app state folder or `.state/` for
 terminal use, and survive restarts.

@@ -307,7 +307,7 @@
 					aria-hidden="true"
 				/>
 				<h1>MacSide</h1>
-				<p>
+				<p id="lockIntro">
 					Enter the token printed in the Terminal on your
 					Mac.
 				</p>
@@ -328,7 +328,7 @@
 				>
 					Unlock
 				</button>
-				<div class="lock-divider">
+				<div id="lockDivider" class="lock-divider">
 					<span>new device</span>
 				</div>
 				<input
@@ -351,9 +351,9 @@
 					class="error"
 					role="alert"
 				></p>
-				<p class="hint">
-					Or open the URL from the QR code &mdash; it
-					unlocks automatically.
+				<p id="lockHint" class="hint">
+					Scan the QR code to pair automatically, or enter
+					the token shown on your Mac.
 				</p>
 			</div>
 		</section>

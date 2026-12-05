@@ -2370,6 +2370,37 @@ def mask_secret(secret):
     return "%s...%s" % (secret[:4], secret[-4:])
 
 
+def notify_pair_request(name, secret):
+    """Terminal launches have no app watcher, so ask via a Mac notification.
+
+    The native app sets MACSIDE_STATE_DIR and shows its own Approve/Deny alert,
+    so skip the duplicate banner there. Best-effort only: never fail the request.
+    """
+    if os.environ.get("MACSIDE_STATE_DIR", "").strip():
+        return
+    message = "%s wants to connect (%s). Approve it in MacSide." % (
+        name,
+        mask_secret(secret),
+    )
+    try:
+        subprocess.Popen(
+            [
+                "/usr/bin/osascript",
+                "-e",
+                "on run argv",
+                "-e",
+                'display notification (item 1 of argv) with title "MacSide pairing request"',
+                "-e",
+                "end run",
+                message,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        pass
+
+
 def custom_app_action(entry):
     """Turn a stored app entry into a fixed, whitelist-safe action."""
     app = entry["app"]
@@ -4619,6 +4650,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 % (name, mask_secret(secret), ip, " (from QR/setup link)" if via_qr else "")
             )
             self._log("    Approve it in MacSide → Devices tab (or from the phone if admin).")
+            notify_pair_request(name, secret)
         self._send_json(
             200,
             {"ok": True, "status": status, "message": "Pairing status: %s." % status},

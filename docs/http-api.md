@@ -82,7 +82,8 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 ## Details
 
 - `/pair/status` returns unknown, pending, or approved. `/pair/request` takes
-  `{secret,name}`.
+  `{secret,name}` and always creates a pending request; a QR/setup link can send
+  its token with the request, but the Mac still has to approve it.
 
 - Admin endpoints are `POST`.
 

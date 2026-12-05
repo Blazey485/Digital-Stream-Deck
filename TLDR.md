@@ -131,11 +131,11 @@ open the copied URL (`http://<MAC-LAN-IP>:47829/#t=<TOKEN>`). The token is in th
 URL fragment; old `?t=<TOKEN>` links are no longer accepted. To make it a
 full-screen app shortcut: in iPhone Safari tap
 **Share → Add to Home Screen** (Android Chrome: **⋮ → Install app**), name it
-**MacSide**, and open it from the home screen. The token is saved in that
-browser, so the shortcut reconnects without rescanning. If it opens to the lock
-screen, reveal/copy the master token in the app's **Server** tab and paste it
-once. The offline service worker only registers on HTTPS/localhost; the shortcut
-works on plain HTTP too.
+**MacSide**, and open it from the home screen. Scanning the QR sends a pairing
+request automatically; approve it on the Mac and the phone opens by itself. If
+it opens to the lock screen instead, reveal/copy the master token in the app's
+**Server** tab and paste it once. The offline service worker only registers on
+HTTPS/localhost; the shortcut works on plain HTTP too.
 
 After the first approval, that browser saves a device secret. Reopening the
 same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
@@ -148,9 +148,10 @@ a new phone/browser, a changed LAN IP or port, or admin access (the app's
 
 ## 5. ✅ Approve the phone (first time)
 
-1. On the phone, type a device name and tap **Request access**.
-2. In `MacSide.app`, open the **Devices** tab and select the pending row.
-3. Tap **Approve device**. The phone opens by itself.
+1. Scan the QR on the phone. It sends a pairing request automatically and waits.
+2. On the Mac, confirm the **Approve** prompt (or open the **Devices** tab and
+   select the pending row).
+3. The phone opens by itself.
 
 Approved phones stay approved until you select them and tap **Remove device** in
 the same tab.

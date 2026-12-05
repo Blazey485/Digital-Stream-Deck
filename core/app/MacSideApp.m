@@ -251,6 +251,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // Re-polls devices.json while the Devices tab is visible so a newly-pending
 // pairing request (e.g. after scanning the QR) appears without a manual refresh.
 @property (nonatomic, strong) NSTimer *devicesRefreshTimer;
+// Watches devices.json even from the menu bar and asks on the Mac to approve
+// or deny each new pairing request (QR scans now send one automatically).
+@property (nonatomic, strong) NSTimer *pairRequestTimer;
+@property (nonatomic, strong) NSMutableSet<NSString *> *promptedPairRequests;
+@property (nonatomic) BOOL pairingPromptVisible;
 @property (nonatomic, strong) NSTask *keepAwakeTask;
 @property (nonatomic, strong) NSTextField *keepAwakeStatus;
 @property (nonatomic) BOOL responsiveLayoutPending;
@@ -404,6 +409,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self updateVersionLabel];
     [self updateButtons];
     [self startWiFiMonitor];
+    self.promptedPairRequests = [NSMutableSet set];
+    [self startPairRequestWatcher];
 
     // Show the control center on launch so a freshly opened app is visible
     // instead of appearing to do nothing in the menu bar.
@@ -422,6 +429,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.wifiTimer = nil;
     [self stopWiFiPathMonitor];
     [self stopDevicesRefreshTimer];
+    [self stopPairRequestWatcher];
     [self cancelPendingAuth];
     [self stopServer];
     return NSTerminateNow;
@@ -434,6 +442,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.wifiTimer = nil;
     [self stopWiFiPathMonitor];
     [self stopDevicesRefreshTimer];
+    [self stopPairRequestWatcher];
     [self cancelPendingAuth];
     [self stopServer];
 }
@@ -2839,6 +2848,94 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     [self updateDeviceButtons];
     [self updateDeviceSummary];
+}
+
+- (void)startPairRequestWatcher {
+    [self stopPairRequestWatcher];
+    __weak typeof(self) weakSelf = self;
+    self.pairRequestTimer = [NSTimer scheduledTimerWithTimeInterval:2.0
+                                                             repeats:YES
+                                                               block:^(NSTimer * _Nonnull timer) {
+        (void)timer;
+        [weakSelf checkForPairingRequests];
+    }];
+}
+
+- (void)stopPairRequestWatcher {
+    [self.pairRequestTimer invalidate];
+    self.pairRequestTimer = nil;
+}
+
+- (void)checkForPairingRequests {
+    if (!self.serverTask || self.serverStarting || self.pairingPromptVisible) {
+        return;
+    }
+    NSDictionary *data = [self readDevicesFile];
+    NSDictionary *pending = data[@"pending"];
+    if (![pending isKindOfClass:[NSDictionary class]] || pending.count == 0) {
+        return;
+    }
+    if (!self.promptedPairRequests) {
+        self.promptedPairRequests = [NSMutableSet set];
+    }
+    for (NSString *secret in pending) {
+        if ([self.promptedPairRequests containsObject:secret]) {
+            continue;
+        }
+        [self.promptedPairRequests addObject:secret];
+        [self promptForPairingRequest:pending[secret] secret:secret];
+        return; // one dialog at a time
+    }
+}
+
+- (void)promptForPairingRequest:(NSDictionary *)entry secret:(NSString *)secret {
+    self.pairingPromptVisible = YES;
+    NSString *name = entry[@"name"] ?: @"A phone";
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.alertStyle = NSAlertStyleInformational;
+    alert.messageText = [NSString stringWithFormat:@"%@ wants to connect", name];
+    alert.informativeText = [NSString stringWithFormat:
+        @"Only approve this if it is your device on your trusted network.\n\nDevice code: %@",
+        [self maskedSecret:secret]];
+    [alert addButtonWithTitle:@"Approve"];
+    [alert addButtonWithTitle:@"Deny"];
+    [alert addButtonWithTitle:@"Not now"];
+    // Ask from the menu bar too: bring the alert forward without forcing the
+    // full control-center window open over whatever the user is doing.
+    if (self.popover && self.popover.isShown) {
+        [self.popover close];
+    }
+    [NSApp activateIgnoringOtherApps:YES];
+    NSModalResponse response = [alert runModal];
+    self.pairingPromptVisible = NO;
+
+    __weak typeof(self) weakSelf = self;
+    if (response == NSAlertFirstButtonReturn) {
+        [self apiPost:@"/pair/approve" body:@{@"secret": secret, @"name": name}
+           completion:^(NSDictionary *json) {
+               __strong typeof(weakSelf) strongSelf = weakSelf;
+               if (!strongSelf) {
+                   return;
+               }
+               [strongSelf updateDeviceStatus:[json[@"ok"] boolValue]
+                   ? @"Device approved."
+                   : (json[@"message"] ?: @"Could not approve device.")];
+               [strongSelf reloadDevices];
+           }];
+    } else if (response == NSAlertSecondButtonReturn) {
+        [self apiPost:@"/pair/deny" body:@{@"secret": secret}
+           completion:^(NSDictionary *json) {
+               __strong typeof(weakSelf) strongSelf = weakSelf;
+               if (!strongSelf) {
+                   return;
+               }
+               [strongSelf updateDeviceStatus:[json[@"ok"] boolValue]
+                   ? @"Device denied."
+                   : (json[@"message"] ?: @"Could not deny device.")];
+               [strongSelf reloadDevices];
+           }];
+    }
+    // "Not now" leaves the request pending and available in the Devices tab.
 }
 
 - (void)startDevicesRefreshTimer {

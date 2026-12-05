@@ -1,6 +1,6 @@
 {
   "name": "macside",
-  "version": "2.9.12",
+  "version": "2.9.13",
   "private": true,
   "description": "Control your Mac from your phone — locally. Dev tooling only; the app itself ships no dependencies.",
   "license": "MIT",

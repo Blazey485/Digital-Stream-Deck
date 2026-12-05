@@ -254,14 +254,15 @@ its window.
    Only `#t=<TOKEN>` works now. The old `?t=<TOKEN>` link is no longer accepted.
    Keep the token and QR code private.
 
-4. The first time you connect, enter a device name and press **Request access**.
+4. Scanning the QR sends a pairing request from the phone automatically.
 
-   Then select the pending row in the app's **Devices** tab and press
-   **Approve**. The phone shows **Approved on the Mac. Tap Connect to finish.**
-   and the user must tap **Connect** on the phone before it opens.
+   The Mac asks you to confirm it. Approve the prompt, or select the pending row
+   in the app's **Devices** tab and press **Approve**. The phone opens by
+   itself.
 
-   Both sides must confirm: the Mac approves the device, and the phone taps
-   **Connect** to complete pairing.
+   Both sides must confirm: the phone requests access, and the Mac approves it.
+   The QR token is only used for the request; the phone keeps a separate device
+   secret afterwards.
 
 ### Home-screen shortcut
 
@@ -271,8 +272,8 @@ On Android Chrome, use **⋮ → Install app / Add to Home screen**.
 
 Name it **MacSide**. It then opens full-screen like a normal app.
 
-The token is saved in that browser, so the shortcut reconnects without rescanning
-the QR code.
+The browser saves a device secret after approval, so the shortcut reconnects
+without rescanning the QR code.
 
 If it lands on the lock screen, reveal or copy the master token from the app's
 **Server** tab and paste it once.
