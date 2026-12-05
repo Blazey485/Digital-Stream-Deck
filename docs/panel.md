@@ -151,12 +151,12 @@ VSCodium, Spotify, Discord, Firefox, and Terminal.
 Terminal uses the first one it finds, in this order: Rex, kitty, Ghostty, iTerm,
 or Terminal. It does not start a new session.
 
-### System (21)
+### System (22)
 
 System Settings (menu), Refresh scripts (menu), Find my Mac, Send note (menu),
 Force note (menu), Lock, Wake, Unlock, Wi-Fi, Dark/light,
 Brightness up, Brightness down, Battery (menu), LAN address (menu), Screenshot,
-Sleep, Empty trash (menu), Eject disks (menu), Quiet + lock (menu),
+Sleep, Empty trash (menu), Eject disks (menu), Quiet + lock (menu), Focus mode,
 Restart (menu), and Shut down (menu).
 
 ### Spaces (3)
@@ -239,7 +239,11 @@ the bottom **More** tab. The rest live under **All panels**.
   A scene may only call existing actions. It never accepts commands from the
   phone. Admin-only buttons cannot be chained into a scene.
 
-  Built in: Movie time, Focus mode, Presenting, Leave desk.
+  Built in: Disco time, Focus mode, Leave desk.
+
+  Focus mode turns on Do Not Disturb through a Shortcuts shortcut named
+  **MacSide Focus** and hides the other apps. macOS has no public API for Focus,
+  so the first run opens Shortcuts once to add that small shortcut.
 
   **Make a scene** lets any approved phone save up to 12 scenes, each with up to
   8 steps chosen from no-input buttons.

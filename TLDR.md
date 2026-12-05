@@ -13,7 +13,7 @@
 
 </div>
 
-A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi. **41 built-in actions, 4 scenes, 7 Mac control-center tabs, two-way file transfer, themes, backups, and more — all local.**
+A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi. **42 built-in actions, 3 scenes, 7 Mac control-center tabs, two-way file transfer, themes, backups, and more — all local.**
 
 > [!TIP]
 > **Fast path:** download the DMG → drag `MacSide.app` to Applications → press

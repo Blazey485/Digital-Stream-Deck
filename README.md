@@ -72,17 +72,17 @@ internet. macOS only; Windows is unsupported.
 
 ## What you can do
 
-MacSide ships **41 built-in actions** + **4 built-in scenes** + a full native Mac control
+MacSide ships **42 built-in actions** + **3 built-in scenes** + a full native Mac control
 center — **50+ features** across phone controls, Mac-to-phone/phone-to-Mac file transfer, scenes, clips, backup, themes, and device management. Grouped by category:
 
 | Category | Count | Examples |
 |---|---:|---|
 | 🧩 Apps | 5 | VSCodium, Spotify, Discord, Firefox, Terminal |
-| ⚙️ System | 21 | Lock, Wake, Unlock, Wi-Fi, Dark/light, Brightness, Screenshot, Sleep, Empty trash, Eject, Quiet + lock, Restart, Shut down, … |
+| ⚙️ System | 22 | Lock, Wake, Unlock, Wi-Fi, Dark/light, Brightness, Screenshot, Sleep, Empty trash, Eject, Quiet + lock, Restart, Shut down, … |
 | 🪟 Spaces | 3 | Previous, Next, Mission Control |
 | 🎵 Media | 9 | Play/pause, Next/Prev track, Set volume, Mute, output switching |
 | 📤 Send to Mac | 4 | Read clipboard, Send to clipboard, Send files, Receive from Mac |
-| 🎬 Scenes | 4 built-in | Movie time, Focus mode, Presenting, Leave desk (+ up to 12 of your own) |
+| 🎬 Scenes | 3 built-in | Disco time, Focus mode, Leave desk (+ up to 12 of your own) |
 | 🧩 Custom | ∞ | Your own apps, scripts, scenes, clips |
 
 Plus on the Mac side: **7 control-center tabs** (Server, Devices, Updates,

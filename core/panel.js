@@ -3081,13 +3081,13 @@
 				"Label",
 				"sceneLabel",
 				existing ? existing.label : "",
-				"e.g. Movie time"
+				"e.g. Disco time"
 			],
 			[
 				"Name (letters, numbers, - or _)",
 				"sceneName",
 				existing ? existing.name : "",
-				"e.g. movie_time"
+				"e.g. disco_time"
 			],
 			[
 				"Icon (emoji)",
