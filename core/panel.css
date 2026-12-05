@@ -569,6 +569,46 @@
     display: none;
   }
 
+  /* Floating shortcut shown on the Apps group so adding a button is one tap
+     away instead of hidden behind Settings → Manage. */
+  .apps-fab {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    z-index: 12;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 18px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-family: var(--font-round);
+    font-size: 14px;
+    font-weight: 750;
+    cursor: pointer;
+    touch-action: manipulation;
+    box-shadow: 0 12px 28px -12px var(--accent);
+    transition: transform .08s, box-shadow .15s;
+  }
+
+  .apps-fab:active {
+    transform: scale(.96);
+    box-shadow: 0 6px 18px -12px var(--accent);
+  }
+
+  .apps-fab-icon {
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  html:fullscreen .apps-fab,
+  html:-webkit-full-screen .apps-fab {
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
   .filterbar {
     flex: none;
     display: flex;

@@ -1778,16 +1778,29 @@ def is_website(value):
     if not isinstance(value, str) or any(ch.isspace() for ch in value):
         return False
     value = value.strip()
+    if not value:
+        return False
+    explicit_scheme = "://" in value
     try:
-        parsed = urlparse(value if "://" in value else "https://" + value)
+        parsed = urlparse(value if explicit_scheme else "https://" + value)
     except ValueError:
         return False
-    if parsed.scheme in ("http", "https") and bool(parsed.netloc):
-        # Reject things that are clearly local app names with dots, e.g. "My.App".
-        host = parsed.netloc.split(":")[0]
-        if "." in host and not host.replace(".", "").isdigit():
-            return True
-    return False
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    host = parsed.hostname or ""
+    if not host:
+        return False
+    if host == "localhost":
+        return True
+    # IPv4 addresses are valid LAN targets, including ones with a port.
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", host):
+        return all(0 <= int(part) <= 255 for part in host.split("."))
+    # Dotted hostnames look like a website even without a scheme. Single-label
+    # hosts (e.g. "nas") need an explicit http:// or https:// to disambiguate
+    # them from an installed app name.
+    if "." in host:
+        return True
+    return explicit_scheme
 
 
 def normalize_custom_entry(entry, verify_app=False):

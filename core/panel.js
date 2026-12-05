@@ -877,6 +877,7 @@
 		lockIntro: $("#lockIntro"),
 		lockDivider: $("#lockDivider"),
 		lockHint: $("#lockHint"),
+		appsFab: $("#appsFab"),
 		tokenInput: $("#tokenInput"),
 		unlockBtn: $("#unlockBtn"),
 		deviceName: $("#deviceName"),
@@ -1420,12 +1421,25 @@
 			"apps-msg" + (kind ? " " + kind : "");
 	}
 
+	function looksLikeWebsite(value) {
+		var text = (value || "").trim();
+		if (!text || /\s/.test(text)) {
+			return false;
+		}
+		if (/^https?:\/\//i.test(text)) {
+			return true;
+		}
+		return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/.*)?$/i.test(
+			text
+		);
+	}
+
 	function renderSavedApps(items) {
 		clear(els.appSaved);
 		if (!items.length) {
 			var empty = document.createElement("p");
 			empty.className = "apps-msg";
-			empty.textContent = "No custom apps yet.";
+			empty.textContent = "No custom apps or websites yet.";
 			els.appSaved.appendChild(empty);
 			return;
 		}
@@ -1443,7 +1457,9 @@
 			var meta = document.createElement("div");
 			meta.className = "saved-meta";
 			meta.textContent =
-				(item.group || "Apps") + " \u00b7 " + item.app;
+				(looksLikeWebsite(item.app) ? "Website" : "App") +
+				" \u00b7 " +
+				item.app;
 			info.appendChild(name);
 			info.appendChild(meta);
 			var remove = document.createElement("button");
@@ -1540,7 +1556,10 @@
 	async function addCustomApp() {
 		var app = els.appName.value.trim();
 		if (!app) {
-			setAppsMessage("Choose or type an app.", "err");
+			setAppsMessage(
+				"Enter an installed app name or a website URL.",
+				"err"
+			);
 			els.appName.focus();
 			return;
 		}
@@ -4747,12 +4766,25 @@
 		}
 	}
 
+	function syncAppsFab() {
+		if (!els.appsFab) {
+			return;
+		}
+		var inApps =
+			state.group === "Apps" &&
+			!state.view.minimal &&
+			!isSpecialPage(state.group) &&
+			!els.app.hidden;
+		els.appsFab.hidden = !inApps;
+	}
+
 	function renderGrid() {
 		if (state.clockTimer) {
 			clearInterval(state.clockTimer);
 			state.clockTimer = null;
 		}
 		applyViewState();
+		syncAppsFab();
 		clear(els.grid);
 		if (state.view.minimal) {
 			renderNav();
@@ -6120,6 +6152,11 @@
 	els.appsClose.addEventListener("click", function () {
 		els.appsModal.hidden = true;
 	});
+	if (els.appsFab) {
+		els.appsFab.addEventListener("click", function () {
+			openAppsManager();
+		});
+	}
 	els.appsModal.addEventListener("click", function (event) {
 		if (event.target === els.appsModal) {
 			els.appsModal.hidden = true;

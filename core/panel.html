@@ -291,6 +291,17 @@
 						<span class="nav-label">Settings</span>
 					</button>
 				</nav>
+				<button
+					id="appsFab"
+					class="apps-fab"
+					type="button"
+					title="Add more apps or websites"
+					aria-label="Add more apps or websites"
+					hidden
+				>
+					<span class="apps-fab-icon" aria-hidden="true">&#10133;</span>
+					<span>Add more apps</span>
+				</button>
 			</div>
 		</div>
 
@@ -598,15 +609,15 @@
 				aria-modal="true"
 				aria-labelledby="appsTitle"
 			>
-				<h2 id="appsTitle">Manage apps</h2>
+				<h2 id="appsTitle">Manage apps &amp; websites</h2>
 				<p
 					id="appsMsg"
 					class="apps-msg"
 				>
-					Only installed apps can be added.
+					Add an installed app or a website URL (http/https).
 				</p>
 				<label class="field">
-					<span>App</span>
+					<span>App or website</span>
 					<input
 						id="appName"
 						list="appList"
@@ -614,7 +625,7 @@
 						autocapitalize="off"
 						autocorrect="off"
 						spellcheck="false"
-						placeholder="Start typing an app name"
+						placeholder="App name, example.com, or http://192.168.1.8:8080"
 					/>
 				</label>
 				<div
@@ -653,7 +664,7 @@
 					class="btn primary"
 					type="button"
 				>
-					Add app
+					Add app or website
 				</button>
 				<div
 					id="appSaved"

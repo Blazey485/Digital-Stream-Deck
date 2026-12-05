@@ -7,10 +7,13 @@ Run in Terminal.
 
 ## Installed apps
 
-Use **⋯ → Add or remove apps** on the phone.
+Use the **Add more apps** button on the Apps tab, or **⋯ → Add or remove apps**
+on the phone.
 
 You can add an installed Mac app or a website URL (`http://` or `https://`).
-Apps are checked with `/usr/bin/open -Ra`; URLs open in your default browser.
+Bare hosts such as `example.com`, LAN addresses such as `192.168.1.8:8080`, and
+`localhost` links are accepted. Apps are checked with `/usr/bin/open -Ra`; URLs
+open in your default browser.
 
 It supports partial matching and resolves one exact match for you.
 

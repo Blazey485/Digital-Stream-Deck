@@ -203,7 +203,8 @@ the same tab.
 - Tap a button's **i** badge to run it, favorite/pin it to Home, hide it, or
   cancel. **Settings → Arrange buttons** reorders, pins, hides, or restores
   buttons too. Layout is shared and saved.
-- **Settings → Add or remove apps** adds installed apps as buttons. Drop `.sh` or `.py`
+- **Settings → Add or remove apps** adds installed apps or website URLs as buttons.
+  The **Add more apps** button on the Apps tab opens the same screen. Drop `.sh` or `.py`
   files into `~/.macside/scripts` for your own script buttons; reload to pick
   them up.
 - **Settings → Manage scripts** writes, edits, and deletes `.sh`/`.py` scripts right on

@@ -221,6 +221,24 @@ finally:
     srv.server_close()
     thread.join(5)
 
+# ---------------------------------------------------------------------------
+# 4. Website/custom-app classification
+# ---------------------------------------------------------------------------
+print("4. website URLs for custom app buttons")
+for value, expected in (
+    ("https://example.com", True),
+    ("example.com", True),
+    ("http://192.168.1.8:8080", True),
+    ("192.168.1.8", True),
+    ("localhost:47829", True),
+    ("http://nas:8080", True),
+    ("Safari", False),
+    ("not a url", False),
+    ("ftp://example.com", False),
+):
+    check("is_website(%r) is %s" % (value, expected),
+          server.is_website(value) is expected)
+
 print()
 if failures:
     print("FAILED: %s" % ", ".join(failures))
