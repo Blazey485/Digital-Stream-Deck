@@ -22,6 +22,7 @@ TMP="$(/usr/bin/mktemp -d /tmp/macside-app.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
 
 /usr/bin/clang -O2 -fobjc-arc -framework Foundation -framework AppKit -framework QuartzCore -framework ApplicationServices \
+    -framework ServiceManagement -framework UserNotifications \
     -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
     "$SRC" -o "$TMP/MacSide"
 /bin/cp "$TMP/MacSide" "$OUT"

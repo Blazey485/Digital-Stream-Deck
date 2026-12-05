@@ -166,7 +166,12 @@ Mark the networks you trust, including **Mark current network safe**, and turn
 on auto-start.
 
 MacSide checks the connected network every 10 seconds and starts the server on a
-marked one.
+marked one. When it joins a trusted network it also brings the control center
+forward and posts a **Trusted Wi-Fi detected** notification.
+
+Turn on **Launch at login** in the Devices tab if you want MacSide to be running
+in the menu bar after you log in, so safe Wi-Fi can start the server in the
+background. It asks for confirmation before adding the login item.
 
 A manual **Stop** keeps the server stopped until you leave that network and join
 it again.

@@ -106,9 +106,13 @@ The full window has:
   starting card for new phones. The selected card is highlighted; a phone that
   already chose a color keeps it.
 - **Wi-Fi** — mark networks as safe, including **Mark current network safe**, and
-  enable auto-start. The server starts when this Mac joins a safe network;
-  pressing Stop keeps it stopped until you leave and rejoin. The popover can
-  forget a safe network and show status. Only mark networks you trust.
+  enable auto-start. Joining a safe network starts the server, brings the control
+  center forward, and posts a **Trusted Wi-Fi detected** notification; pressing
+  Stop keeps it stopped until you leave and rejoin. The popover can forget a safe
+  network and show status. Only mark networks you trust.
+- **Devices** — approve pending phones and select a device to revoke access.
+  **Launch at login** (same tab) is opt-in and asks for confirmation; it opens
+  MacSide in the menu bar at login so safe Wi-Fi can start it in the background.
 
 Private state lives in `~/Library/Application Support/MacSide/state`, outside
 the app bundle. On first launch the app imports only a legacy `.state/` from

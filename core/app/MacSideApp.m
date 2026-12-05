@@ -7,6 +7,8 @@
 #import <unistd.h>
 #import <QuartzCore/QuartzCore.h>
 #import <dlfcn.h>
+#import <ServiceManagement/ServiceManagement.h>
+#import <UserNotifications/UserNotifications.h>
 
 // Native MacSide control panel. The Python server and all project files live
 // inside this app bundle under Resources/MacSide. User state lives in
@@ -239,6 +241,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTextField *locationDisclaimerLabel;
 @property (nonatomic, strong) NSTextField *popoverSafeWiFiStatus;
 @property (nonatomic, strong) NSStackView *popoverWiFiBox;
+@property (nonatomic, strong) NSButton *launchAtLoginButton;
+@property (nonatomic, strong) NSTextField *launchAtLoginStatus;
 @property (nonatomic, copy) NSString *currentSSID;
 @property (nonatomic, copy) NSString *lastConnectionURL;
 @property (nonatomic, copy) NSString *manualStopSSID;
@@ -403,6 +407,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // screen; it starts when that tab is selected instead of for the whole
     // life of the app (see tabView:didSelectTabViewItem:).
     [self checkAutomationPermissionOnce];
+    [self requestNotificationPermissionIfNeeded];
     [self applyMacTheme];
     [self refreshConnectionInfo];
     [self reloadDevices];
@@ -1972,16 +1977,45 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (void)handleWiFiSSID:(NSString *)ssid {
     NSString *previous = self.currentSSID;
     self.currentSSID = ssid.length ? ssid : nil;
-    if (![previous isEqualToString:self.currentSSID]) {
+    BOOL changed = !((previous == nil && self.currentSSID == nil) ||
+                     [previous isEqualToString:self.currentSSID]);
+    if (changed) {
         // Leaving and rejoining a network re-arms auto-start after a manual stop.
         self.manualStopSSID = nil;
     }
     [self refreshSafeNetworkUI];
-    [self maybeAutoStartServer];
+    if (changed && self.currentSSID.length) {
+        [self handleJoinedWiFi:self.currentSSID];
+    } else {
+        [self maybeAutoStartServer];
+    }
+}
+
+- (void)handleJoinedWiFi:(NSString *)ssid {
+    if (![self autoStartOnSafeWiFi] ||
+        ![[self safeNetworks] containsObject:ssid] ||
+        [ssid isEqualToString:self.manualStopSSID]) {
+        [self maybeAutoStartServer];
+        return;
+    }
+    BOOL wasRunning = self.serverTask != nil || self.serverStarting;
+    NSString *message = wasRunning
+        ? [NSString stringWithFormat:@"Trusted Wi-Fi detected (%@) — MacSide is already running.", ssid]
+        : [NSString stringWithFormat:@"Trusted Wi-Fi detected (%@) — running MacSide.", ssid];
+    [self announceStatus:message];
+    [self notifyTrustedWiFi:ssid running:wasRunning];
+    // The user asked for the control center to come forward on a trusted
+    // network. This also makes the in-app notice visible.
+    [self openControlCenter];
+    [self showInAppNoticeTitle:@"Trusted Wi-Fi" message:message];
+    if (!wasRunning) {
+        [self startServer];
+    }
 }
 
 - (void)maybeAutoStartServer {
-    if (![self autoStartOnSafeWiFi] || self.serverTask || ![self validPort:[self currentPortValue]]) {
+    if (![self autoStartOnSafeWiFi] || self.serverTask || self.serverStarting ||
+        ![self validPort:[self currentPortValue]]) {
         return;
     }
     NSString *ssid = self.currentSSID;
@@ -1997,6 +2031,206 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self showInAppNoticeTitle:@"Auto-start" message:message];
     }
     [self startServer];
+}
+
+#pragma mark - Launch at login
+
+- (NSString *)launchAgentPath {
+    return [@"~/Library/LaunchAgents/local.macside.app.plist" stringByExpandingTildeInPath];
+}
+
+- (BOOL)launchAgentInstalled {
+    return [[NSFileManager defaultManager] fileExistsAtPath:[self launchAgentPath]];
+}
+
+- (BOOL)writeLaunchAgent:(NSString **)errorMessage {
+    NSString *path = [self launchAgentPath];
+    NSString *directory = [path stringByDeletingLastPathComponent];
+    NSError *error = nil;
+    if (![[NSFileManager defaultManager] createDirectoryAtPath:directory
+                                   withIntermediateDirectories:YES
+                                                    attributes:nil
+                                                         error:&error]) {
+        if (errorMessage) {
+            *errorMessage = error.localizedDescription;
+        }
+        return NO;
+    }
+    // A LaunchAgent is the fallback for macOS builds or ad-hoc signatures that
+    // SMAppService refuses. It runs `open -a` at login, so the menu-bar app
+    // starts without a Dock icon and can watch Wi-Fi.
+    NSDictionary *plist = @{
+        @"Label": @"local.macside.app",
+        @"ProgramArguments": @[@"/usr/bin/open", @"-a", [[NSBundle mainBundle] bundlePath]],
+        @"RunAtLoad": @YES,
+        @"LimitLoadToSessionType": @"Aqua",
+        @"ProcessType": @"Interactive"
+    };
+    NSData *data = [NSPropertyListSerialization dataWithPropertyList:plist
+                                                              format:NSPropertyListXMLFormat_v1_0
+                                                             options:0
+                                                               error:&error];
+    if (!data) {
+        if (errorMessage) {
+            *errorMessage = error.localizedDescription;
+        }
+        return NO;
+    }
+    if (![data writeToFile:path options:NSDataWritingAtomic error:&error]) {
+        if (errorMessage) {
+            *errorMessage = error.localizedDescription;
+        }
+        return NO;
+    }
+    return YES;
+}
+
+- (BOOL)removeLaunchAgent:(NSString **)errorMessage {
+    NSString *path = [self launchAgentPath];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+        return YES;
+    }
+    NSError *error = nil;
+    if (![[NSFileManager defaultManager] removeItemAtPath:path error:&error]) {
+        if (errorMessage) {
+            *errorMessage = error.localizedDescription;
+        }
+        return NO;
+    }
+    return YES;
+}
+
+- (BOOL)launchAtLoginEnabled {
+    if (@available(macOS 13.0, *)) {
+        SMAppServiceStatus status = [SMAppService mainAppService].status;
+        if (status == SMAppServiceStatusEnabled ||
+            status == SMAppServiceStatusRequiresApproval) {
+            return YES;
+        }
+    }
+    return [self launchAgentInstalled];
+}
+
+- (NSString *)launchAtLoginStatusText {
+    if (@available(macOS 13.0, *)) {
+        SMAppServiceStatus status = [SMAppService mainAppService].status;
+        if (status == SMAppServiceStatusEnabled) {
+            return @"On — MacSide starts in the menu bar at login so it can watch Wi-Fi.";
+        }
+        if (status == SMAppServiceStatusRequiresApproval) {
+            return @"Waiting for approval in System Settings → General → Login Items.";
+        }
+    }
+    if ([self launchAgentInstalled]) {
+        return @"On — MacSide starts in the menu bar at login so it can watch Wi-Fi.";
+    }
+    return @"Off — turn this on so a trusted Wi-Fi can wake MacSide.";
+}
+
+- (void)refreshLaunchAtLoginUI {
+    if (!self.launchAtLoginButton) {
+        return;
+    }
+    self.launchAtLoginButton.state = [self launchAtLoginEnabled]
+        ? NSControlStateValueOn
+        : NSControlStateValueOff;
+    self.launchAtLoginStatus.stringValue = [self launchAtLoginStatusText];
+}
+
+- (BOOL)registerLaunchAtLogin:(BOOL)enabled errorMessage:(NSString **)errorMessage {
+    if (@available(macOS 13.0, *)) {
+        SMAppService *service = [SMAppService mainAppService];
+        SMAppServiceStatus status = service.status;
+        if (enabled &&
+            (status == SMAppServiceStatusEnabled ||
+             status == SMAppServiceStatusRequiresApproval)) {
+            return YES;
+        }
+        NSError *error = nil;
+        BOOL ok = enabled
+            ? [service registerAndReturnError:&error]
+            : [service unregisterAndReturnError:&error];
+        if (ok) {
+            return YES;
+        }
+        // Ad-hoc builds outside /Applications can be refused here. A user
+        // LaunchAgent gives the same login-time behaviour without a team ID.
+    }
+    return enabled
+        ? [self writeLaunchAgent:errorMessage]
+        : [self removeLaunchAgent:errorMessage];
+}
+
+- (void)toggleLaunchAtLogin:(NSButton *)sender {
+    BOOL enable = sender.state == NSControlStateValueOn;
+    if (enable) {
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.alertStyle = NSAlertStyleInformational;
+        alert.messageText = @"Start MacSide at login?";
+        alert.informativeText = @"MacSide will open in the menu bar when you log in, without a Dock icon. That lets it watch Wi-Fi and start the server automatically on networks you marked safe. You can turn this off here or in System Settings → General → Login Items.";
+        [alert addButtonWithTitle:@"Start at login"];
+        [alert addButtonWithTitle:@"Cancel"];
+        if ([self runModalAlert:alert] != NSAlertFirstButtonReturn) {
+            [self refreshLaunchAtLoginUI];
+            return;
+        }
+    }
+    NSString *errorMessage = nil;
+    if (![self registerLaunchAtLogin:enable errorMessage:&errorMessage]) {
+        [self showAlert:@"Could not change login item"
+                 message:errorMessage ?: @"macOS refused the change."];
+    } else {
+        [self announceStatus:enable
+            ? @"MacSide will start at login."
+            : @"MacSide will not start at login."];
+    }
+    [self refreshLaunchAtLoginUI];
+}
+
+#pragma mark - Notifications
+
+- (void)requestNotificationPermissionIfNeeded {
+    if (@available(macOS 10.14, *)) {
+        UNUserNotificationCenter *center =
+            [UNUserNotificationCenter currentNotificationCenter];
+        [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+            if (settings.authorizationStatus == UNAuthorizationStatusNotDetermined) {
+                [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert |
+                                                         UNAuthorizationOptionSound)
+                                      completionHandler:^(BOOL granted, NSError *error) {
+                    (void)granted;
+                    (void)error;
+                }];
+            }
+        }];
+    }
+}
+
+- (void)notifyTrustedWiFi:(NSString *)ssid running:(BOOL)running {
+    NSString *body = running
+        ? [NSString stringWithFormat:@"Trusted Wi-Fi detected (%@) — MacSide is running.", ssid]
+        : [NSString stringWithFormat:@"Trusted Wi-Fi detected (%@) — running MacSide.", ssid];
+    if (@available(macOS 10.14, *)) {
+        UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+        content.title = @"MacSide";
+        content.body = body;
+        content.sound = [UNNotificationSound defaultSound];
+        UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:[[NSUUID UUID] UUIDString]
+                                                                              content:content
+                                                                              trigger:nil];
+        [[UNUserNotificationCenter currentNotificationCenter]
+            addNotificationRequest:request
+                 withCompletionHandler:nil];
+        return;
+    }
+    [self runCommandAsync:@"/usr/bin/osascript"
+                arguments:@[@"-e", @"on run argv",
+                            @"-e", @"display notification (item 1 of argv) with title \"MacSide\"",
+                            @"-e", @"end run", body]
+               completion:^(NSString *output, NSInteger status) {
+        (void)output;
+        (void)status;
+    }];
 }
 
 #pragma mark - Token, URL, and QR
@@ -2888,6 +3122,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     [self updateDeviceButtons];
     [self updateDeviceSummary];
+    [self refreshLaunchAtLoginUI];
 }
 
 - (void)startPairRequestWatcher {
@@ -5042,7 +5277,24 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.deviceStatus = [self label:@"" size:12 bold:NO];
     self.deviceStatus.textColor = [NSColor secondaryLabelColor];
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, buttons, tableScroll, self.deviceStatus]];
+    NSTextField *loginTitle = [self label:@"Launch at login" size:13 bold:YES];
+    self.launchAtLoginButton = [self button:@"Start MacSide at login"
+                                     action:@selector(toggleLaunchAtLogin:)];
+    [self.launchAtLoginButton setButtonType:NSButtonTypeSwitch];
+    self.launchAtLoginButton.toolTip = @"Opens MacSide in the menu bar at login so a trusted Wi-Fi can start the server automatically.";
+    self.launchAtLoginStatus = [self label:@"" size:12 bold:NO];
+    self.launchAtLoginStatus.textColor = [NSColor secondaryLabelColor];
+    self.launchAtLoginStatus.maximumNumberOfLines = 0;
+    self.launchAtLoginStatus.lineBreakMode = NSLineBreakByWordWrapping;
+    NSStackView *loginBox = [NSStackView stackViewWithViews:@[
+        loginTitle, self.launchAtLoginButton, self.launchAtLoginStatus
+    ]];
+    loginBox.orientation = NSUserInterfaceLayoutOrientationVertical;
+    loginBox.alignment = NSLayoutAttributeLeading;
+    loginBox.spacing = 6;
+    [self markWrappableRow:loginBox];
+
+    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, buttons, tableScroll, self.deviceStatus, loginBox]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.spacing = 12;

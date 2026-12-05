@@ -79,12 +79,12 @@ Open **`MacSide.app`** from Applications. It lives in the **menu bar** — there
 | Tab | What it does |
 |---|---|
 | 🖥️ **Server** | Change port, start/stop the server, reveal the token, view scrubbed logs. |
-| 📱 **Devices** | Approve pending phones; select a device and press **Remove device** to revoke access. |
+| 📱 **Devices** | Approve pending phones; select a device and press **Remove device** to revoke access. **Launch at login** is an opt-in switch that asks for confirmation. |
 | 🔄 **Updates** | Check/install updates or enable automatic checks. Token and device approvals are preserved. |
 | 🧰 **Helpers** | Install optional Homebrew addons from the bundled `Brewfile` or uninstall them. |
 | 🛡️ **Permissions** | Request or re-check Screen Recording, Accessibility, Automation, Bluetooth, and Location Services; reset prompts; and open Privacy & Security. |
 | 🎨 **Themes** | Pick a color for the Mac app window and a starting color for new phones. |
-| 📶 **Wi-Fi** | Mark trusted networks, including the current network, and enable auto-start. Stop keeps the server stopped until you leave and rejoin that network. The popover can forget a safe network and show status. |
+| 📶 **Wi-Fi** | Mark trusted networks, including the current network, and enable auto-start. Joining a trusted network starts the server, opens the control center, and shows a notification. Stop keeps the server stopped until you leave and rejoin that network. The popover can forget a safe network and show status. |
 
 In the **Server** tab, the QR code is shown and **Reveal** reveals the master token; the setup URL and server log hide it until then. **Copy URL** and **Copy token** ask for confirmation first.
 
