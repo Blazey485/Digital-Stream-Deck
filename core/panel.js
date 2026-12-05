@@ -168,8 +168,16 @@
 		busy: false,
 		receiveBusy: false,
 		outputPickerResolve: null,
-		pendingConnect: false
+		pendingConnect: false,
+		lastPingId: 0,
+		audioContext: null,
+		alertsPrimed: false
 	};
+
+	try {
+		state.lastPingId =
+			parseInt(localStorage.getItem("macsideLastPing"), 10) || 0;
+	} catch (err) {}
 
 	function $(selector) {
 		return document.querySelector(selector);
@@ -733,6 +741,141 @@
 			"status-chip" + (kind ? " " + kind : "");
 	}
 
+	function pingAudioContext() {
+		if (!state.audioContext) {
+			var Ctx =
+				window.AudioContext || window.webkitAudioContext;
+			if (!Ctx) {
+				return null;
+			}
+			try {
+				state.audioContext = new Ctx();
+			} catch (err) {
+				return null;
+			}
+		}
+		return state.audioContext;
+	}
+
+	// iOS only lets a page play audio after a gesture. Prime the context on
+	// the first tap so a later "Ping phone" can actually make a sound.
+	function primePingAudio() {
+		if (state.alertsPrimed) {
+			return;
+		}
+		state.alertsPrimed = true;
+		var ctx = pingAudioContext();
+		if (ctx && ctx.state === "suspended") {
+			ctx.resume().catch(function () {});
+		}
+	}
+	document.addEventListener("pointerdown", primePingAudio, {
+		once: true
+	});
+
+	function playPingTone() {
+		var ctx = pingAudioContext();
+		if (!ctx) {
+			return;
+		}
+		var run = function () {
+			var now = ctx.currentTime;
+			for (var i = 0; i < 3; i++) {
+				var start = now + i * 0.36;
+				var osc = ctx.createOscillator();
+				var gain = ctx.createGain();
+				osc.type = "sine";
+				osc.frequency.setValueAtTime(880, start);
+				gain.gain.setValueAtTime(0.0001, start);
+				gain.gain.exponentialRampToValueAtTime(
+					0.28,
+					start + 0.02
+				);
+				gain.gain.exponentialRampToValueAtTime(
+					0.0001,
+					start + 0.3
+				);
+				osc.connect(gain);
+				gain.connect(ctx.destination);
+				osc.start(start);
+				osc.stop(start + 0.32);
+			}
+		};
+		if (ctx.state === "suspended") {
+			ctx.resume().then(run).catch(function () {});
+		} else {
+			run();
+		}
+	}
+
+	function ringPhone(message) {
+		var note = message || "Your Mac is pinging this phone.";
+		if (navigator.vibrate) {
+			try {
+				navigator.vibrate([300, 150, 300, 150, 600]);
+			} catch (err) {}
+		}
+		playPingTone();
+		try {
+			if (
+				window.Notification &&
+				Notification.permission === "granted"
+			) {
+				new Notification("MacSide ping", {
+					body: note,
+					tag: "macside-ping"
+				});
+			}
+		} catch (err) {}
+		var text = "\uD83D\uDD14 " + note;
+		els.statusText.textContent = text;
+		els.statusText.className = "status-text warn";
+		els.statusTime.textContent = new Date().toLocaleTimeString([], {
+			hour: "2-digit",
+			minute: "2-digit"
+		});
+		setTimeout(function () {
+			if (els.statusText.textContent === text) {
+				setStatus(
+					state.token ? "ok" : "",
+					state.token
+						? "Connected to " + window.location.host
+						: "Ready"
+				);
+			}
+		}, 6000);
+	}
+
+	function rememberPingId(id) {
+		if (!id || id === state.lastPingId) {
+			return;
+		}
+		state.lastPingId = id;
+		try {
+			localStorage.setItem("macsideLastPing", String(id));
+		} catch (err) {}
+	}
+
+	function handlePhonePing(data) {
+		var ping = data && data.phone_ping;
+		if (!ping || typeof ping.id !== "number") {
+			return;
+		}
+		if (
+			ping.active &&
+			ping.id !== state.lastPingId
+		) {
+			rememberPingId(ping.id);
+			ringPhone(ping.message);
+			return;
+		}
+		if (!ping.active) {
+			// Expired while offline: remember it so reconnecting does not ring
+			// for an old request.
+			rememberPingId(ping.id);
+		}
+	}
+
 	async function pollStatus() {
 		if (
 			!state.token ||
@@ -747,6 +890,7 @@
 			var prevTransfer = state.status && state.status.transfer;
 			var prevToken = prevTransfer ? prevTransfer.token : "";
 			state.status = data;
+			handlePhonePing(data);
 			var nextTransfer = data && data.transfer;
 			var nextToken = nextTransfer ? nextTransfer.token : "";
 			if (

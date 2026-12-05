@@ -199,6 +199,23 @@ try:
     check("loopback CLI bearer is accepted", status == 200 and body.get("ok"),
           "%s %r" % (status, body))
 
+    ping_request = urllib.request.Request(
+        base + "/ping-phone",
+        data=b'{"message":"from test"}',
+        headers={
+            "Authorization": "Bearer " + TOKEN,
+            "X-MacSide-CLI": "1",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(ping_request, timeout=5) as response:
+        ping_body = json.loads(response.read().decode())
+    check("admin can ping the phone",
+          response.status == 200 and ping_body.get("ok")
+          and ping_body.get("ping", {}).get("active"),
+          "%r" % (ping_body,))
+
     # A supplied-but-garbage encrypted token must count as a failure and
     # eventually trip the per-IP lockout (FAIL_LIMIT = 5).
     garbage = {"X-MacSide-Enc": "rsa-oaep-sha256",
@@ -238,6 +255,22 @@ for value, expected in (
 ):
     check("is_website(%r) is %s" % (value, expected),
           server.is_website(value) is expected)
+
+# ---------------------------------------------------------------------------
+# 5. Ping phone
+# ---------------------------------------------------------------------------
+print("5. ping phone")
+before = server.phone_ping_state()["id"]
+sent = server.send_phone_ping("hello")
+state = server.phone_ping_state()
+check("ping id advances", state["id"] == before + 1,
+      "%r" % (state,))
+check("ping is active and carries the note",
+      state["active"] and state["message"] == "hello",
+      "%r" % (state,))
+check("/status exposes the ping",
+      server.system_status().get("phone_ping", {}).get("id") == state["id"],
+      "%r" % (server.system_status().get("phone_ping"),))
 
 print()
 if failures:

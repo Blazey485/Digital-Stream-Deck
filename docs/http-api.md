@@ -76,6 +76,7 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 | `POST` | `/reset` | **admin** back up, then clear custom content and reset layout |
 | `GET` | `/devices` | **admin** pending+approved |
 | `POST` | `/pair/approve`, `/pair/deny`, `/pair/revoke` | **admin** `{secret}` (+`name?`) |
+| `POST` | `/ping-phone` | **admin** `{message?}`; next phone `/status` poll rings the browser |
 | `GET` | `/screenshot/image` | **admin** staged PNG |
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
 

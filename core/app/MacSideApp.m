@@ -1446,9 +1446,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     };
 
     NSButton *openWindow = [self button:@"Open MacSide" action:@selector(openControlCenter)];
-    NSStackView *actions = [NSStackView stackViewWithViews:@[sendToPhoneButton, openWindow]];
-    actions.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    actions.distribution = NSStackViewDistributionFillEqually;
+    NSButton *pingPhone = [self button:@"Ping phone" action:@selector(pingPhone:)];
+    pingPhone.toolTip = @"Vibrates and rings the phone while MacSide is open in its browser.";
+    NSStackView *phoneActions = [NSStackView stackViewWithViews:@[sendToPhoneButton, pingPhone]];
+    phoneActions.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    phoneActions.distribution = NSStackViewDistributionFillEqually;
+    phoneActions.spacing = 8;
+    NSStackView *actions = [NSStackView stackViewWithViews:@[phoneActions, openWindow]];
+    actions.orientation = NSUserInterfaceLayoutOrientationVertical;
     actions.spacing = 8;
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[
@@ -2201,6 +2206,35 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (BOOL)validPort:(NSString *)port {
     NSInteger value = [port integerValue];
     return value >= 1 && value <= 65535 && [port rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+#pragma mark - Ping phone
+
+// Best-effort: the phone only rings while MacSide is open in its browser and
+// polling /status. The server keeps the ping fresh for ~20 seconds.
+- (void)pingPhone:(id)sender {
+    (void)sender;
+    if (!self.serverTask) {
+        [self showAlert:@"MacSide is not running"
+                 message:@"Start the server before pinging the phone."];
+        return;
+    }
+    [self announceStatus:@"Pinging the phone..."];
+    [self apiPost:@"/ping-phone"
+           body:@{@"message": @"Your Mac is looking for you."}
+       completion:^(NSDictionary *json) {
+        __strong typeof(self) strongSelf = self;
+        if (!strongSelf) {
+            return;
+        }
+        if ([json[@"ok"] boolValue]) {
+            [strongSelf announceStatus:@"Ping sent to the phone."];
+            [strongSelf showInAppNoticeTitle:@"Ping phone"
+                                     message:@"The phone vibrates and rings while MacSide is open in its browser. A closed or locked browser cannot be reached."];
+        } else {
+            [strongSelf announceStatus:json[@"message"] ?: @"Could not ping the phone."];
+        }
+    }];
 }
 
 #pragma mark - Send to phone
@@ -4923,7 +4957,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *qrNote = [self label:@"Scan with the phone camera. Keep this on a trusted Wi-Fi only." size:12 bold:NO];
     qrNote.textColor = [NSColor secondaryLabelColor];
     NSButton *copyQR = [self button:@"Copy QR image" action:@selector(copyQRImage)];
-    NSStackView *qrColumn = [NSStackView stackViewWithViews:@[self.qrView, qrNote, copyQR]];
+    NSButton *pingPhone = [self button:@"Ping phone" action:@selector(pingPhone:)];
+    pingPhone.toolTip = @"Vibrates and rings the phone while MacSide is open in its browser.";
+    NSStackView *qrButtons = [NSStackView stackViewWithViews:@[copyQR, pingPhone]];
+    qrButtons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    qrButtons.spacing = 8;
+    NSStackView *qrColumn = [NSStackView stackViewWithViews:@[self.qrView, qrNote, qrButtons]];
     qrColumn.orientation = NSUserInterfaceLayoutOrientationVertical;
     qrColumn.alignment = NSLayoutAttributeCenterX;
     qrColumn.spacing = 8;

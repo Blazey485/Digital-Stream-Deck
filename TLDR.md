@@ -234,6 +234,7 @@ the same tab.
   Tap the now-playing card for a popup with Play/pause, Next, and Previous.
 - **Choose output** shows a button for each detected device; tap one to switch.
 - **Send to Mac / Receive from Mac**: upload files from your phone to the Mac's `sent from phone` Downloads folder, or download files/folders the Mac staged for your phone (10 MB limit). On the Mac app, **Send to phone** lets you pick or drag-drop a file/folder to stage it for the phone.
+- **Ping phone** on the Mac (menu bar or **Server** tab) vibrates and rings the phone while MacSide is open in its browser. A closed or locked browser cannot be reached, so this is best-effort, not a remote wake.
 - The bottom **More** tab keeps **Scenes** (routines built from safe buttons;
   admin-only actions cannot be included) and **Backup** (a private copy after
   every change) up front. **All panels**

@@ -2657,6 +2657,36 @@ _status_cache = {"at": 0.0, "data": None}
 _status_lock = threading.Lock()
 _status_gate = threading.Lock()
 
+# "Ping phone" is best-effort: the phone only sees it while the panel is open
+# and polling /status. The latest ping is advertised for a short window so a
+# phone that reconnects right after the tap still rings, then it goes quiet.
+_PING_TTL = 20.0
+_phone_ping = {"id": 0, "message": "", "at": 0.0}
+_phone_ping_lock = threading.Lock()
+
+
+def send_phone_ping(message=""):
+    """Queue a short ring/toast for the next phone /status poll."""
+    with _phone_ping_lock:
+        _phone_ping["id"] += 1
+        _phone_ping["message"] = clip(str(message or "").strip(), 80)
+        _phone_ping["at"] = time.time()
+        return dict(_phone_ping)
+
+
+def phone_ping_state():
+    """Return the latest ping id and whether it is still fresh enough to ring."""
+    with _phone_ping_lock:
+        active = bool(
+            _phone_ping["id"]
+            and (time.time() - _phone_ping["at"]) <= _PING_TTL
+        )
+        return {
+            "id": _phone_ping["id"],
+            "message": _phone_ping["message"],
+            "active": active,
+        }
+
 
 def short_output(cmd, timeout=2):
     """Run a fixed read-only command; return stdout or None on any failure."""
@@ -2834,6 +2864,7 @@ def system_status():
         )
     )
     data["transfer"] = get_transfer()
+    data["phone_ping"] = phone_ping_state()
     return data
 
 
@@ -4273,6 +4304,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         )
         is_file = path == "/file"
         is_transfer = path in ("/transfer", "/transfer/clear")
+        is_ping = path == "/ping-phone"
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
         if (
             not is_action
@@ -4291,6 +4323,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_shot
             and not is_file
             and not is_transfer
+            and not is_ping
             and path != "/pair/request"
             and not is_pair_admin
         ):
@@ -4347,6 +4380,34 @@ class MacSideHandler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             self._pair_admin(path, raw)
+            return
+
+        if is_ping:
+            if not self._require_admin():
+                return
+            payload = {}
+            if raw:
+                payload, error = self._parse_json_object(raw)
+                if error:
+                    self._send_json(400, {"ok": False, "message": error})
+                    return
+            message = payload.get("message")
+            if not isinstance(message, str):
+                message = ""
+            state = send_phone_ping(message)
+            self._log(
+                "%s pinged the phone (%s)"
+                % (self._actor or self._client_ip(),
+                   "with a note" if state["message"] else "no note")
+            )
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "ping": phone_ping_state(),
+                    "message": "Ping sent. The phone rings while MacSide is open.",
+                },
+            )
             return
 
         if is_reset:
